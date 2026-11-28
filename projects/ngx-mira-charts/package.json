@@ -1,6 +1,28 @@
 {
   "name": "ngx-mira-charts",
-  "version": "0.0.1",
+  "version": "0.0.0",
+  "description": "Composable SVG charts for Angular, built on signals: the grid, the axes and each series are components written inside the chart.",
+  "keywords": [
+    "angular",
+    "chart",
+    "charts",
+    "svg",
+    "signals",
+    "line-chart",
+    "data-visualization",
+    "dataviz"
+  ],
+  "license": "MIT",
+  "author": "Dzmitry Hutaryan",
+  "homepage": "https://github.com/dhutaryan/ngx-mira-charts#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dhutaryan/ngx-mira-charts.git",
+    "directory": "projects/ngx-mira-charts"
+  },
+  "bugs": {
+    "url": "https://github.com/dhutaryan/ngx-mira-charts/issues"
+  },
   "peerDependencies": {
     "@angular/common": "^20.2.0",
     "@angular/core": "^20.2.0"
