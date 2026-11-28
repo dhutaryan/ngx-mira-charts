@@ -1,0 +1,52 @@
+name: Release
+
+on:
+  push:
+    branches: [main, dev]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # to push the tag and publish the GitHub release
+      issues: write # to comment on the issues a release resolves
+      pull-requests: write # to comment on the pull requests a release resolves
+      id-token: write # to publish to npm by trusted publishing, with provenance
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      # No dependency cache in a release build, as npm's docs advise: a
+      # poisoned cache would end up in the published package.
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          package-manager-cache: false
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Gate the release: nothing is published unless lint and the build pass.
+      - name: Lint
+        run: pnpm lint
+
+      - name: Build library
+        run: pnpm build:lib
+
+      # npm takes the job's OIDC token through trusted publishing, so there's
+      # no NPM_TOKEN. The package must exist on npm, with this workflow as its
+      # trusted publisher, or the npm plugin's checks fail every run.
+      - name: Release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: pnpm exec semantic-release

@@ -5,7 +5,7 @@
   "scripts": {
     "ng": "ng",
     "start": "ng serve playground",
-    "build:lib": "ng build ngx-mira-charts",
+    "build:lib": "ng build ngx-mira-charts && cp README.md LICENSE dist/ngx-mira-charts/",
     "watch": "ng build --watch --project ngx-mira-charts --configuration development",
     "test": "ng test ngx-mira-charts",
     "test:ci": "ng test ngx-mira-charts --watch=false --browsers=ChromeHeadless",
@@ -28,10 +28,13 @@
     "@angular/build": "^20.3.43",
     "@angular/cli": "^20.3.43",
     "@angular/compiler-cli": "^20.3.35",
+    "@commitlint/cli": "^21.2.4",
+    "@commitlint/config-conventional": "^21.2.4",
     "@eslint/js": "^9.39.1",
     "@stylistic/eslint-plugin": "^5.10.0",
     "@types/jasmine": "~5.1.0",
     "angular-eslint": "20.7.0",
+    "conventional-changelog-conventionalcommits": "^9.3.1",
     "eslint": "^9.39.1",
     "jasmine-core": "~5.9.0",
     "karma": "~6.4.0",
@@ -41,6 +44,7 @@
     "karma-jasmine-html-reporter": "~2.1.0",
     "ng-packagr": "^20.3.2",
     "prettier": "^3.8.3",
+    "semantic-release": "^25.0.9",
     "typescript": "~5.9.2",
     "typescript-eslint": "8.46.4"
   }
