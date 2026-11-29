@@ -32,8 +32,8 @@ import { MiraYAxis } from './y-axis'
 
 /**
  * The template of every chart with an x and a y axis: an svg with the
- * chart's layers in it, in the order they're written. A chart that takes it
- * imports `NgTemplateOutlet`.
+ * chart's layers in it, in the order they're written, each in an outlet of
+ * its own. A chart that takes it imports `LayerOutlet`.
  *
  * @internal
  */
@@ -47,7 +47,7 @@ export const CARTESIAN_CHART_TEMPLATE = `
     [attr.aria-label]="ariaLabel() ?? null"
   >
     @for (layer of layers(); track layer) {
-      <ng-container [ngTemplateOutlet]="layer.template() ?? null" />
+      <svg:g [miraLayerOutlet]="layer.template()" />
     }
   </svg>
 `
