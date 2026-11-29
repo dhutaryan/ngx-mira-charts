@@ -9,7 +9,10 @@ import { Directive, TemplateRef, viewChild } from '@angular/core'
  *
  * To draw a layer of your own, extend this class, provide your component
  * under it, and put what it draws in an `<ng-template>`, as `svg:` elements.
- * Inject {@link MiraCartesianChart} for the plot area and the scales.
+ * Inject {@link MiraCartesianChart} for the plot area and the scales. The
+ * template runs again when a signal it reads changes, or when your component
+ * is checked, as on a new input: keep what it reads in signals, or call
+ * `markForCheck()` when that changes.
  *
  * @example
  * ```ts

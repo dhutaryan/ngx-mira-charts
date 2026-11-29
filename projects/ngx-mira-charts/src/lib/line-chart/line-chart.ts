@@ -1,4 +1,3 @@
-import { NgTemplateOutlet } from '@angular/common'
 import {
   ChangeDetectionStrategy,
   Component,
@@ -12,6 +11,7 @@ import {
   MiraCartesianChart,
 } from '../core/cartesian/cartesian-chart'
 import { provideCartesianChart } from '../core/cartesian/provide-cartesian-chart'
+import { LayerOutlet } from '../core/layer-outlet'
 import { pointPositions } from '../core/utils/scale'
 
 /**
@@ -33,7 +33,7 @@ import { pointPositions } from '../core/utils/scale'
 @Component({
   selector: 'mira-line-chart',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgTemplateOutlet],
+  imports: [LayerOutlet],
   providers: [provideCartesianChart(forwardRef(() => MiraLineChart))],
   template: CARTESIAN_CHART_TEMPLATE,
   styles: CARTESIAN_CHART_STYLES,
