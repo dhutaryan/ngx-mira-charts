@@ -78,8 +78,8 @@ const FALLBACK_SIZE: Size = { width: 600, height: 300 }
  * What every chart with an x and a y axis has, whatever its series: data, a
  * size, a margin, the plot area they leave, a y scale that fits the values of
  * its series, and the datum under the pointer. Nothing about a kind of chart:
- * a line chart extends it with a point per datum along x, a bar chart will
- * with a band per datum, and with how its bars share a band.
+ * a line chart extends it with a point per datum along x, and a bar chart
+ * with a band per datum.
  *
  * Inject it in a layer of your own ({@link MiraChartLayer}) to draw where the
  * series are.
@@ -88,14 +88,15 @@ const FALLBACK_SIZE: Size = { width: 600, height: 300 }
  *
  * - `--mira-axis-color`: the axes' lines and labels;
  * - `--mira-grid-color`: the grid;
- * - `--mira-cursor-color`: the vertical line at the datum under the pointer;
+ * - `--mira-cursor-color`: the cursor at the datum under the pointer, a line
+ *   or, in a chart with bands, a band in the same color at 25% opacity;
  * - `--mira-background`: what's behind the chart, for the ring around a dot
  *   under the pointer. The page's by default: set it where the chart sits on
  *   a card of another color.
  *
  * Unset, they suit the page's `color-scheme`: light by default, dark where the
  * page sets `color-scheme: dark`, and the system's with `light dark`. A line's
- * own color is its `stroke`.
+ * own color is its `stroke`, and a bar's its `fill`.
  */
 @Directive({
   host: {
@@ -192,13 +193,17 @@ export abstract class MiraCartesianChart implements CartesianContext {
     return nearestIndex(this.xPositions(), pointer.x)
   })
 
+  /**
+   * The series, of whatever kind, in the order they're written: the y axis
+   * fits all their values.
+   */
+  readonly series = contentChildren(MiraSeries)
+
   /** The x of each datum, in the order of the data: the kind of chart's call. */
   abstract readonly xPositions: Signal<readonly number[]>
 
   /** What the chart draws, in the order it's written. */
   protected readonly layers = contentChildren(MiraChartLayer)
-  /** The series, of whatever kind: the y axis fits all their values. */
-  protected readonly series = contentChildren(MiraSeries)
   /** The chart's axes, if it has them: the plot leaves room for them. */
   protected readonly xAxis = contentChild(MiraXAxis, { descendants: false })
   protected readonly yAxis = contentChild(MiraYAxis, { descendants: false })

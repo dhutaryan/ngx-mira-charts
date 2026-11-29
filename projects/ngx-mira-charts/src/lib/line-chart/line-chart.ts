@@ -40,7 +40,7 @@ import { pointPositions } from '../core/utils/scale'
 })
 export class MiraLineChart extends MiraCartesianChart {
   /** A point per datum, from edge to edge of the plot. */
-  override readonly xPositions = computed(() => {
+  override readonly xPositions = computed<readonly number[]>(() => {
     const { left, width } = this.plot()
 
     return pointPositions(this.data().length, [left, left + width])

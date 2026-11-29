@@ -1,5 +1,6 @@
 import type { Signal } from '@angular/core'
 
+import type { MiraSeries } from '../series'
 import type { ChartDatum } from '../types'
 
 /**
@@ -29,17 +30,19 @@ export const DEFAULT_TICK_COUNT = 5
 
 /**
  * What the layers of a chart with an x and a y axis draw by: the data, the
- * plot area, the scales, and the datum under the pointer. Every kind of chart
- * provides itself under it, with `provideCartesianChart`, and the library's
- * own layers inject it: they can't import the chart, which imports the axes
- * to leave room for them. The way Angular Material's tabs inject
- * `MAT_TAB_GROUP`.
+ * series, the plot area, the scales, and the datum under the pointer. Every
+ * kind of chart provides itself under it, with `provideCartesianChart`, and
+ * the library's own layers inject it: they can't import the chart, which
+ * imports the axes to leave room for them. The way Angular Material's tabs
+ * inject `MAT_TAB_GROUP`.
  *
  * @internal
  */
 export abstract class CartesianContext {
   /** The rows to plot. */
   abstract readonly data: Signal<readonly ChartDatum[]>
+  /** The series, of whatever kind, in the order they're written. */
+  abstract readonly series: Signal<readonly MiraSeries[]>
   /** Where the series are drawn. */
   abstract readonly plot: Signal<PlotArea>
   /** Maps a value to its y. */
@@ -48,6 +51,12 @@ export abstract class CartesianContext {
   abstract readonly yTicks: Signal<readonly Tick[]>
   /** The x of each datum, in the order of the data. */
   abstract readonly xPositions: Signal<readonly number[]>
+  /**
+   * The width of each datum's band along x, centered on its x. Only a chart
+   * with a band per datum has it, as the bar chart does: in a line chart, each
+   * datum is a point.
+   */
+  abstract readonly xBandwidth?: Signal<number>
   /** The index of the datum under the pointer, or null. */
   abstract readonly activeIndex: Signal<number | null>
 }
