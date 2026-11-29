@@ -9,6 +9,8 @@ import {
 } from '@angular/core'
 import {
   type LineCurve,
+  MiraBar,
+  MiraBarChart,
   MiraCartesianGrid,
   MiraCursor,
   MiraLine,
@@ -35,19 +37,22 @@ const SAMPLE: readonly Visits[] = [
   { name: 'Page G', uv: 3490, pv: 4300 },
 ]
 
-function randomCount(): number {
-  return Math.round(Math.random() * 10_000)
+// About the spread of the sample, below zero as well as above.
+function randomValue(): number {
+  return Math.round(Math.random() * 14_000) - 4_000
 }
 
 @Component({
   selector: 'app-root',
   imports: [
     MiraLineChart,
+    MiraBarChart,
     MiraCartesianGrid,
     MiraCursor,
     MiraXAxis,
     MiraYAxis,
     MiraLine,
+    MiraBar,
     AverageLine,
   ],
   templateUrl: './app.html',
@@ -62,7 +67,10 @@ export class App {
   protected readonly curve = signal<LineCurve>('linear')
   protected readonly dark = signal(false)
 
-  /** With gaps on, every third uv goes missing, and the line breaks there. */
+  /**
+   * With gaps on, every third uv goes missing: the line breaks there, and the
+   * bar leaves its place empty.
+   */
   protected readonly data = computed(() =>
     this.gaps()
       ? this.visits().map((row, index) =>
@@ -82,7 +90,7 @@ export class App {
 
   protected randomize(): void {
     this.visits.update((rows) =>
-      rows.map((row) => ({ ...row, uv: randomCount(), pv: randomCount() })),
+      rows.map((row) => ({ ...row, uv: randomValue(), pv: randomValue() })),
     )
   }
 }

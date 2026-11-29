@@ -37,4 +37,15 @@
     }
     <app-average-line dataKey="uv" />
   </mira-line-chart>
+
+  <mira-bar-chart [data]="data()">
+    <mira-cartesian-grid strokeDasharray="3 3" />
+    <mira-cursor />
+    <mira-x-axis dataKey="name" />
+    <mira-y-axis />
+    <mira-bar dataKey="uv" fill="#8884d8" />
+    @if (showPv()) {
+      <mira-bar dataKey="pv" fill="#82ca9d" />
+    }
+  </mira-bar-chart>
 </main>

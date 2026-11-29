@@ -15,6 +15,17 @@ export type LinearTicks = {
   readonly ticks: readonly number[]
 }
 
+/**
+ * Bands of one width side by side: the middle of each, in order, and the
+ * width they share.
+ *
+ * @internal
+ */
+export type Bands = {
+  readonly positions: readonly number[]
+  readonly bandwidth: number
+}
+
 // Where a raw step moves up to the next round one: 1, 2, 5 or 10 times a
 // power of ten, whichever is closest. The thresholds of d3-array's ticks().
 const E10 = Math.sqrt(50)
@@ -85,8 +96,31 @@ export function pointPositions(count: number, range: Extent): number[] {
 }
 
 /**
+ * Splits the range into `count` bands of one width, edge to edge, from its
+ * start to its end: a band per category, for its bars to share. What
+ * d3-scale's scaleBand does with no padding: the gaps between the bars are
+ * theirs to leave.
+ *
+ * @internal
+ */
+export function bandPositions(count: number, range: Extent): Bands {
+  const [start, end] = range
+  const step = count > 0 ? (end - start) / count : 0
+
+  return {
+    positions: Array.from(
+      { length: count },
+      (_, index) => start + (index + 0.5) * step,
+    ),
+    // A range that runs backwards has bands as wide.
+    bandwidth: Math.abs(step),
+  }
+}
+
+/**
  * The index of the position nearest `x`, the lower one on a tie; null for no
- * positions. The positions go up, as from {@link pointPositions}.
+ * positions. The positions go up, as they do from {@link pointPositions} and
+ * {@link bandPositions} over a range that runs forward.
  *
  * @internal
  */
