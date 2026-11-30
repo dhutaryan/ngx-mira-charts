@@ -64,6 +64,8 @@ type Slot = {
 export class MiraBar extends MiraSeries {
   /** The color of the bars, `#3182bd` by default. */
   readonly fill = input('#3182bd')
+  /** The bars' color, for the tooltip. Set it with `fill`. */
+  override readonly color: Signal<string> = this.fill
 
   // A rect per datum with a value: at the bar's place in the datum's band,
   // and from zero to the value, whichever way that goes.

@@ -3,8 +3,9 @@
   // hint on a Mac that there's more. The examples here are short: show them
   // whole.
   --ng-doc-code-max-height: none;
-  // What's behind the charts, for the ring around the dot under the pointer:
-  // ng-doc's background, which its demo boxes have as well.
+  // What's behind the charts, for the ring around the dot under the pointer
+  // and the tooltip's box: ng-doc's background, which its demo boxes have as
+  // well.
   --mira-background: var(--ng-doc-background);
 }
 

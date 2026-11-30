@@ -9,7 +9,6 @@ import {
 } from '@angular/core'
 
 import { MiraChartLayer } from '../chart-layer'
-import { valueAt } from '../utils/data'
 import { CartesianContext } from './cartesian-context'
 
 /**
@@ -84,14 +83,13 @@ export class MiraXAxis extends MiraChartLayer {
     return Math.min(this.bottom(), Math.max(this.chart.plot().top, zero))
   })
 
+  // A tick at each datum, with its label: the chart makes the labels from
+  // the `dataKey` of its x axis.
   protected readonly ticks = computed(() => {
-    const key = this.dataKey()
     const xs = this.chart.xPositions()
 
-    return this.chart.data().map((datum, index) => ({
-      offset: xs[index],
-      label:
-        key === undefined ? String(index) : String(valueAt(datum, key) ?? ''),
-    }))
+    return this.chart
+      .xLabels()
+      .map((label, index) => ({ offset: xs[index], label }))
   })
 }

@@ -92,14 +92,11 @@ export class MiraCursor extends MiraChartLayer {
   // What to draw while the pointer is on the plot: the datum's band where the
   // chart has bands, a line at its x where each datum is a point.
   protected readonly shape = computed<CursorShape | null>(() => {
-    const index = this.#chart.activeIndex()
+    const active = this.#chart.active()
 
-    if (index === null) return null
+    if (active === null) return null
 
-    const x = this.#chart.xPositions()[index]
-
-    if (x === undefined) return null
-
+    const { x } = active
     const { top, height } = this.#chart.plot()
     const bandwidth = this.#chart.xBandwidth?.()
 

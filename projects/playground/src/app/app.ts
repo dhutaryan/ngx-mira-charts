@@ -15,11 +15,13 @@ import {
   MiraCursor,
   MiraLine,
   MiraLineChart,
+  MiraTooltip,
   MiraXAxis,
   MiraYAxis,
 } from 'ngx-mira-charts'
 
 import { AverageLine } from './average-line'
+import { CardTooltip } from './card-tooltip'
 
 type Visits = {
   name: string
@@ -54,6 +56,8 @@ function randomValue(): number {
     MiraLine,
     MiraBar,
     AverageLine,
+    MiraTooltip,
+    CardTooltip,
   ],
   templateUrl: './app.html',
   styleUrl: './app.scss',
@@ -66,6 +70,8 @@ export class App {
   protected readonly gaps = signal(false)
   protected readonly curve = signal<LineCurve>('linear')
   protected readonly dark = signal(false)
+  /** The library's own box, or the playground's card. */
+  protected readonly cardTooltip = signal(false)
 
   /**
    * With gaps on, every third uv goes missing: the line breaks there, and the

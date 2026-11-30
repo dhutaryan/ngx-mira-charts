@@ -20,13 +20,22 @@
   <button type="button" (click)="dark.set(!dark())">
     theme: {{ dark() ? 'dark' : 'light' }}
   </button>
+  <button type="button" (click)="cardTooltip.set(!cardTooltip())">
+    tooltip: {{ cardTooltip() ? 'card' : 'default' }}
+  </button>
 
   <mira-line-chart [data]="data()">
     <mira-cartesian-grid strokeDasharray="3 3" />
     <mira-cursor />
     <mira-x-axis dataKey="name" />
     <mira-y-axis />
-    <mira-line dataKey="uv" stroke="#8884d8" [curve]="curve()" [dot]="dots()" />
+    <mira-line
+      dataKey="uv"
+      name="Unique visitors"
+      stroke="#8884d8"
+      [curve]="curve()"
+      [dot]="dots()"
+    />
     @if (showPv()) {
       <mira-line
         dataKey="pv"
@@ -36,6 +45,11 @@
       />
     }
     <app-average-line dataKey="uv" />
+    @if (cardTooltip()) {
+      <app-card-tooltip />
+    } @else {
+      <mira-tooltip />
+    }
   </mira-line-chart>
 
   <mira-bar-chart [data]="data()">
@@ -43,9 +57,14 @@
     <mira-cursor />
     <mira-x-axis dataKey="name" />
     <mira-y-axis />
-    <mira-bar dataKey="uv" fill="#8884d8" />
+    <mira-bar dataKey="uv" name="Unique visitors" fill="#8884d8" />
     @if (showPv()) {
       <mira-bar dataKey="pv" fill="#82ca9d" />
+    }
+    @if (cardTooltip()) {
+      <app-card-tooltip />
+    } @else {
+      <mira-tooltip />
     }
   </mira-bar-chart>
 </main>

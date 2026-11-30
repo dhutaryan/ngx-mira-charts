@@ -1,0 +1,15 @@
+import { type NgDocPage } from '@ng-doc/core'
+
+import General from '../ng-doc.category'
+import { TooltipDemo } from './demos/tooltip-demo'
+import { TooltipTemplateDemo } from './demos/tooltip-template-demo'
+
+const TooltipPage: NgDocPage = {
+  title: 'Tooltip',
+  mdFile: './index.md',
+  category: General,
+  order: 1,
+  demos: { TooltipDemo, TooltipTemplateDemo },
+}
+
+export default TooltipPage
