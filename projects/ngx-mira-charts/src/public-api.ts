@@ -3,13 +3,19 @@
  */
 
 export type { ChartDatum, ChartMargin } from './lib/core/types'
-export type { LineCurve } from './lib/core/utils/path'
-export type { PlotArea, Tick } from './lib/core/cartesian/cartesian-context'
+export type { LineCurve, Point } from './lib/core/utils/path'
+export type {
+  ActiveDatum,
+  PlotArea,
+  Tick,
+} from './lib/core/cartesian/cartesian-context'
 export { MiraCartesianChart } from './lib/core/cartesian/cartesian-chart'
 export { MiraChartLayer } from './lib/core/chart-layer'
 export { MiraSeries } from './lib/core/series'
 export { MiraCartesianGrid } from './lib/core/cartesian/cartesian-grid'
 export { MiraCursor } from './lib/core/cartesian/cursor'
+export type { TooltipContext, TooltipItem } from './lib/core/cartesian/tooltip'
+export { MiraTooltip, MiraTooltipContent } from './lib/core/cartesian/tooltip'
 export { MiraXAxis } from './lib/core/cartesian/x-axis'
 export { MiraYAxis } from './lib/core/cartesian/y-axis'
 export { MiraLineChart } from './lib/line-chart/line-chart'

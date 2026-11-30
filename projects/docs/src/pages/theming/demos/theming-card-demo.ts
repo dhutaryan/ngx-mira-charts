@@ -4,6 +4,7 @@ import {
   MiraCursor,
   MiraLine,
   MiraLineChart,
+  MiraTooltip,
   MiraXAxis,
   MiraYAxis,
 } from 'ngx-mira-charts'
@@ -18,6 +19,7 @@ import {
     MiraXAxis,
     MiraYAxis,
     MiraLine,
+    MiraTooltip,
   ],
   template: `
     <div class="card">
@@ -30,8 +32,9 @@ import {
         <mira-cursor />
         <mira-x-axis dataKey="hour" />
         <mira-y-axis />
-        <mira-line dataKey="solar" stroke="#d97706" />
-        <mira-line dataKey="usage" stroke="#3b82f6" />
+        <mira-line dataKey="solar" name="Solar" stroke="#d97706" />
+        <mira-line dataKey="usage" name="Usage" stroke="#3b82f6" />
+        <mira-tooltip />
       </mira-line-chart>
     </div>
   `,
@@ -42,6 +45,7 @@ import {
       --mira-cursor-color: #64748b;
       --mira-background: #0f172a;
 
+      color: #e2e8f0;
       padding: 16px;
       border-radius: 12px;
       background: #0f172a;

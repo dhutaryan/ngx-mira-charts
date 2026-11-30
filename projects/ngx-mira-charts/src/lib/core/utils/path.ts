@@ -1,8 +1,4 @@
-/**
- * A point in px within a chart's svg.
- *
- * @internal
- */
+/** A point in px within a chart's svg. */
 export type Point = {
   readonly x: number
   readonly y: number

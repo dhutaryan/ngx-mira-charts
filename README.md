@@ -2,7 +2,7 @@
 
 [![npm version](https://img.shields.io/npm/v/ngx-mira-charts.svg)](https://www.npmjs.com/package/ngx-mira-charts) [![license](https://img.shields.io/npm/l/ngx-mira-charts.svg)](https://github.com/dhutaryan/ngx-mira-charts/blob/main/LICENSE) [![docs](https://img.shields.io/badge/docs-ngx--mira--charts-blue)](https://dhutaryan.github.io/ngx-mira-charts/)
 
-Composable SVG charts for Angular, built on signals. A chart is put together in your template, from parts: the axes, the grid, the cursor, and a `<mira-line>` or a `<mira-bar>` for each series. Each part takes its settings as inputs, so there's no options object to fill in.
+Composable SVG charts for Angular, built on signals. A chart is put together in your template, from parts: the axes, the grid, the cursor, the tooltip, and a `<mira-line>` or a `<mira-bar>` for each series. Each part takes its settings as inputs, so there's no options object to fill in.
 
 > Early days: the versions are 0.x, and the API may change between them.
 
@@ -19,13 +19,14 @@ Composable SVG charts for Angular, built on signals. A chart is put together in 
 - 📊 Bar charts: one series, or several side by side
 - ↕️ Values below zero, and gaps where a value is missing
 - 🧭 Axes, a grid and a cursor at the datum under the pointer
+- 💬 A tooltip with each series' value there, or a box of your own
 - 📐 A chart fills its container and follows its size, or takes a fixed width and height
 - 🎨 Light and dark, with the colors as CSS custom properties
 - 🖥️ Server rendering, at a set size until the browser can measure the chart
 
 ## Not here (yet)
 
-Area and pie charts, stacked and horizontal bars, a tooltip, a legend, a palette of series colors, animations and keyboard access. The plan is in the [issues](https://github.com/dhutaryan/ngx-mira-charts/issues).
+Area and pie charts, stacked and horizontal bars, a legend, a palette of series colors, animations and keyboard access. The plan is in the [issues](https://github.com/dhutaryan/ngx-mira-charts/issues).
 
 ## Installation
 
@@ -44,6 +45,7 @@ import {
   MiraCursor,
   MiraLine,
   MiraLineChart,
+  MiraTooltip,
   MiraXAxis,
   MiraYAxis,
 } from 'ngx-mira-charts'
@@ -57,6 +59,7 @@ import {
     MiraXAxis,
     MiraYAxis,
     MiraLine,
+    MiraTooltip,
   ],
   template: `
     <mira-line-chart [data]="day" ariaLabel="Solar output and usage, kW">
@@ -64,8 +67,14 @@ import {
       <mira-cursor />
       <mira-x-axis dataKey="hour" />
       <mira-y-axis />
-      <mira-line dataKey="solar" stroke="#d97706" curve="monotone" />
-      <mira-line dataKey="usage" stroke="#3b82f6" />
+      <mira-line
+        dataKey="solar"
+        name="Solar"
+        stroke="#d97706"
+        curve="monotone"
+      />
+      <mira-line dataKey="usage" name="Usage" stroke="#3b82f6" />
+      <mira-tooltip />
     </mira-line-chart>
   `,
 })
@@ -82,7 +91,7 @@ export class SolarChart {
 }
 ```
 
-Parts are drawn in the order they're written, so the grid goes first and the lines over it. For a bar chart, write `<mira-bar-chart>` instead, and a `<mira-bar>` for each series, with its color as `fill` (import `MiraBarChart` and `MiraBar`):
+Parts are drawn in the order they're written, so the grid goes first and the lines over it; the tooltip is laid over the svg, wherever it's written. For a bar chart, write `<mira-bar-chart>` instead, and a `<mira-bar>` for each series, with its color as `fill` (import `MiraBarChart` and `MiraBar`):
 
 ```html
 <mira-bar-chart [data]="day" ariaLabel="Solar output and usage, kW">
@@ -90,8 +99,9 @@ Parts are drawn in the order they're written, so the grid goes first and the lin
   <mira-cursor />
   <mira-x-axis dataKey="hour" />
   <mira-y-axis />
-  <mira-bar dataKey="solar" fill="#d97706" />
-  <mira-bar dataKey="usage" fill="#3b82f6" />
+  <mira-bar dataKey="solar" name="Solar" fill="#d97706" />
+  <mira-bar dataKey="usage" name="Usage" fill="#3b82f6" />
+  <mira-tooltip />
 </mira-bar-chart>
 ```
 

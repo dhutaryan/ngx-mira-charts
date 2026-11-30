@@ -18,10 +18,11 @@ import { MiraChartLayer } from '../chart-layer'
 import { MiraSeries } from '../series'
 import { CHART_THEME } from '../theme'
 import type { ChartDatum, ChartMargin } from '../types'
-import { extentOf } from '../utils/data'
+import { extentOf, valueAt } from '../utils/data'
 import type { Point } from '../utils/path'
 import { linearScale, linearTicks, nearestIndex } from '../utils/scale'
 import {
+  type ActiveDatum,
   type CartesianContext,
   DEFAULT_TICK_COUNT,
   type PlotArea,
@@ -33,23 +34,29 @@ import { MiraYAxis } from './y-axis'
 /**
  * The template of every chart with an x and a y axis: an svg with the
  * chart's layers in it, in the order they're written, each in an outlet of
- * its own. A chart that takes it imports `LayerOutlet`.
+ * its own; and over the svg, the chart's content itself, for what it shows in
+ * HTML, such as the tooltip. A chart that takes it imports `LayerOutlet`.
  *
  * @internal
  */
 export const CARTESIAN_CHART_TEMPLATE = `
-  <svg
-    #svg
-    role="img"
-    [attr.width]="size().width"
-    [attr.height]="size().height"
-    [attr.viewBox]="viewBox()"
-    [attr.aria-label]="ariaLabel() ?? null"
-  >
-    @for (layer of layers(); track layer) {
-      <svg:g [miraLayerOutlet]="layer.template()" />
-    }
-  </svg>
+  <div class="mira-chart">
+    <svg
+      #svg
+      role="img"
+      [attr.width]="size().width"
+      [attr.height]="size().height"
+      [attr.viewBox]="viewBox()"
+      [attr.aria-label]="ariaLabel() ?? null"
+    >
+      @for (layer of layers(); track layer) {
+        <svg:g [miraLayerOutlet]="layer.template()" />
+      }
+    </svg>
+    <div class="mira-chart-overlay">
+      <ng-content />
+    </div>
+  </div>
 `
 
 /**
@@ -60,8 +67,28 @@ export const CARTESIAN_CHART_TEMPLATE = `
 export const CARTESIAN_CHART_STYLES = [
   CHART_THEME,
   `
+    /* The svg and the content laid over it share a cell, which is as big as
+       the svg, in a page that runs right to left as well: the content takes
+       the svg's px, and the svg itself isn't positioned, so it isn't drawn
+       over the positioned parts of the page around it. */
+    .mira-chart {
+      display: grid;
+      width: fit-content;
+    }
+
+    .mira-chart > * {
+      grid-area: 1 / 1;
+    }
+
     svg {
       display: block;
+    }
+
+    /* Positioned, so its HTML can be placed in the svg's px, and clear for
+       the pointer, which the svg tracks. */
+    .mira-chart-overlay {
+      position: relative;
+      pointer-events: none;
     }
   `,
 ]
@@ -77,23 +104,27 @@ const FALLBACK_SIZE: Size = { width: 600, height: 300 }
 /**
  * What every chart with an x and a y axis has, whatever its series: data, a
  * size, a margin, the plot area they leave, a y scale that fits the values of
- * its series, and the datum under the pointer. Nothing about a kind of chart:
- * a line chart extends it with a point per datum along x, and a bar chart
- * with a band per datum.
+ * its series, a label for each datum, and the pointer and the datum under it.
+ * Nothing about a kind of chart: a line chart extends it with a point per
+ * datum along x, and a bar chart with a band per datum.
  *
  * Inject it in a layer of your own ({@link MiraChartLayer}) to draw where the
- * series are.
+ * series are, or in a component of your own that shows something in HTML:
+ * what isn't a layer in the chart's content is laid over the svg, in the
+ * svg's px, and lets the pointer through to it, as `<mira-tooltip>` is.
  *
  * Its colors are CSS custom properties, to set anywhere above the chart:
  *
  * - `--mira-axis-color`: the axes' lines and labels;
- * - `--mira-grid-color`: the grid;
+ * - `--mira-grid-color`: the grid, and the tooltip's border unless it has one
+ *   of its own;
  * - `--mira-cursor-color`: the cursor at the datum under the pointer, a line
  *   or, in a chart with bands, a band in the same color at 25% opacity;
  * - `--mira-background`: what's behind the chart, for the ring around a dot
- *   under the pointer. `Canvas` by default, the browser's own background for
- *   the scheme: set it wherever what's behind the chart has another color, a
- *   card or the page itself.
+ *   under the pointer, and the tooltip's box unless it has one of its own.
+ *   `Canvas` by default, the browser's own background for the scheme: set it
+ *   wherever what's behind the chart has another color, a card or the page
+ *   itself.
  *
  * Unset, they suit the `color-scheme` the chart is in: light by default, dark
  * under `color-scheme: dark`, and the system's under `light dark`. A line's
@@ -175,6 +206,27 @@ export abstract class MiraCartesianChart implements CartesianContext {
   })
 
   /**
+   * The label of each datum along x, in the order of the data: its value
+   * under the x axis's `dataKey`, or its index without one. The x axis marks
+   * its ticks with them, and the tooltip titles its box with one.
+   */
+  readonly xLabels = computed<readonly string[]>(() => {
+    const key = this.xAxis()?.dataKey()
+
+    return this.data().map((datum, index) =>
+      key === undefined ? String(index) : String(valueAt(datum, key) ?? ''),
+    )
+  })
+
+  /**
+   * Where the pointer last moved over the svg, in the svg's px, or null once
+   * it's left. It's placed again when the chart resizes under a pointer that
+   * stays put, but not when the chart moves under it, as when the page
+   * scrolls: then it waits for the pointer to move.
+   */
+  readonly pointer = computed(() => this.#pointer())
+
+  /**
    * The index of the datum nearest the pointer along x, or null while the
    * pointer is off the plot. It follows the data and the size as they change
    * under a pointer that stays put.
@@ -194,6 +246,23 @@ export abstract class MiraCartesianChart implements CartesianContext {
     if (!onPlot) return null
 
     return nearestIndex(this.xPositions(), pointer.x)
+  })
+
+  /**
+   * The datum under the pointer: its index, the row itself, its x and its
+   * label; or null while the pointer is off the plot.
+   */
+  readonly active = computed<ActiveDatum | null>(() => {
+    const index = this.activeIndex()
+
+    return index === null
+      ? null
+      : {
+          index,
+          datum: this.data()[index],
+          x: this.xPositions()[index],
+          label: this.xLabels()[index],
+        }
   })
 
   /**
@@ -242,8 +311,8 @@ export abstract class MiraCartesianChart implements CartesianContext {
     // pointer.
     afterNextRender(() => {
       const svg = this.svg().nativeElement
-      // The pointer's last place on the page: the svg can move or resize
-      // under a pointer that stays put.
+      // The pointer's last place on the page: the svg can resize under a
+      // pointer that stays put.
       let client: Point | null = null
 
       const observer = new ResizeObserver(([entry]) => {

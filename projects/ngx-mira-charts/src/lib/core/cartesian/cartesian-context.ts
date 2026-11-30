@@ -2,6 +2,7 @@ import type { Signal } from '@angular/core'
 
 import type { MiraSeries } from '../series'
 import type { ChartDatum } from '../types'
+import type { Point } from '../utils/path'
 
 /**
  * The rectangle the series are drawn in: the chart less its margin and the
@@ -20,6 +21,18 @@ export type Tick = {
   readonly offset: number
 }
 
+/** The datum under the pointer, and where it is. */
+export type ActiveDatum = {
+  /** Its index in the data. */
+  readonly index: number
+  /** The row itself. */
+  readonly datum: ChartDatum
+  /** Its x in px within the chart's svg. */
+  readonly x: number
+  /** Its label along x. */
+  readonly label: string
+}
+
 /**
  * About how many ticks the y scale aims for, unless the y axis asks for
  * another number.
@@ -29,12 +42,13 @@ export type Tick = {
 export const DEFAULT_TICK_COUNT = 5
 
 /**
- * What the layers of a chart with an x and a y axis draw by: the data, the
- * series, the plot area, the scales, and the datum under the pointer. Every
- * kind of chart provides itself under it, with `provideCartesianChart`, and
- * the library's own layers inject it: they can't import the chart, which
- * imports the axes to leave room for them. The way Angular Material's tabs
- * inject `MAT_TAB_GROUP`.
+ * What the parts of a chart with an x and a y axis, its layers and its
+ * tooltip, draw by: the data, the series, the plot area, the scales, the
+ * labels along x, and the pointer and the datum under it. Every kind of chart
+ * provides itself under it, with `provideCartesianChart`, and the library's
+ * own parts inject it: they can't import the chart, which imports the axes to
+ * leave room for them. The way Angular Material's tabs inject
+ * `MAT_TAB_GROUP`.
  *
  * @internal
  */
@@ -51,12 +65,18 @@ export abstract class CartesianContext {
   abstract readonly yTicks: Signal<readonly Tick[]>
   /** The x of each datum, in the order of the data. */
   abstract readonly xPositions: Signal<readonly number[]>
+  /** The label of each datum along x, in the order of the data. */
+  abstract readonly xLabels: Signal<readonly string[]>
   /**
    * The width of each datum's band along x, centered on its x. Only a chart
    * with a band per datum has it, as the bar chart does: in a line chart, each
    * datum is a point.
    */
   abstract readonly xBandwidth?: Signal<number>
+  /** Where the pointer last moved over the svg, in its px, or null. */
+  abstract readonly pointer: Signal<Point | null>
   /** The index of the datum under the pointer, or null. */
   abstract readonly activeIndex: Signal<number | null>
+  /** The datum under the pointer and where it is, or null. */
+  abstract readonly active: Signal<ActiveDatum | null>
 }

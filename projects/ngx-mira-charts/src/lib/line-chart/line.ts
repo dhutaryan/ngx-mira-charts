@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  type Signal,
   booleanAttribute,
   computed,
   forwardRef,
@@ -99,6 +100,9 @@ export class MiraLine extends MiraSeries {
    * On by default.
    */
   readonly activeDot = input(true, { transform: booleanAttribute })
+
+  /** The line's color, for the tooltip. Set it with `stroke`. */
+  override readonly color: Signal<string> = this.stroke
 
   protected readonly path = computed(() =>
     linePath(this.#points(), this.curve()),
