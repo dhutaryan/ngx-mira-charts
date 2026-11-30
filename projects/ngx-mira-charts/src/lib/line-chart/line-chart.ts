@@ -21,12 +21,12 @@ import { pointPositions } from '../core/utils/scale'
  *
  * @example
  * ```html
- * <mira-line-chart [data]="sales">
+ * <mira-line-chart [data]="day">
  *   <mira-cartesian-grid />
- *   <mira-x-axis dataKey="month" />
+ *   <mira-x-axis dataKey="hour" />
  *   <mira-y-axis />
- *   <mira-line dataKey="revenue" stroke="#8884d8" />
- *   <mira-line dataKey="costs" stroke="#82ca9d" />
+ *   <mira-line dataKey="solar" stroke="#d97706" />
+ *   <mira-line dataKey="usage" stroke="#3b82f6" />
  * </mira-line-chart>
  * ```
  */

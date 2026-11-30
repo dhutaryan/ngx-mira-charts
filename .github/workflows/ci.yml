@@ -72,7 +72,15 @@ jobs:
       - name: Build library
         run: pnpm build:lib
 
-      # The playground imports the library from dist, as an app imports the
-      # package, so this catches a change that breaks an app's build.
+      # The playground and the docs import the library from dist, as an app
+      # imports the package, so they catch a change that breaks an app's
+      # build. Only the playground has a layer of its own, its average line,
+      # so it covers that API until the docs get a page for it (#9).
       - name: Build playground
         run: pnpm ng build playground
+
+      # This also catches a page that doesn't compile, before it reaches main
+      # and deploys. A demo that throws while it's prerendered only logs an
+      # error, and the build still passes.
+      - name: Build docs
+        run: pnpm docs:build

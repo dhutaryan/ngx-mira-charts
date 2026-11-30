@@ -1,0 +1,32 @@
+A chart takes its colors from CSS custom properties, which you set anywhere above it, such as on `:root` or on a card:
+
+- `--mira-axis-color`: the axes' lines and labels;
+- `--mira-grid-color`: the grid;
+- `--mira-cursor-color`: the cursor, which is a line or, in a bar chart, a band in this color at 25% opacity;
+- `--mira-background`: what's behind the chart, for the ring around the dot under the pointer.
+
+A series has a color of its own: `stroke` on a `<mira-line>`, and `fill` on a `<mira-bar>`. Here a chart sits on a dark blue card, with all four properties set to suit it.
+
+{{ NgDocActions.demo("ThemingCardDemo") }}
+
+## Light and dark
+
+Left unset, the properties follow the `color-scheme` the chart is in: light by default, dark under `color-scheme: dark`, and the system's under `light dark`. Browsers without `light-dark()` (Chrome before 123, Firefox before 120, Safari before 17.5) take the light colors. The same chart, in a box of each scheme:
+
+{{ NgDocActions.demo("ThemingSchemeDemo") }}
+
+If your app switches to its dark theme with a class rather than with `color-scheme`, set `color-scheme: dark` along with the class, or set the properties yourself. These docs do the first: their theme switch puts `data-theme="dark"` or `data-theme="auto"` on `<html>`, and two rules turn it into a color scheme:
+
+```css
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+:root[data-theme='auto'] {
+  color-scheme: light dark;
+}
+```
+
+## The background
+
+`--mira-background` is `Canvas` by default: the browser's own background for the scheme, white in the light. Wherever what's behind the chart has another color, a card or the page itself, set it to that color, or the ring around the dot under the pointer won't match it. These docs set it on `:root`, to their own background.

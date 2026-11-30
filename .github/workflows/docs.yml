@@ -1,0 +1,85 @@
+name: Docs
+
+on:
+  push:
+    branches: [main]
+  # Deploys main again by hand, from the Actions tab.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deploy at a time. A deploy in progress finishes, and of the runs waiting
+# behind it only the newest is kept, so the latest docs go live.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # First, so the run fails at once if Pages isn't turned on for the repo.
+      - name: Setup Pages
+        uses: actions/configure-pages@v6
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # The docs import the library from dist, as an app imports the package.
+      - name: Build library
+        run: pnpm build:lib
+
+      - name: Build docs
+        run: pnpm docs:build:gh
+
+      # Every page is prerendered into an index.html of its own, but the root
+      # isn't, as it only redirects to /introduction. The app's shell,
+      # index.csr.html, fills that gap, and serves as 404.html as well, which
+      # GitHub Pages sends for any URL without a page. The app then redirects
+      # both to /introduction.
+      - name: Add the root page and the 404 page
+        run: |
+          cp dist/docs/browser/index.csr.html dist/docs/browser/index.html
+          cp dist/docs/browser/index.csr.html dist/docs/browser/404.html
+
+      # Every page at its canonical address. Crawlers won't find it on their
+      # own, since they read robots.txt only at the host's root, outside this
+      # site: submit it in Google Search Console.
+      - name: Add the sitemap
+        run: node projects/docs/scripts/sitemap.mjs dist/docs/browser
+
+      # No .nojekyll is needed: GitHub Pages runs Jekyll only on a site
+      # published from a branch, and this action leaves out dotfiles anyway.
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist/docs/browser
+
+  deploy:
+    name: Deploy
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write # to deploy to GitHub Pages
+      id-token: write # to prove to Pages the deploy comes from this workflow
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

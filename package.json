@@ -5,6 +5,9 @@
   "scripts": {
     "ng": "ng",
     "start": "ng serve playground",
+    "docs:start": "ng serve docs",
+    "docs:build": "ng build docs",
+    "docs:build:gh": "ng build docs --base-href=/ngx-mira-charts/",
     "build:lib": "ng build ngx-mira-charts && cp README.md LICENSE dist/ngx-mira-charts/",
     "watch": "ng build --watch --project ngx-mira-charts --configuration development",
     "test": "ng test ngx-mira-charts",
@@ -14,14 +17,25 @@
   },
   "private": true,
   "dependencies": {
+    "@angular/cdk": "^20.2.14",
     "@angular/common": "^20.3.35",
     "@angular/compiler": "^20.3.35",
     "@angular/core": "^20.3.35",
     "@angular/forms": "^20.3.35",
     "@angular/platform-browser": "^20.3.35",
+    "@angular/platform-server": "^20.3.35",
     "@angular/router": "^20.3.35",
+    "@angular/ssr": "^20.3.43",
+    "@ng-doc/app": "20.2.0",
+    "@ng-doc/builder": "20.2.0",
+    "@ng-doc/core": "20.2.0",
+    "@ng-doc/ui-kit": "20.2.0",
+    "@ng-web-apis/common": "^4.15.0",
+    "@tinkoff/ng-polymorpheus": "4.3.0",
+    "di-controls": "2.1.0",
     "rxjs": "~7.8.0",
-    "tslib": "^2.3.0"
+    "tslib": "^2.3.0",
+    "zone.js": "~0.15.1"
   },
   "devDependencies": {
     "@angular-eslint/builder": "20.7.0",

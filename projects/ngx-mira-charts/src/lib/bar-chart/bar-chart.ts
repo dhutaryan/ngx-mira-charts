@@ -22,12 +22,12 @@ import { bandPositions } from '../core/utils/scale'
  *
  * @example
  * ```html
- * <mira-bar-chart [data]="sales">
+ * <mira-bar-chart [data]="year">
  *   <mira-cartesian-grid />
  *   <mira-x-axis dataKey="month" />
  *   <mira-y-axis />
- *   <mira-bar dataKey="revenue" fill="#8884d8" />
- *   <mira-bar dataKey="costs" fill="#82ca9d" />
+ *   <mira-bar dataKey="solar" fill="#d97706" />
+ *   <mira-bar dataKey="usage" fill="#3b82f6" />
  * </mira-bar-chart>
  * ```
  */

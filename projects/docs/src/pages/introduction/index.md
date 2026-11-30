@@ -1,0 +1,97 @@
+**ngx-mira-charts** is a library of SVG charts for Angular, built on signals. A chart is put together in your template, from parts: the axes, the grid, the cursor, and a `<mira-line>` or a `<mira-bar>` for each series. Each part takes its settings as inputs, like any other component.
+
+> Early days: the versions are 0.x, and the API may change between them.
+
+## The problem: a chart as configuration
+
+Many chart libraries describe a chart in configuration objects, and the Angular wrappers around Chart.js, ECharts or Highcharts bind them to a single element. The series, the axes and their styles are keys nested inside. To add a line, you find the right array in an object, and to see what a chart draws, you read code rather than the template.
+
+## Why this library
+
+1. **Composed in the template.** Each part of a chart is an element: write the ones you need and leave out the rest. A second `<mira-bar>` makes grouped bars, with nothing to set on the chart and no list of series to keep.
+
+2. **Your rows, in their own shape.** A chart takes an array of plain objects, and each series reads its values by `dataKey`, so there's no structure to convert your data to. The values must be numbers, though: a string, even `'42'`, is left out.
+
+3. **Angular all the way down.** Standalone components with signal inputs, OnPush throughout, with zone.js or without it.
+
+4. **Small.** No d3 and no chart engine: the scales, the ticks and the curves are the library's own code, with no runtime dependencies beyond `tslib`.
+
+It's deliberately focused: a few kinds of chart, drawn in SVG. If you need many kinds of chart today, or canvas for very large data, a chart engine such as ECharts is the better pick. If you want charts that read like the rest of your templates, this is for you.
+
+## At a glance
+
+- 📈 [Line charts](/charts/line-chart/overview): straight or smooth lines, with a dot on each value
+- 📊 [Bar charts](/charts/bar-chart/overview): one series, or several side by side
+- ↕️ Values below zero, and gaps where a value is missing
+- 🧭 [Axes](/parts/cartesian/axes), a [grid](/parts/cartesian/grid) and a [cursor](/parts/cartesian/cursor) at the datum under the pointer
+- 📐 [Sizing](/sizing): a chart fills its container and follows its size, or takes a fixed width and height
+- 🎨 [Theming](/theming): light and dark, with the colors as CSS custom properties
+- 🖥️ [Server rendering](/sizing#before-its-measured): a chart draws at a set size until the browser can measure it
+
+Not here yet: area and pie charts, stacked and horizontal bars, a tooltip, a legend, a palette of series colors, animations and keyboard access. The plan is in the [issues](https://github.com/dhutaryan/ngx-mira-charts/issues).
+
+## A quick taste
+
+A day at a home with solar panels: what the panels make, and what the home uses.
+
+```ts
+import { Component } from '@angular/core'
+import {
+  MiraCartesianGrid,
+  MiraCursor,
+  MiraLine,
+  MiraLineChart,
+  MiraXAxis,
+  MiraYAxis,
+} from 'ngx-mira-charts'
+
+@Component({
+  selector: 'app-solar-chart',
+  imports: [
+    MiraLineChart,
+    MiraCartesianGrid,
+    MiraCursor,
+    MiraXAxis,
+    MiraYAxis,
+    MiraLine,
+  ],
+  template: `
+    <mira-line-chart [data]="day" ariaLabel="Solar output and usage, kW">
+      <mira-cartesian-grid strokeDasharray="3 3" />
+      <mira-cursor />
+      <mira-x-axis dataKey="hour" />
+      <mira-y-axis />
+      <mira-line dataKey="solar" stroke="#d97706" curve="monotone" />
+      <mira-line dataKey="usage" stroke="#3b82f6" />
+    </mira-line-chart>
+  `,
+})
+export class SolarChart {
+  // What the panels make and what the home uses, in kW.
+  protected readonly day = [
+    { hour: '08:00', solar: 1.6, usage: 1.4 },
+    { hour: '10:00', solar: 3.2, usage: 0.8 },
+    { hour: '12:00', solar: 4.1, usage: 1.1 },
+    { hour: '14:00', solar: 3.6, usage: 0.9 },
+    { hour: '16:00', solar: 2.1, usage: 1.2 },
+    { hour: '18:00', solar: 0.6, usage: 2.3 },
+  ]
+}
+```
+
+Parts are drawn in the order they're written, so the grid goes first and the lines over it.
+
+A bar chart takes the same parts. Write `<mira-bar-chart>` instead, and a `<mira-bar>` for each series, with its color as `fill` (import `MiraBarChart` and `MiraBar`):
+
+```html
+<mira-bar-chart [data]="day" ariaLabel="Solar output and usage, kW">
+  <mira-cartesian-grid strokeDasharray="3 3" />
+  <mira-cursor />
+  <mira-x-axis dataKey="hour" />
+  <mira-y-axis />
+  <mira-bar dataKey="solar" fill="#d97706" />
+  <mira-bar dataKey="usage" fill="#3b82f6" />
+</mira-bar-chart>
+```
+
+Ready to try it? Head to [Installation](/installation) to add it to your project.
