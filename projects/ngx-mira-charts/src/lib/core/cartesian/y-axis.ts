@@ -69,9 +69,13 @@ import {
   `,
 })
 export class MiraYAxis extends MiraChartLayer {
-  /** The room the axis takes left of the plot, in px. */
+  /** The room the axis takes left of the plot, in px: 60 by default. */
   readonly width = input(60, { transform: numberAttribute })
-  /** About how many ticks to show: the axis picks round values near it. */
+
+  /**
+   * About how many ticks to show, 5 by default. The axis keeps its ticks 1, 2
+   * or 5 times a power of ten apart, so it may show a few more or a few fewer.
+   */
   readonly tickCount = input(DEFAULT_TICK_COUNT, {
     transform: numberAttribute,
   })

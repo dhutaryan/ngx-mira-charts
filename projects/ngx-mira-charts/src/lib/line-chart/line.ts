@@ -18,11 +18,11 @@ import { type LineCurve, type Point, linePath } from '../core/utils/path'
  * A line through the values under `dataKey`, a point per datum, with a dot on
  * each value and a bigger one, in a halo, on the value under the pointer.
  * Where a datum has no number under the key, the line breaks; a value alone
- * between two gaps shows as its dot.
+ * between two gaps shows only as its dot.
  *
  * @example
  * ```html
- * <mira-line dataKey="revenue" stroke="#8884d8" />
+ * <mira-line dataKey="solar" stroke="#d97706" />
  * ```
  */
 @Component({
@@ -87,13 +87,17 @@ import { type LineCurve, type Point, linePath } from '../core/utils/path'
   `,
 })
 export class MiraLine extends MiraSeries {
-  /** The color of the line and of its dots. */
+  /** The color of the line and of its dots, `#3182bd` by default. */
   readonly stroke = input('#3182bd')
-  /** How the line goes from one value to the next. */
+  /** How the line goes from one value to the next, `'linear'` by default. */
   readonly curve = input<LineCurve>('linear')
-  /** Whether to mark each value with a dot. */
+  /** Whether to mark each value with a dot. On by default. */
   readonly dot = input(true, { transform: booleanAttribute })
-  /** Whether to mark the value under the pointer with a bigger dot, in a halo. */
+
+  /**
+   * Whether to mark the value under the pointer with a bigger dot, in a halo.
+   * On by default.
+   */
   readonly activeDot = input(true, { transform: booleanAttribute })
 
   protected readonly path = computed(() =>

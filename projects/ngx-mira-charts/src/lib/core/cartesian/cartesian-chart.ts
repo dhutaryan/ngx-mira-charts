@@ -91,11 +91,12 @@ const FALLBACK_SIZE: Size = { width: 600, height: 300 }
  * - `--mira-cursor-color`: the cursor at the datum under the pointer, a line
  *   or, in a chart with bands, a band in the same color at 25% opacity;
  * - `--mira-background`: what's behind the chart, for the ring around a dot
- *   under the pointer. The page's by default: set it where the chart sits on
- *   a card of another color.
+ *   under the pointer. `Canvas` by default, the browser's own background for
+ *   the scheme: set it wherever what's behind the chart has another color, a
+ *   card or the page itself.
  *
- * Unset, they suit the page's `color-scheme`: light by default, dark where the
- * page sets `color-scheme: dark`, and the system's with `light dark`. A line's
+ * Unset, they suit the `color-scheme` the chart is in: light by default, dark
+ * under `color-scheme: dark`, and the system's under `light dark`. A line's
  * own color is its `stroke`, and a bar's its `fill`.
  */
 @Directive({
@@ -107,7 +108,7 @@ const FALLBACK_SIZE: Size = { width: 600, height: 300 }
   },
 })
 export abstract class MiraCartesianChart implements CartesianContext {
-  /** The rows to plot. */
+  /** The rows to plot, a `ChartDatum` each. */
   readonly data = input<readonly ChartDatum[]>([])
   /** The width in px. Without it, the chart is as wide as its container. */
   readonly width = input<number | undefined, unknown>(undefined, {
@@ -122,7 +123,9 @@ export abstract class MiraCartesianChart implements CartesianContext {
     transform: optionalNumber,
   })
 
-  /** Overrides some sides of the default margin. */
+  /**
+   * Overrides some sides of the default margin: 10px, and 20px on the right.
+   */
   readonly margin = input<Partial<ChartMargin>>({})
   /** What the chart shows, for screen readers. */
   readonly ariaLabel = input<string>()
@@ -230,6 +233,7 @@ export abstract class MiraCartesianChart implements CartesianContext {
     return linearTicks([Math.min(0, min), Math.max(0, max)], count)
   })
 
+  /** @internal */
   constructor() {
     const element = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement
     const destroyRef = inject(DestroyRef)

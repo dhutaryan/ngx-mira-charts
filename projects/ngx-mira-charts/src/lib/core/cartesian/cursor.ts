@@ -33,10 +33,10 @@ type CursorShape =
  *
  * @example
  * ```html
- * <mira-line-chart [data]="sales">
+ * <mira-line-chart [data]="day">
  *   <mira-cartesian-grid />
  *   <mira-cursor />
- *   <mira-line dataKey="revenue" />
+ *   <mira-line dataKey="solar" />
  * </mira-line-chart>
  * ```
  */

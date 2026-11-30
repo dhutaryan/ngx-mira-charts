@@ -1,0 +1,26 @@
+<!doctype html>
+<!--
+  "auto" follows the system theme, in the prerendered pages too. A theme the
+  reader picks in the navbar is saved, and ng-doc's inline script puts it back
+  before the next page shows, except Light: ng-doc saves it as an empty string,
+  so it comes back as "auto". The build doesn't inline critical CSS
+  (angular.json): that CSS leaves out the dark theme and part of the layout, so
+  a page would first show light on a dark system, and shift once the full CSS
+  came.
+-->
+<html lang="en" data-theme="auto">
+  <head>
+    <meta charset="utf-8" />
+    <title>ngx-mira-charts</title>
+    <meta
+      name="description"
+      content="Composable SVG charts for Angular, built on signals."
+    />
+    <base href="/" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" type="image/x-icon" href="favicon.ico" />
+  </head>
+  <body>
+    <app-root></app-root>
+  </body>
+</html>

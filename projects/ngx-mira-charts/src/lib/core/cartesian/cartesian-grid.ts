@@ -64,9 +64,9 @@ import { CartesianContext } from './cartesian-context'
   `,
 })
 export class MiraCartesianGrid extends MiraChartLayer {
-  /** Lines across, at the ticks of the y scale. */
+  /** Lines across, at the ticks of the y scale. On by default. */
   readonly horizontal = input(true, { transform: booleanAttribute })
-  /** Lines down, at each datum. */
+  /** Lines down, at each datum. On by default. */
   readonly vertical = input(true, { transform: booleanAttribute })
   /** Dashes the lines, as the svg attribute does: `"3 3"`. */
   readonly strokeDasharray = input<string>()

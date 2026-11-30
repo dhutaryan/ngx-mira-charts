@@ -8,7 +8,9 @@
     "noPropertyAccessFromIndexSignature": true,
     "noImplicitReturns": true,
     "paths": {
-      "ngx-mira-charts": ["./dist/ngx-mira-charts"]
+      "ngx-mira-charts": ["./dist/ngx-mira-charts"],
+      "@ng-doc/generated": ["./ng-doc/docs/index.ts"],
+      "@ng-doc/generated/*": ["./ng-doc/docs/*"]
     },
     "noFallthroughCasesInSwitch": true,
     "skipLibCheck": true,
@@ -35,6 +37,9 @@
     },
     {
       "path": "./projects/playground/tsconfig.app.json"
+    },
+    {
+      "path": "./projects/docs/tsconfig.app.json"
     }
   ]
 }

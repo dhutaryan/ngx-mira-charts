@@ -68,7 +68,7 @@ import { CartesianContext } from './cartesian-context'
 export class MiraXAxis extends MiraChartLayer {
   /** The key of each datum's category. Without one, the ticks show indexes. */
   readonly dataKey = input<string>()
-  /** The room the axis takes under the plot, in px. */
+  /** The room the axis takes under the plot, in px: 30 by default. */
   readonly height = input(30, { transform: numberAttribute })
 
   protected readonly chart = inject(CartesianContext)

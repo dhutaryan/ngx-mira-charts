@@ -1,0 +1,11 @@
+`<mira-bar-chart>` plots its data over categories along x, a band per datum. Each `<mira-bar>` in it is a series: a bar in each band, from zero to the value under its `dataKey`. The cursor marks the whole band under the pointer. With more than one `<mira-bar>`, the bars of each band stand side by side: see [Grouped bars](/charts/bar-chart/grouped-bars).
+
+The demos on these pages follow a year at a home with solar panels, in kWh. Here the amber bars are what the panels made each month.
+
+{{ NgDocActions.demo("BarChartDemo") }}
+
+## Values below zero
+
+A bar for a value below zero goes down from the x axis, which runs at zero, with its labels at the bottom. Here the bars are the home's balance with the grid, month by month: above zero it drew more from the grid than it sent, below zero its panels sent more than it drew.
+
+{{ NgDocActions.demo("BarBelowZeroDemo") }}

@@ -35,8 +35,8 @@ type Slot = {
  *
  * @example
  * ```html
- * <mira-bar dataKey="revenue" fill="#8884d8" />
- * <mira-bar dataKey="costs" fill="#82ca9d" />
+ * <mira-bar dataKey="solar" fill="#d97706" />
+ * <mira-bar dataKey="usage" fill="#3b82f6" />
  * ```
  */
 @Component({
@@ -62,7 +62,7 @@ type Slot = {
   `,
 })
 export class MiraBar extends MiraSeries {
-  /** The color of the bars. */
+  /** The color of the bars, `#3182bd` by default. */
   readonly fill = input('#3182bd')
 
   // A rect per datum with a value: at the bar's place in the datum's band,
