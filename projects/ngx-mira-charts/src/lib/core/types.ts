@@ -4,7 +4,16 @@
  */
 export type ChartDatum = object
 
-/** The room between the edges of a chart and what it draws, in px. */
+/** The size a chart draws at, in px. */
+export type ChartSize = {
+  readonly width: number
+  readonly height: number
+}
+
+/**
+ * The room between the edges of a chart and what it draws, in px. A legend
+ * sits right at the chart's edge, outside the margin.
+ */
 export type ChartMargin = {
   top: number
   right: number

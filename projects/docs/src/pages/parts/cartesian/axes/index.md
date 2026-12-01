@@ -2,7 +2,7 @@
 
 `<mira-x-axis>` runs under the plot, with a tick per datum, labelled with the datum's value under `dataKey`; without a `dataKey`, the ticks show indexes. Its line runs at zero, and its ticks and labels stay at the bottom, clear of values below zero.
 
-`<mira-y-axis>` runs left of the plot. It fits the values of every series in the chart, and zero, rounded out to round ticks, and prints them as numbers in the app's locale (`LOCALE_ID`).
+`<mira-y-axis>` runs left of the plot. It fits the values of every series in the chart that isn't [hidden](/parts/general/legend#hiding-a-series), and zero, rounded out to round ticks, and prints them as numbers in the app's locale (`LOCALE_ID`).
 
 An axis takes room from the plot: `height` under it for the x axis, 30px by default, and `width` left of it for the y axis, 60px by default. Both take their color from `--mira-axis-color`.
 

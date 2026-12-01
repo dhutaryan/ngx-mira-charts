@@ -1,12 +1,12 @@
 import type { Signal } from '@angular/core'
 
 import type { MiraSeries } from '../series'
-import type { ChartDatum } from '../types'
+import type { ChartDatum, ChartSize } from '../types'
 import type { Point } from '../utils/path'
 
 /**
  * The rectangle the series are drawn in: the chart less its margin and the
- * room its axes take, in px within the chart's svg.
+ * room its axes and its legend take, in px within the chart's svg.
  */
 export type PlotArea = {
   readonly left: number
@@ -42,21 +42,25 @@ export type ActiveDatum = {
 export const DEFAULT_TICK_COUNT = 5
 
 /**
- * What the parts of a chart with an x and a y axis, its layers and its
- * tooltip, draw by: the data, the series, the plot area, the scales, the
- * labels along x, and the pointer and the datum under it. Every kind of chart
- * provides itself under it, with `provideCartesianChart`, and the library's
- * own parts inject it: they can't import the chart, which imports the axes to
- * leave room for them. The way Angular Material's tabs inject
- * `MAT_TAB_GROUP`.
+ * What the parts of a chart with an x and a y axis, its layers, its tooltip
+ * and its legend, draw by: the data, the series, the size, the plot area, the
+ * scales, the labels along x, and the pointer and the datum under it. Every
+ * kind of chart provides itself under it, with `provideCartesianChart`, and
+ * the library's own parts inject it: they can't import the chart, which
+ * imports the axes and the legend to leave room for them. The way Angular
+ * Material's tabs inject `MAT_TAB_GROUP`.
  *
  * @internal
  */
 export abstract class CartesianContext {
   /** The rows to plot. */
   abstract readonly data: Signal<readonly ChartDatum[]>
-  /** The series, of whatever kind, in the order they're written. */
+  /** The series, of whatever kind, in the order they're written, hidden too. */
   abstract readonly series: Signal<readonly MiraSeries[]>
+  /** The series that aren't hidden, in the order they're written. */
+  abstract readonly visibleSeries: Signal<readonly MiraSeries[]>
+  /** The size the chart draws at, in px. */
+  abstract readonly size: Signal<ChartSize>
   /** Where the series are drawn. */
   abstract readonly plot: Signal<PlotArea>
   /** Maps a value to its y. */
