@@ -5,3 +5,30 @@
   border: 1px solid currentColor;
   border-radius: 1em;
 }
+
+// #30: a box to drag narrower by its corner. Resizing needs an overflow other
+// than visible: a scrollbar shows the charts that don't fit.
+.sizing {
+  min-width: 200px;
+  max-width: 100%;
+  margin-top: 8px;
+  padding: 0 8px;
+  overflow: auto;
+  resize: horizontal;
+  border: 1px dashed #999;
+}
+
+.sizing-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.sizing-flex {
+  display: flex;
+  gap: 16px;
+
+  > * {
+    flex: 1;
+  }
+}

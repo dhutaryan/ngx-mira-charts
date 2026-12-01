@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common'
 import {
   ChangeDetectionStrategy,
   Component,
@@ -80,6 +81,7 @@ function randomValue(): number {
     CardTooltip,
     MiraLegend,
     MiraLegendItemContent,
+    NgTemplateOutlet,
   ],
   templateUrl: './app.html',
   styleUrl: './app.scss',

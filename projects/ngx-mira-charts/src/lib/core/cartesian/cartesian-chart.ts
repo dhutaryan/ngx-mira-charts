@@ -99,8 +99,9 @@ export const CARTESIAN_CHART_STYLES = [
 
 const DEFAULT_MARGIN: ChartMargin = { top: 10, right: 20, bottom: 10, left: 10 }
 
-// The size a chart draws at until it can measure its container: on the
-// server, in the browser's first frame, and while it's hidden.
+// The size a chart draws at where it can't take one from its container: on
+// the server, in the browser's first frame, while it's hidden, and in a
+// container that gives it no height or no width.
 const FALLBACK_SIZE: ChartSize = { width: 600, height: 300 }
 
 /**
@@ -135,15 +136,28 @@ const FALLBACK_SIZE: ChartSize = { width: 600, height: 300 }
 @Directive({
   host: {
     '[style.display]': '"block"',
+    // Fills its container's width, even where the container would center it,
+    // as a flex column with `align-items: center` does.
+    '[style.width]': 'width() === undefined ? "100%" : null',
     // Fills a container that has a height. In one without, the chart is as
     // tall as it draws itself.
     '[style.height]': 'height() === undefined ? "100%" : null',
+    // Without a width, what it draws doesn't count toward its container's
+    // width. If it did, the svg would hold a grid column or a flex item at the
+    // svg's width, the chart would measure that width again, and never get
+    // narrower. With a width, it counts, so a flex row of charts with a width
+    // lays out by them.
+    '[style.contain]': 'width() === undefined ? "inline-size" : null',
   },
 })
 export abstract class MiraCartesianChart implements CartesianContext {
   /** The rows to plot, a `ChartDatum` each. */
   readonly data = input<readonly ChartDatum[]>([])
-  /** The width in px. Without it, the chart is as wide as its container. */
+  /**
+   * The width in px. Without it, the chart is as wide as its container, and
+   * doesn't widen it: a container as wide as its content, such as an
+   * inline-block or a dialog, needs a width of its own.
+   */
   readonly width = input<number | undefined, unknown>(undefined, {
     transform: optionalNumber,
   })
@@ -168,8 +182,10 @@ export abstract class MiraCartesianChart implements CartesianContext {
     () => {
       const measured = this.#measured()
 
-      // A size of 0 means the chart is hidden, or its container has no height:
-      // drawing at 0 would keep it at 0 once it shows.
+      // A size of 0 means the chart is hidden, or its container gives it none:
+      // it has no height, or it takes its width from its content. Drawing at 0
+      // would keep the height at 0 once the chart shows, and hide a chart whose
+      // container needs a width, rather than show it past the container.
       return {
         width: this.width() ?? (measured?.width || FALLBACK_SIZE.width),
         height: this.height() ?? (measured?.height || FALLBACK_SIZE.height),
