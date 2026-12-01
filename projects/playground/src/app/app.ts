@@ -8,11 +8,14 @@ import {
   signal,
 } from '@angular/core'
 import {
+  type LegendPosition,
   type LineCurve,
   MiraBar,
   MiraBarChart,
   MiraCartesianGrid,
   MiraCursor,
+  MiraLegend,
+  MiraLegendItemContent,
   MiraLine,
   MiraLineChart,
   MiraTooltip,
@@ -39,6 +42,23 @@ const SAMPLE: readonly Visits[] = [
   { name: 'Page G', uv: 3490, pv: 4300 },
 ]
 
+// Where the line chart's legend goes: at an edge of the chart, or above it,
+// through `[for]`, where its position picks only its layout.
+type LegendPlace = {
+  readonly label: string
+  readonly position: LegendPosition
+  readonly outside: boolean
+}
+
+const LEGEND_PLACES: readonly LegendPlace[] = [
+  { label: 'bottom', position: 'bottom', outside: false },
+  { label: 'right', position: 'right', outside: false },
+  { label: 'top', position: 'top', outside: false },
+  { label: 'left', position: 'left', outside: false },
+  { label: 'above the chart, in rows', position: 'bottom', outside: true },
+  { label: 'above the chart, in a column', position: 'right', outside: true },
+]
+
 // About the spread of the sample, below zero as well as above.
 function randomValue(): number {
   return Math.round(Math.random() * 14_000) - 4_000
@@ -58,6 +78,8 @@ function randomValue(): number {
     AverageLine,
     MiraTooltip,
     CardTooltip,
+    MiraLegend,
+    MiraLegendItemContent,
   ],
   templateUrl: './app.html',
   styleUrl: './app.scss',
@@ -72,6 +94,24 @@ export class App {
   protected readonly dark = signal(false)
   /** The library's own box, or the playground's card. */
   protected readonly cardTooltip = signal(false)
+  /**
+   * Whether uv is hidden, in both charts: bound both ways, so a click on its
+   * item in either legend hides it in the other one too, and shows here. The
+   * average of uv goes with it.
+   */
+  protected readonly uvHidden = signal(false)
+  /** Where the line chart's legend goes: an index into the places. */
+  protected readonly legendPlaceIndex = signal(0)
+  /** The bar chart's legend with its own items, or with the app's chips. */
+  protected readonly chips = signal(false)
+  /** The size of the legends' and the tooltips' text. */
+  protected readonly fontSize = signal('0.75rem')
+  /** The page running left to right, or right to left. */
+  protected readonly rtl = signal(false)
+
+  protected readonly legendPlace = computed(
+    () => LEGEND_PLACES[this.legendPlaceIndex()],
+  )
 
   /**
    * With gaps on, every third uv goes missing: the line breaks there, and the
@@ -92,6 +132,10 @@ export class App {
     effect(() => {
       root.style.colorScheme = this.dark() ? 'dark' : 'light'
     })
+  }
+
+  protected nextLegendPlace(): void {
+    this.legendPlaceIndex.update((index) => (index + 1) % LEGEND_PLACES.length)
   }
 
   protected randomize(): void {

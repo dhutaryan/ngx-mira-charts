@@ -18,8 +18,8 @@ import {
 
 /**
  * The value axis left of the plot. It fits the values of every series in the
- * chart, and zero, rounded out to round ticks. The ticks read as numbers in
- * the app's locale (`LOCALE_ID`).
+ * chart that isn't hidden, and zero, rounded out to round ticks. The ticks
+ * read as numbers in the app's locale (`LOCALE_ID`).
  *
  * @example
  * ```html

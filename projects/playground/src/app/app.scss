@@ -1,0 +1,7 @@
+// The app's own item for the bar chart's legend: a pill outlined in the
+// series' color, gray with the rest of the item while the series is hidden.
+.chip {
+  padding: 0 0.5em;
+  border: 1px solid currentColor;
+  border-radius: 1em;
+}

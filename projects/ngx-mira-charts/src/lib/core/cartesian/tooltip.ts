@@ -42,8 +42,9 @@ export type TooltipItem = {
  */
 export type TooltipContext = {
   /**
-   * A value for each series that has one at the datum, in the order the
-   * series are written: the rows of the tooltip's own box.
+   * A value for each visible series that has one at the datum, in the order
+   * the series are written: the rows of the tooltip's own box. Never empty:
+   * where no series has a value, the tooltip doesn't show.
    */
   readonly $implicit: readonly TooltipItem[]
   /** The datum's label along x: the title of the tooltip's own box. */
@@ -60,10 +61,11 @@ export type TooltipContext = {
 
 /**
  * Marks a template of your own for `<mira-tooltip>`. It replaces the whole
- * box, border and background too; the tooltip still places it and shows it
- * while a datum is under the pointer. Its context is a `TooltipContext`, and
- * typed: `let-items` holds a `TooltipItem` for each series with a value at
- * the datum, and `label`, `datum` and `index` describe the datum.
+ * box, border and background too; the tooltip still places it, and shows it
+ * while the datum under the pointer has a value in a visible series. Its
+ * context is a `TooltipContext`, and typed: `let-items` holds a `TooltipItem`
+ * for each visible series with a value at the datum, and `label`, `datum` and
+ * `index` describe the datum.
  *
  * @example
  * ```html
@@ -96,10 +98,11 @@ export class MiraTooltipContent {
 
 /**
  * Shows the values at the datum under the pointer, in a box beside it: the
- * datum's label along x, then a row for each series with a value there, in
- * the order the series are written. A row has the series' color, its name and
- * the value, as a number in the app's locale (`LOCALE_ID`), with three
- * decimals at most, or three digits of its own below 1: 0.0004 rather than 0.
+ * datum's label along x, then a row for each visible series with a value
+ * there, in the order the series are written. A row has the series' color, its
+ * name and the value, as a number in the app's locale (`LOCALE_ID`), with
+ * three decimals at most, or three digits of its own below 1: 0.0004 rather
+ * than 0. Where no visible series has a value, the tooltip doesn't show.
  *
  * The box goes past the datum, or past the edge of its band in a chart with
  * bands: on its right where it fits, else on its left. It follows the pointer
@@ -107,9 +110,11 @@ export class MiraTooltipContent {
  * side, it's pressed onto the plot, over the datum; a box bigger than the
  * plot starts at its edge and runs past it.
  *
- * The box's text takes the chart's `color`. Its other colors are CSS custom
+ * The box's text takes the chart's `color`. The rest are CSS custom
  * properties, to set anywhere above the tooltip:
  *
+ * - `--mira-font-size`: the size of the text, `0.75rem` by default; the room
+ *   around the text follows it;
  * - `--mira-tooltip-background`: the box, the chart's `--mira-background` by
  *   default;
  * - `--mira-tooltip-border-color`: its border, the chart's
@@ -165,9 +170,11 @@ export class MiraTooltipContent {
   `,
   styles: `
     /* Where the box goes, as big as the box, which is measured there to keep
-       it on the plot. */
+       it on the plot. Over the legend, wherever either is written: a box
+       bigger than the plot runs past it, onto the legend. */
     .mira-tooltip-frame {
       position: absolute;
+      z-index: 1;
       width: max-content;
     }
 
@@ -178,9 +185,9 @@ export class MiraTooltipContent {
     .mira-tooltip {
       display: grid;
       grid-template-columns: auto 1fr auto;
-      column-gap: 6px;
+      column-gap: 0.5em;
       align-items: center;
-      padding: 6px 10px;
+      padding: 0.5em 0.75em;
       border: 1px solid
         var(--mira-tooltip-border-color, var(--_mira-grid-color));
       border-radius: 4px;
@@ -192,7 +199,7 @@ export class MiraTooltipContent {
         var(--mira-background, Canvas)
       );
       box-shadow: 0 2px 6px rgb(0 0 0 / 15%);
-      font-size: 12px;
+      font-size: var(--mira-font-size, 0.75rem);
       line-height: 1.6;
     }
 
@@ -200,14 +207,18 @@ export class MiraTooltipContent {
       grid-column: 1 / -1;
     }
 
+    /* Kept in forced colors and in print, as the series keep theirs in the
+       svg. */
     .mira-tooltip-swatch {
-      width: 8px;
-      height: 8px;
+      width: 0.75em;
+      height: 0.75em;
       border-radius: 50%;
+      forced-color-adjust: none;
+      print-color-adjust: exact;
     }
 
     .mira-tooltip-value {
-      padding-inline-start: 10px;
+      padding-inline-start: 0.75em;
       font-weight: 600;
       font-variant-numeric: tabular-nums;
       text-align: end;
@@ -216,24 +227,26 @@ export class MiraTooltipContent {
 })
 export class MiraTooltip {
   // What the tooltip shows while a datum is under the pointer, as a template
-  // of your own gets it.
+  // of your own gets it; null where it has no value to show.
   protected readonly context = computed<TooltipContext | null>(() => {
     const active = this.#chart.active()
 
     if (active === null) return null
 
-    const items = this.#chart.series().flatMap((series) => {
+    const items = this.#chart.visibleSeries().flatMap((series) => {
       const value = numberAt(active.datum, series.dataKey())
 
       if (value === null) return []
 
       return {
-        name: series.name() ?? series.dataKey(),
+        name: series.displayName(),
         dataKey: series.dataKey(),
         value,
         color: series.color(),
       }
     })
+
+    if (items.length === 0) return null
 
     const { label, datum, index } = active
 

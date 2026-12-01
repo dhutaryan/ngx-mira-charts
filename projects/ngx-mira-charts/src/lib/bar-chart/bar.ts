@@ -10,7 +10,7 @@ import {
 
 import { CartesianContext } from '../core/cartesian/cartesian-context'
 import { MiraChartLayer } from '../core/chart-layer'
-import { MiraSeries } from '../core/series'
+import { type LegendIcon, MiraSeries } from '../core/series'
 import { numberAt } from '../core/utils/data'
 
 // The room the bars leave on each side of their band, as a share of the band.
@@ -29,9 +29,10 @@ type Slot = {
  * A series of bars: a bar for each datum of the chart's data, from zero to
  * the datum's value under `dataKey`, up for a value above zero and down for
  * one below. Write one per key: the bars of several share each band, side by
- * side in the order they're written. A datum with no number under the key
- * has no bar, and leaves its place in the band empty. It goes in a chart with
- * a band per datum, such as `<mira-bar-chart>`.
+ * side in the order they're written, and a hidden one leaves its room to the
+ * others. A datum with no number under the key has no bar, and leaves its
+ * place in the band empty. It goes in a chart with a band per datum, such as
+ * `<mira-bar-chart>`.
  *
  * @example
  * ```html
@@ -64,8 +65,10 @@ type Slot = {
 export class MiraBar extends MiraSeries {
   /** The color of the bars, `#3182bd` by default. */
   readonly fill = input('#3182bd')
-  /** The bars' color, for the tooltip. Set it with `fill`. */
+  /** The bars' color, for the tooltip and the legend. Set it with `fill`. */
   override readonly color: Signal<string> = this.fill
+  /** A square marks the bars in the legend. */
+  override readonly legendIcon: LegendIcon = 'square'
 
   // A rect per datum with a value: at the bar's place in the datum's band,
   // and from zero to the value, whichever way that goes.
@@ -100,10 +103,10 @@ export class MiraBar extends MiraSeries {
   readonly #chart = inject(CartesianContext)
   readonly #bandwidth = bandwidthOf(this.#chart)
 
-  // The bar's place in each band: the chart's bars share it, side by side in
-  // the order they're written.
+  // The bar's place in each band: the chart's visible bars share it, side by
+  // side in the order they're written.
   readonly #slot = computed(() => {
-    const bars = this.#chart.series().filter(isBar)
+    const bars = this.#chart.visibleSeries().filter(isBar)
 
     return slotOf(bars.indexOf(this), bars.length, this.#bandwidth())
   })

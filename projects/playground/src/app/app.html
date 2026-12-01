@@ -1,4 +1,4 @@
-<main>
+<main [attr.dir]="rtl() ? 'rtl' : null" [style.--mira-font-size]="fontSize()">
   <h1>ngx-mira-charts · playground</h1>
 
   <button type="button" (click)="randomize()">Randomize data</button>
@@ -23,8 +23,34 @@
   <button type="button" (click)="cardTooltip.set(!cardTooltip())">
     tooltip: {{ cardTooltip() ? 'card' : 'default' }}
   </button>
+  <button type="button" (click)="uvHidden.set(!uvHidden())">
+    uv: {{ uvHidden() ? 'hidden' : 'shown' }}
+  </button>
+  <button type="button" (click)="nextLegendPlace()">
+    line legend: {{ legendPlace().label }}
+  </button>
+  <button type="button" (click)="chips.set(!chips())">
+    bar legend: {{ chips() ? 'chips' : 'default' }}
+  </button>
+  <button
+    type="button"
+    (click)="fontSize.set(fontSize() === '0.75rem' ? '1rem' : '0.75rem')"
+  >
+    font: {{ fontSize() }}
+  </button>
+  <button type="button" (click)="rtl.set(!rtl())">
+    dir: {{ rtl() ? 'rtl' : 'ltr' }}
+  </button>
 
-  <mira-line-chart [data]="data()">
+  @if (legendPlace().outside) {
+    <mira-legend
+      [for]="lineChart"
+      [position]="legendPlace().position"
+      toggleable
+    />
+  }
+
+  <mira-line-chart #lineChart [data]="data()">
     <mira-cartesian-grid strokeDasharray="3 3" />
     <mira-cursor />
     <mira-x-axis dataKey="name" />
@@ -35,6 +61,7 @@
       stroke="#8884d8"
       [curve]="curve()"
       [dot]="dots()"
+      [(hidden)]="uvHidden"
     />
     @if (showPv()) {
       <mira-line
@@ -44,11 +71,16 @@
         [dot]="dots()"
       />
     }
-    <app-average-line dataKey="uv" />
+    @if (!uvHidden()) {
+      <app-average-line dataKey="uv" />
+    }
     @if (cardTooltip()) {
       <app-card-tooltip />
     } @else {
       <mira-tooltip />
+    }
+    @if (!legendPlace().outside) {
+      <mira-legend [position]="legendPlace().position" toggleable />
     }
   </mira-line-chart>
 
@@ -57,7 +89,12 @@
     <mira-cursor />
     <mira-x-axis dataKey="name" />
     <mira-y-axis />
-    <mira-bar dataKey="uv" name="Unique visitors" fill="#8884d8" />
+    <mira-bar
+      dataKey="uv"
+      name="Unique visitors"
+      fill="#8884d8"
+      [(hidden)]="uvHidden"
+    />
     @if (showPv()) {
       <mira-bar dataKey="pv" fill="#82ca9d" />
     }
@@ -66,5 +103,17 @@
     } @else {
       <mira-tooltip />
     }
+    <mira-legend position="right" toggleable>
+      @if (chips()) {
+        <ng-template miraLegendItemContent let-item>
+          <span
+            class="chip"
+            [style.border-color]="item.hidden ? null : item.color"
+          >
+            {{ item.name }}
+          </span>
+        </ng-template>
+      }
+    </mira-legend>
   </mira-bar-chart>
 </main>

@@ -2,7 +2,7 @@
 
 [![npm version](https://img.shields.io/npm/v/ngx-mira-charts.svg)](https://www.npmjs.com/package/ngx-mira-charts) [![license](https://img.shields.io/npm/l/ngx-mira-charts.svg)](https://github.com/dhutaryan/ngx-mira-charts/blob/main/LICENSE) [![docs](https://img.shields.io/badge/docs-ngx--mira--charts-blue)](https://dhutaryan.github.io/ngx-mira-charts/)
 
-Composable SVG charts for Angular, built on signals. A chart is put together in your template, from parts: the axes, the grid, the cursor, the tooltip, and a `<mira-line>` or a `<mira-bar>` for each series. Each part takes its settings as inputs, so there's no options object to fill in.
+Composable SVG charts for Angular, built on signals. A chart is put together in your template, from parts: the axes, the grid, the cursor, the tooltip, the legend, and a `<mira-line>` or a `<mira-bar>` for each series. Each part takes its settings as inputs, so there's no options object to fill in.
 
 > Early days: the versions are 0.x, and the API may change between them.
 
@@ -20,13 +20,14 @@ Composable SVG charts for Angular, built on signals. A chart is put together in 
 - ↕️ Values below zero, and gaps where a value is missing
 - 🧭 Axes, a grid and a cursor at the datum under the pointer
 - 💬 A tooltip with each series' value there, or a box of your own
+- 🏷️ A legend along any edge of the chart or anywhere on the page, which can hide or show a series on a click
 - 📐 A chart fills its container and follows its size, or takes a fixed width and height
 - 🎨 Light and dark, with the colors as CSS custom properties
 - 🖥️ Server rendering, at a set size until the browser can measure the chart
 
 ## Not here (yet)
 
-Area and pie charts, stacked and horizontal bars, a legend, a palette of series colors, animations and keyboard access. The plan is in the [issues](https://github.com/dhutaryan/ngx-mira-charts/issues).
+Area and pie charts, stacked and horizontal bars, a palette of series colors, animations and keyboard access to the data. The plan is in the [issues](https://github.com/dhutaryan/ngx-mira-charts/issues).
 
 ## Installation
 

@@ -11,7 +11,7 @@ import {
 
 import { CartesianContext } from '../core/cartesian/cartesian-context'
 import { MiraChartLayer } from '../core/chart-layer'
-import { MiraSeries } from '../core/series'
+import { type LegendIcon, MiraSeries } from '../core/series'
 import { numberAt } from '../core/utils/data'
 import { type LineCurve, type Point, linePath } from '../core/utils/path'
 
@@ -101,8 +101,10 @@ export class MiraLine extends MiraSeries {
    */
   readonly activeDot = input(true, { transform: booleanAttribute })
 
-  /** The line's color, for the tooltip. Set it with `stroke`. */
+  /** The line's color, for the tooltip and the legend. Set it with `stroke`. */
   override readonly color: Signal<string> = this.stroke
+  /** A stretch of line marks the line in the legend. */
+  override readonly legendIcon: LegendIcon = 'line'
 
   protected readonly path = computed(() =>
     linePath(this.#points(), this.curve()),

@@ -17,7 +17,7 @@ import {
 import { MiraChartLayer } from '../chart-layer'
 import { MiraSeries } from '../series'
 import { CHART_THEME } from '../theme'
-import type { ChartDatum, ChartMargin } from '../types'
+import type { ChartDatum, ChartMargin, ChartSize } from '../types'
 import { extentOf, valueAt } from '../utils/data'
 import type { Point } from '../utils/path'
 import { linearScale, linearTicks, nearestIndex } from '../utils/scale'
@@ -28,14 +28,16 @@ import {
   type PlotArea,
   type Tick,
 } from './cartesian-context'
+import { MiraLegend } from './legend'
 import { MiraXAxis } from './x-axis'
 import { MiraYAxis } from './y-axis'
 
 /**
  * The template of every chart with an x and a y axis: an svg with the
- * chart's layers in it, in the order they're written, each in an outlet of
- * its own; and over the svg, the chart's content itself, for what it shows in
- * HTML, such as the tooltip. A chart that takes it imports `LayerOutlet`.
+ * chart's layers in it, less the hidden series, in the order they're
+ * written, each in an outlet of its own; and over the svg, the chart's
+ * content itself, for what it shows in HTML, such as the tooltip and the
+ * legend. A chart that takes it imports `LayerOutlet`.
  *
  * @internal
  */
@@ -49,7 +51,7 @@ export const CARTESIAN_CHART_TEMPLATE = `
       [attr.viewBox]="viewBox()"
       [attr.aria-label]="ariaLabel() ?? null"
     >
-      @for (layer of layers(); track layer) {
+      @for (layer of drawnLayers(); track layer) {
         <svg:g [miraLayerOutlet]="layer.template()" />
       }
     </svg>
@@ -85,28 +87,28 @@ export const CARTESIAN_CHART_STYLES = [
     }
 
     /* Positioned, so its HTML can be placed in the svg's px, and clear for
-       the pointer, which the svg tracks. */
+       the pointer, which the svg tracks. Isolated, so what's stacked in it,
+       the tooltip over the legend, stays stacked within the chart. */
     .mira-chart-overlay {
       position: relative;
       pointer-events: none;
+      isolation: isolate;
     }
   `,
 ]
-
-type Size = { readonly width: number; readonly height: number }
 
 const DEFAULT_MARGIN: ChartMargin = { top: 10, right: 20, bottom: 10, left: 10 }
 
 // The size a chart draws at until it can measure its container: on the
 // server, in the browser's first frame, and while it's hidden.
-const FALLBACK_SIZE: Size = { width: 600, height: 300 }
+const FALLBACK_SIZE: ChartSize = { width: 600, height: 300 }
 
 /**
  * What every chart with an x and a y axis has, whatever its series: data, a
  * size, a margin, the plot area they leave, a y scale that fits the values of
- * its series, a label for each datum, and the pointer and the datum under it.
- * Nothing about a kind of chart: a line chart extends it with a point per
- * datum along x, and a bar chart with a band per datum.
+ * its visible series, a label for each datum, and the pointer and the datum
+ * under it. Nothing about a kind of chart: a line chart extends it with a
+ * point per datum along x, and a bar chart with a band per datum.
  *
  * Inject it in a layer of your own ({@link MiraChartLayer}) to draw where the
  * series are, or in a component of your own that shows something in HTML:
@@ -162,7 +164,7 @@ export abstract class MiraCartesianChart implements CartesianContext {
   readonly ariaLabel = input<string>()
 
   /** The size the chart draws at, in px: its inputs, or its container's. */
-  readonly size = computed<Size>(
+  readonly size = computed<ChartSize>(
     () => {
       const measured = this.#measured()
 
@@ -176,10 +178,18 @@ export abstract class MiraCartesianChart implements CartesianContext {
     { equal: sameSize },
   )
 
-  /** Where the series are drawn: the chart less its margin and its axes. */
+  /**
+   * Where the series are drawn: the chart less its margin, its axes and its
+   * legend.
+   */
   readonly plot = computed<PlotArea>(() => {
     const { width, height } = this.size()
     const margin = { ...DEFAULT_MARGIN, ...this.margin() }
+    const legend = this.legend()
+
+    // The legend takes its room at the edge it sits along, outside the margin.
+    if (legend) margin[legend.position()] += legend.room()
+
     const left = margin.left + (this.yAxis()?.width() ?? 0)
     const bottom = margin.bottom + (this.xAxis()?.height() ?? 0)
 
@@ -265,20 +275,35 @@ export abstract class MiraCartesianChart implements CartesianContext {
         }
   })
 
-  /**
-   * The series, of whatever kind, in the order they're written: the y axis
-   * fits all their values.
-   */
+  /** The series, of whatever kind, in the order they're written, hidden too. */
   readonly series = contentChildren(MiraSeries)
+
+  /**
+   * The series that aren't hidden, in the order they're written: the y axis
+   * fits their values, and the tooltip shows them.
+   */
+  readonly visibleSeries = computed<readonly MiraSeries[]>(() =>
+    this.series().filter((series) => !series.hidden()),
+  )
 
   /** The x of each datum, in the order of the data: the kind of chart's call. */
   abstract readonly xPositions: Signal<readonly number[]>
 
-  /** What the chart draws, in the order it's written. */
+  /** The chart's layers, in the order they're written. */
   protected readonly layers = contentChildren(MiraChartLayer)
+
+  /** What the chart draws: its layers, less the hidden series. */
+  protected readonly drawnLayers = computed<readonly MiraChartLayer[]>(() =>
+    this.layers().filter(
+      (layer) => !(layer instanceof MiraSeries && layer.hidden()),
+    ),
+  )
+
   /** The chart's axes, if it has them: the plot leaves room for them. */
   protected readonly xAxis = contentChild(MiraXAxis, { descendants: false })
   protected readonly yAxis = contentChild(MiraYAxis, { descendants: false })
+  /** The chart's legend, if it has one: the plot leaves room for it too. */
+  protected readonly legend = contentChild(MiraLegend, { descendants: false })
   /** The chart's svg, where the pointer is tracked. */
   protected readonly svg = viewChild.required<ElementRef<SVGSVGElement>>('svg')
 
@@ -289,13 +314,13 @@ export abstract class MiraCartesianChart implements CartesianContext {
   })
 
   // The size of the chart's element, as the browser last laid it out.
-  readonly #measured = signal<Size | null>(null, { equal: sameSize })
+  readonly #measured = signal<ChartSize | null>(null, { equal: sameSize })
   // The pointer in the svg's own px, while it's over the svg.
   readonly #pointer = signal<Point | null>(null)
 
-  // The values of every series, and zero, rounded out to round ticks.
+  // The values of every visible series, and zero, rounded out to round ticks.
   readonly #yNice = computed(() => {
-    const keys = this.series().map((series) => series.dataKey())
+    const keys = this.visibleSeries().map((series) => series.dataKey())
     const [min, max] = extentOf(this.data(), keys) ?? [0, 0]
     const count = this.yAxis()?.tickCount() ?? DEFAULT_TICK_COUNT
 
@@ -367,7 +392,7 @@ export abstract class MiraCartesianChart implements CartesianContext {
   }
 }
 
-function sameSize(a: Size | null, b: Size | null): boolean {
+function sameSize(a: ChartSize | null, b: ChartSize | null): boolean {
   return a?.width === b?.width && a?.height === b?.height
 }
 
