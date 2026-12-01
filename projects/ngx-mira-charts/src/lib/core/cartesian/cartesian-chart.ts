@@ -24,11 +24,11 @@ import { linearScale, linearTicks, nearestIndex } from '../utils/scale'
 import {
   type ActiveDatum,
   type CartesianContext,
+  ChartLegend,
   DEFAULT_TICK_COUNT,
   type PlotArea,
   type Tick,
 } from './cartesian-context'
-import { MiraLegend } from './legend'
 import { MiraXAxis } from './x-axis'
 import { MiraYAxis } from './y-axis'
 
@@ -303,7 +303,7 @@ export abstract class MiraCartesianChart implements CartesianContext {
   protected readonly xAxis = contentChild(MiraXAxis, { descendants: false })
   protected readonly yAxis = contentChild(MiraYAxis, { descendants: false })
   /** The chart's legend, if it has one: the plot leaves room for it too. */
-  protected readonly legend = contentChild(MiraLegend, { descendants: false })
+  protected readonly legend = contentChild(ChartLegend, { descendants: false })
   /** The chart's svg, where the pointer is tracked. */
   protected readonly svg = viewChild.required<ElementRef<SVGSVGElement>>('svg')
 

@@ -3,6 +3,7 @@ import type { Signal } from '@angular/core'
 import type { MiraSeries } from '../series'
 import type { ChartDatum, ChartSize } from '../types'
 import type { Point } from '../utils/path'
+import type { LegendPosition } from './legend'
 
 /**
  * The rectangle the series are drawn in: the chart less its margin and the
@@ -47,8 +48,8 @@ export const DEFAULT_TICK_COUNT = 5
  * scales, the labels along x, and the pointer and the datum under it. Every
  * kind of chart provides itself under it, with `provideCartesianChart`, and
  * the library's own parts inject it: they can't import the chart, which
- * imports the axes and the legend to leave room for them. The way Angular
- * Material's tabs inject `MAT_TAB_GROUP`.
+ * imports the axes to leave room for them. The way Angular Material's tabs
+ * inject `MAT_TAB_GROUP`.
  *
  * @internal
  */
@@ -83,4 +84,18 @@ export abstract class CartesianContext {
   abstract readonly activeIndex: Signal<number | null>
   /** The datum under the pointer and where it is, or null. */
   abstract readonly active: Signal<ActiveDatum | null>
+}
+
+/**
+ * The legend as the chart sees it: the edge it sits along, and the room it
+ * takes there. The legend provides itself under it, so the chart finds it
+ * without importing it, and an app without a legend doesn't ship one.
+ *
+ * @internal
+ */
+export abstract class ChartLegend {
+  /** The edge of the chart the legend sits along. */
+  abstract readonly position: Signal<LegendPosition>
+  /** The room it takes from the chart along that edge, in px. */
+  abstract readonly room: Signal<number>
 }

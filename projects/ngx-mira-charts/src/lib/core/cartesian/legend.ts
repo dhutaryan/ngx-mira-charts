@@ -11,6 +11,7 @@ import {
   booleanAttribute,
   computed,
   contentChild,
+  forwardRef,
   inject,
   input,
   linkedSignal,
@@ -19,7 +20,7 @@ import {
 import type { LegendIcon, MiraSeries } from '../series'
 import { CHART_THEME } from '../theme'
 import type { MiraCartesianChart } from './cartesian-chart'
-import { CartesianContext } from './cartesian-context'
+import { CartesianContext, ChartLegend } from './cartesian-context'
 
 /** The edge of the chart that a legend sits along. */
 export type LegendPosition = 'top' | 'right' | 'bottom' | 'left'
@@ -168,6 +169,9 @@ const ROW_HEIGHT = 22
   selector: 'mira-legend',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [NgTemplateOutlet],
+  providers: [
+    { provide: ChartLegend, useExisting: forwardRef(() => MiraLegend) },
+  ],
   host: {
     '[attr.data-position]': 'placement()',
     '[attr.data-layout]': 'layout()',
@@ -367,7 +371,7 @@ const ROW_HEIGHT = 22
     `,
   ],
 })
-export class MiraLegend {
+export class MiraLegend implements ChartLegend {
   /** The edge of the chart the legend sits along: `'bottom'` by default. */
   readonly position = input<LegendPosition>('bottom')
 
