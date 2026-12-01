@@ -116,4 +116,37 @@
       }
     </mira-legend>
   </mira-bar-chart>
+
+  <h2>Grid and flex (#30)</h2>
+  <p>
+    Drag the box's corner: every chart follows it, narrower as well as wider, in
+    a plain div, in grid columns and in flex items.
+  </p>
+
+  <div class="sizing">
+    <p>a plain div</p>
+    <div>
+      <ng-container [ngTemplateOutlet]="smallChart" />
+    </div>
+
+    <p>display: grid; grid-template-columns: 1fr 1fr</p>
+    <div class="sizing-grid">
+      <ng-container [ngTemplateOutlet]="smallChart" />
+      <ng-container [ngTemplateOutlet]="smallChart" />
+    </div>
+
+    <p>display: flex, flex: 1 on each chart</p>
+    <div class="sizing-flex">
+      <ng-container [ngTemplateOutlet]="smallChart" />
+      <ng-container [ngTemplateOutlet]="smallChart" />
+    </div>
+  </div>
+
+  <ng-template #smallChart>
+    <mira-line-chart [data]="data()" [height]="140">
+      <mira-x-axis dataKey="name" />
+      <mira-y-axis />
+      <mira-line dataKey="uv" stroke="#8884d8" />
+    </mira-line-chart>
+  </ng-template>
 </main>
