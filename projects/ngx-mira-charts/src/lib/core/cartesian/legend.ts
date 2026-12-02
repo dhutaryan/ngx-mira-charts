@@ -105,8 +105,8 @@ const ROW_HEIGHT = 22
 /**
  * Lists the chart's series along one of its edges, in the order they're
  * written, each with its icon in its color and its name: a stretch of line
- * marks a line, a square marks bars, and a circle any other series (the
- * series' `legendIcon`). A series is called by its `name`, or its `dataKey`
+ * marks a line, a square marks bars and areas, and a circle any other series
+ * (the series' `legendIcon`). A series is called by its `name`, or its `dataKey`
  * without one. The plot leaves room for the legend, as it does for the axes,
  * and the chart stays as big as it is.
  *
@@ -356,7 +356,7 @@ const ROW_HEIGHT = 22
         background: currentColor;
       }
 
-      /* A square, for bars. */
+      /* A square, for bars and areas. */
       .mira-legend-icon[data-icon='square']::before {
         border-radius: 0.125em;
       }

@@ -1,4 +1,4 @@
-import { type Point, linePath } from './path'
+import { type Point, areaPath, linePath } from './path'
 
 function p(x: number, y: number): Point {
   return { x, y }
@@ -132,6 +132,65 @@ describe('linePath, monotone', () => {
   it('draws no NaN where the points share an x, as on a plot 0 px wide', () => {
     expect(linePath([p(5, 1), p(5, 2), p(5, 3)], 'monotone')).toBe(
       'M5,1C5,1 5,2 5,2C5,2 5,3 5,3',
+    )
+  })
+})
+
+// d3-shape's area() with the same curve and a constant y0 draws the same
+// shapes, to the hundredth: its base runs through a point under each value,
+// ours straight from the last to the first.
+describe('areaPath', () => {
+  it('draws the line, then down to the base and back along it, closed', () => {
+    expect(areaPath([p(0, 10), p(50, 30), p(100, 20)], 40, 'linear')).toBe(
+      'M0,10L50,30L100,20L100,40L0,40Z',
+    )
+  })
+
+  it('follows the curve of the line, and runs straight along the base', () => {
+    expect(areaPath([p(0, 0), p(10, 10), p(20, 0)], 20, 'monotone')).toBe(
+      'M0,0C3.33,5 6.67,10 10,10C13.33,10 16.67,5 20,0L20,20L0,20Z',
+    )
+  })
+
+  it('closes each stretch between the nulls on its own', () => {
+    const points = [
+      null,
+      p(0, 10),
+      p(10, 20),
+      null,
+      null,
+      p(30, 40),
+      p(40, 50),
+      p(50, 45),
+      null,
+    ]
+
+    expect(areaPath(points, 60, 'linear')).toBe(
+      'M0,10L10,20L10,60L0,60ZM30,40L40,50L50,45L50,60L30,60Z',
+    )
+  })
+
+  // A value alone between two gaps fills a shape with no width: #18 is open
+  // for it to show. Its stretch still starts at its value, or a path that
+  // begins with it would be invalid, and draw none of the stretches after it.
+  it('fills nothing for a point alone, a shape with no width', () => {
+    const points = [p(5, 10), null, p(20, 30), p(30, 40)]
+
+    for (const curve of ['linear', 'monotone'] as const) {
+      expect(areaPath(points, 60, curve)).toBe(
+        'M5,10L5,60L5,60ZM20,30L30,40L30,60L20,60Z',
+      )
+    }
+  })
+
+  it('draws nothing without points', () => {
+    expect(areaPath([], 10, 'linear')).toBe('')
+    expect(areaPath([null, null], 10, 'monotone')).toBe('')
+  })
+
+  it('rounds the corners on the base to the hundredth of a px', () => {
+    expect(areaPath([p(0, 1), p(10.004, 2)], 33.333, 'linear')).toBe(
+      'M0,1L10,2L10,33.33L0,33.33Z',
     )
   })
 })

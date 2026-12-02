@@ -513,12 +513,11 @@ describe('MiraChartLayer', () => {
       expect(svg.querySelector('rect.app-band')).toBeNull()
     })
 
-    for (const kind of ['line', 'bar'] as const) {
+    for (const kind of ['line', 'area', 'bar'] as const) {
       it(`isn't given MiraCartesianChart in a ${kind} chart`, async () => {
         const { svg } = await renderChart(
           `
             <mira-${kind}-chart [data]="day" [width]="400" [height]="200">
-              <mira-${kind} dataKey="solar" />
               <app-chart-class-reader />
             </mira-${kind}-chart>
           `,

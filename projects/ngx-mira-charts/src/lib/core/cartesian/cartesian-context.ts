@@ -113,9 +113,9 @@ export abstract class MiraCartesianContext {
   abstract readonly yTicks: Signal<readonly Tick[]>
 
   /**
-   * The x of each datum, in the order of the data: in a line chart a point,
-   * spread from edge to edge of the plot, or in its middle for a single datum;
-   * in a chart with bands, the middle of its band.
+   * The x of each datum, in the order of the data: in a line or an area chart
+   * a point, spread from edge to edge of the plot, or in its middle for a
+   * single datum; in a chart with bands, the middle of its band.
    */
   abstract readonly xPositions: Signal<readonly number[]>
 
@@ -128,8 +128,8 @@ export abstract class MiraCartesianContext {
 
   /**
    * The width of each datum's band, centered on its x. Only a chart with a
-   * band per datum has it, as the bar chart does: in a line chart, where each
-   * datum is a point, it's undefined. Read it as `xBandwidth?.()`.
+   * band per datum has it, as the bar chart does: in a line or an area chart,
+   * where each datum is a point, it's undefined. Read it as `xBandwidth?.()`.
    */
   abstract readonly xBandwidth?: Signal<number>
 

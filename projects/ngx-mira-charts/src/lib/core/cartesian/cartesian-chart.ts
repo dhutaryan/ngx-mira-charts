@@ -108,14 +108,16 @@ const FALLBACK_SIZE: ChartSize = { width: 600, height: 300 }
  * What every chart with an x and a y axis has, whatever its series: data, a
  * size, a margin, the plot area they leave, a y scale that fits the values of
  * its visible series, a label for each datum, and the pointer and the datum
- * under it. Nothing about a kind of chart: a line chart extends it with a
- * point per datum along x, and a bar chart with a band per datum.
+ * under it. Nothing about a kind of chart: a line chart and an area chart
+ * extend it with a point per datum along x, and a bar chart with a band per
+ * datum.
  *
  * Parts of your own, a layer (`MiraChartLayer`) that draws in the svg or a
  * component that shows something in HTML over it, inject
  * `MiraCartesianContext`. A chart isn't provided as `MiraCartesianChart`:
  * neither `inject()` nor a query such as `viewChild()` finds one by it, so
- * query a chart by its own class, `MiraLineChart` or `MiraBarChart`.
+ * query a chart by its own class, `MiraLineChart`, `MiraAreaChart` or
+ * `MiraBarChart`.
  *
  * Its colors are CSS custom properties, to set anywhere above the chart:
  *
@@ -132,7 +134,8 @@ const FALLBACK_SIZE: ChartSize = { width: 600, height: 300 }
  *
  * Unset, they suit the `color-scheme` the chart is in: light by default, dark
  * under `color-scheme: dark`, and the system's under `light dark`. A line's
- * own color is its `stroke`, and a bar's its `fill`.
+ * own color is its `stroke`, a bar's its `fill`, and an area's its `stroke`
+ * and `fill`.
  */
 @Directive({
   host: {

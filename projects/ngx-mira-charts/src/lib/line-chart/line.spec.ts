@@ -122,6 +122,21 @@ describe('MiraLine', () => {
     )
   })
 
+  it('plots zero as a value, not a gap', async () => {
+    const rendered = await render('<mira-line dataKey="solar" />', [
+      { solar: 2 },
+      { solar: 0 },
+      { solar: 3 },
+    ])
+
+    expect(curveOf(rendered.svg)?.getAttribute('d')).toBe(
+      linePath(
+        [at(rendered, 0, 2), at(rendered, 1, 0), at(rendered, 2, 3)],
+        'linear',
+      ),
+    )
+  })
+
   it('draws a smooth curve with curve="monotone"', async () => {
     const rendered = await render(
       '<mira-line dataKey="solar" curve="monotone" />',

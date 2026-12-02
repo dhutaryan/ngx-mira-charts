@@ -6,9 +6,9 @@ import { MiraChartLayer } from './chart-layer'
 export type LegendIcon = 'circle' | 'line' | 'square'
 
 /**
- * A layer that plots the values under a key of the chart's data: a line or
- * bars now, areas later. The chart fits its y axis to the values of all its
- * series that aren't hidden, whatever kind they are.
+ * A layer that plots the values under a key of the chart's data: a line,
+ * bars or an area. The chart fits its y axis to the values of all its series
+ * that aren't hidden, whatever kind they are.
  *
  * A series extends this class, and provides itself under it as well as under
  * `MiraChartLayer`. It also implements `color`, the color it's drawn in.
@@ -41,14 +41,15 @@ export abstract class MiraSeries extends MiraChartLayer {
 
   /**
    * The shape that marks the series in the legend: `'line'` for a line,
-   * `'square'` for bars, and `'circle'` by default. A series of your own picks
-   * the shape that looks like what it draws by overriding the field:
-   * `override readonly legendIcon: LegendIcon = 'square'`.
+   * `'square'` for bars and areas, and `'circle'` by default. A series of your
+   * own picks the shape that looks like what it draws by overriding the
+   * field: `override readonly legendIcon: LegendIcon = 'square'`.
    */
   readonly legendIcon: LegendIcon = 'circle'
 
   /**
-   * The color the series is drawn in: a line's `stroke`, a bar's `fill`. The
+   * The color the series is drawn in: a line's `stroke`, a bar's `fill`, and
+   * an area's `stroke`, the color of its line, whatever its `fill`. The
    * tooltip marks the series' value with it, and the legend its name.
    */
   abstract readonly color: Signal<string>

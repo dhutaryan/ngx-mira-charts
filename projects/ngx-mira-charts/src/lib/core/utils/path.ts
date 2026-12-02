@@ -21,8 +21,41 @@ export function linePath(
   curve: LineCurve,
 ): string {
   return runsOf(points)
-    .map((run) => (curve === 'monotone' ? monotone(run) : straight(run)))
+    .map((run) => lineThrough(run, curve))
     .join('')
+}
+
+/**
+ * The svg path of the area between a line through the points and a level,
+ * `base`, a y in px within the svg as the points' are: for each stretch of
+ * points between the nulls, the line, as `linePath` draws it, then straight
+ * to the base under its last point, back along the base to under its first,
+ * and closed. Where a point is null, the area breaks, as the line does.
+ *
+ * @internal
+ */
+export function areaPath(
+  points: ReadonlyArray<Point | null>,
+  base: number,
+  curve: LineCurve,
+): string {
+  return runsOf(points)
+    .map((run) => {
+      const first = run[0]
+      const last = run[run.length - 1]
+
+      return (
+        lineThrough(run, curve) +
+        `L${xy({ x: last.x, y: base })}` +
+        `L${xy({ x: first.x, y: base })}Z`
+      )
+    })
+    .join('')
+}
+
+// The line through one stretch of points.
+function lineThrough(points: readonly Point[], curve: LineCurve): string {
+  return curve === 'monotone' ? monotone(points) : straight(points)
 }
 
 // The stretches of points between the nulls.
