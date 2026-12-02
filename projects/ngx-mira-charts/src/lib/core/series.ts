@@ -11,8 +11,7 @@ export type LegendIcon = 'circle' | 'line' | 'square'
  * series that aren't hidden, whatever kind they are.
  *
  * A series extends this class, and provides itself under it as well as under
- * {@link MiraChartLayer}. It also implements `color`, the color it's drawn
- * in.
+ * `MiraChartLayer`. It also implements `color`, the color it's drawn in.
  */
 @Directive()
 export abstract class MiraSeries extends MiraChartLayer {

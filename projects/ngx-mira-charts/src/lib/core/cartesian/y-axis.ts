@@ -9,10 +9,10 @@ import {
   numberAttribute,
 } from '@angular/core'
 
-import { MiraChartLayer } from '../chart-layer'
+import { MiraChartLayer, MiraLayerContent } from '../chart-layer'
 import {
-  CartesianContext,
   DEFAULT_TICK_COUNT,
+  MiraCartesianContext,
   type Tick,
 } from './cartesian-context'
 
@@ -29,11 +29,12 @@ import {
 @Component({
   selector: 'mira-y-axis',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [MiraLayerContent],
   providers: [
     { provide: MiraChartLayer, useExisting: forwardRef(() => MiraYAxis) },
   ],
   template: `
-    <ng-template>
+    <ng-template miraLayerContent>
       <svg:g class="mira-y-axis">
         <svg:line
           [attr.x1]="x()"
@@ -80,7 +81,7 @@ export class MiraYAxis extends MiraChartLayer {
     transform: numberAttribute,
   })
 
-  protected readonly chart = inject(CartesianContext)
+  protected readonly chart = inject(MiraCartesianContext)
   protected readonly x = computed(() => this.chart.plot().left)
   protected readonly ticks = computed(() => {
     const ticks = this.chart.yTicks()

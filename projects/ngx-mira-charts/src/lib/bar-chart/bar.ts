@@ -8,8 +8,8 @@ import {
   input,
 } from '@angular/core'
 
-import { CartesianContext } from '../core/cartesian/cartesian-context'
-import { MiraChartLayer } from '../core/chart-layer'
+import { MiraCartesianContext } from '../core/cartesian/cartesian-context'
+import { MiraChartLayer, MiraLayerContent } from '../core/chart-layer'
 import { type LegendIcon, MiraSeries } from '../core/series'
 import { numberAt } from '../core/utils/data'
 
@@ -43,12 +43,13 @@ type Slot = {
 @Component({
   selector: 'mira-bar',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [MiraLayerContent],
   providers: [
     { provide: MiraChartLayer, useExisting: forwardRef(() => MiraBar) },
     { provide: MiraSeries, useExisting: forwardRef(() => MiraBar) },
   ],
   template: `
-    <ng-template>
+    <ng-template miraLayerContent>
       <svg:g class="mira-bar" [attr.fill]="fill()">
         @for (bar of bars(); track bar.index) {
           <svg:rect
@@ -100,7 +101,7 @@ export class MiraBar extends MiraSeries {
 
   // The nearest chart: a bar in a line chart throws, even with a bar chart
   // further out.
-  readonly #chart = inject(CartesianContext)
+  readonly #chart = inject(MiraCartesianContext)
   readonly #bandwidth = bandwidthOf(this.#chart)
 
   // The bar's place in each band: the chart's visible bars share it, side by
@@ -121,7 +122,7 @@ function isBar(series: MiraSeries): series is MiraBar {
 
 // The width of the chart's bands. A chart of points has none, and a bar there
 // has nowhere to go.
-function bandwidthOf(chart: CartesianContext): Signal<number> {
+function bandwidthOf(chart: MiraCartesianContext): Signal<number> {
   if (!chart.xBandwidth) {
     throw new Error(
       '<mira-bar> must be inside a chart with bands, such as <mira-bar-chart>.',

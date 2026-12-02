@@ -6,8 +6,8 @@ import {
   inject,
 } from '@angular/core'
 
-import { MiraChartLayer } from '../chart-layer'
-import { CartesianContext } from './cartesian-context'
+import { MiraChartLayer, MiraLayerContent } from '../chart-layer'
+import { MiraCartesianContext } from './cartesian-context'
 
 // What the cursor draws. A type of its own, so the template can't take a
 // field of one shape for the other.
@@ -43,11 +43,12 @@ type CursorShape =
 @Component({
   selector: 'mira-cursor',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [MiraLayerContent],
   providers: [
     { provide: MiraChartLayer, useExisting: forwardRef(() => MiraCursor) },
   ],
   template: `
-    <ng-template>
+    <ng-template miraLayerContent>
       @if (shape(); as shape) {
         @if (shape.kind === 'band') {
           <svg:rect
@@ -105,5 +106,5 @@ export class MiraCursor extends MiraChartLayer {
       : { kind: 'band', x: x - bandwidth / 2, y: top, width: bandwidth, height }
   })
 
-  readonly #chart = inject(CartesianContext)
+  readonly #chart = inject(MiraCartesianContext)
 }

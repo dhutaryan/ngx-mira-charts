@@ -21,6 +21,7 @@ Composable SVG charts for Angular, built on signals. A chart is put together in 
 - 🧭 Axes, a grid and a cursor at the datum under the pointer
 - 💬 A tooltip with each series' value there, or a box of your own
 - 🏷️ A legend along any edge of the chart or anywhere on the page, which can hide or show a series on a click
+- 🧱 Layers of your own, drawn in the chart's svg by its plot area and scales
 - 📐 A chart fills its container and follows its size, or takes a fixed width and height
 - 🎨 Light and dark, with the colors as CSS custom properties
 - 🖥️ Server rendering, at a set size until the browser can measure the chart

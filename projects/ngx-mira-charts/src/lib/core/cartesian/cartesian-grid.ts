@@ -7,8 +7,8 @@ import {
   input,
 } from '@angular/core'
 
-import { MiraChartLayer } from '../chart-layer'
-import { CartesianContext } from './cartesian-context'
+import { MiraChartLayer, MiraLayerContent } from '../chart-layer'
+import { MiraCartesianContext } from './cartesian-context'
 
 /**
  * Grid lines across the plot: across at the ticks of the y scale, and down
@@ -22,6 +22,7 @@ import { CartesianContext } from './cartesian-context'
 @Component({
   selector: 'mira-cartesian-grid',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [MiraLayerContent],
   providers: [
     {
       provide: MiraChartLayer,
@@ -29,7 +30,7 @@ import { CartesianContext } from './cartesian-context'
     },
   ],
   template: `
-    <ng-template>
+    <ng-template miraLayerContent>
       <svg:g
         class="mira-cartesian-grid"
         [attr.stroke-dasharray]="strokeDasharray() ?? null"
@@ -71,5 +72,5 @@ export class MiraCartesianGrid extends MiraChartLayer {
   /** Dashes the lines, as the svg attribute does: `"3 3"`. */
   readonly strokeDasharray = input<string>()
 
-  protected readonly chart = inject(CartesianContext)
+  protected readonly chart = inject(MiraCartesianContext)
 }

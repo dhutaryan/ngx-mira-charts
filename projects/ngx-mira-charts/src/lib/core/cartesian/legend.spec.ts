@@ -14,7 +14,7 @@ import {
   renderChart,
   styleOf,
 } from '../../../spec-helpers/chart'
-import { MiraChartLayer } from '../chart-layer'
+import { MiraChartLayer, MiraLayerContent } from '../chart-layer'
 import { MiraSeries } from '../series'
 
 // A series of your own that sets no legend icon: the legend marks it with a
@@ -22,11 +22,12 @@ import { MiraSeries } from '../series'
 @Component({
   selector: 'app-dots',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [MiraLayerContent],
   providers: [
     { provide: MiraChartLayer, useExisting: forwardRef(() => Dots) },
     { provide: MiraSeries, useExisting: forwardRef(() => Dots) },
   ],
-  template: '<ng-template />',
+  template: '<ng-template miraLayerContent />',
 })
 class Dots extends MiraSeries {
   override readonly color: Signal<string> = signal('#10b981')

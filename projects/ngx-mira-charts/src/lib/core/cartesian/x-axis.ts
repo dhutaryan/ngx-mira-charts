@@ -8,8 +8,8 @@ import {
   numberAttribute,
 } from '@angular/core'
 
-import { MiraChartLayer } from '../chart-layer'
-import { CartesianContext } from './cartesian-context'
+import { MiraChartLayer, MiraLayerContent } from '../chart-layer'
+import { MiraCartesianContext } from './cartesian-context'
 
 /**
  * The category axis under the plot: a tick per datum, labelled with the
@@ -25,11 +25,12 @@ import { CartesianContext } from './cartesian-context'
 @Component({
   selector: 'mira-x-axis',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [MiraLayerContent],
   providers: [
     { provide: MiraChartLayer, useExisting: forwardRef(() => MiraXAxis) },
   ],
   template: `
-    <ng-template>
+    <ng-template miraLayerContent>
       <svg:g class="mira-x-axis">
         <svg:line
           [attr.x1]="chart.plot().left"
@@ -70,7 +71,7 @@ export class MiraXAxis extends MiraChartLayer {
   /** The room the axis takes under the plot, in px: 30 by default. */
   readonly height = input(30, { transform: numberAttribute })
 
-  protected readonly chart = inject(CartesianContext)
+  protected readonly chart = inject(MiraCartesianContext)
   // Where the ticks and labels hang from: the bottom of the plot.
   protected readonly bottom = computed(
     () => this.chart.plot().top + this.chart.plot().height,

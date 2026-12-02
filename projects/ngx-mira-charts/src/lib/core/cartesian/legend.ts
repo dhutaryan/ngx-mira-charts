@@ -19,8 +19,7 @@ import {
 
 import type { LegendIcon, MiraSeries } from '../series'
 import { CHART_THEME } from '../theme'
-import type { MiraCartesianChart } from './cartesian-chart'
-import { CartesianContext, ChartLegend } from './cartesian-context'
+import { ChartLegend, MiraCartesianContext } from './cartesian-context'
 
 /** The edge of the chart that a legend sits along. */
 export type LegendPosition = 'top' | 'right' | 'bottom' | 'left'
@@ -385,10 +384,11 @@ export class MiraLegend implements ChartLegend {
    * The chart whose series the legend lists, for a legend out of it: give
    * the chart a reference, `<mira-line-chart #chart>`, and name it,
    * `<mira-legend [for]="chart" />`. Unset, the chart the legend is in. With
-   * no chart, as while a chart named through a query is in an `@if` that's
-   * off, the legend lists nothing.
+   * no chart, as while a chart named through a query by its class,
+   * `viewChild(MiraLineChart)`, is in an `@if` that's off, the legend lists
+   * nothing.
    */
-  readonly for = input<MiraCartesianChart>()
+  readonly for = input<MiraCartesianContext>()
 
   /**
    * The room the legend takes from the chart along its edge, in px: its
@@ -441,7 +441,7 @@ export class MiraLegend implements ChartLegend {
 
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement
   // The chart the legend is in, if it's in one.
-  readonly #parent = inject(CartesianContext, { optional: true })
+  readonly #parent = inject(MiraCartesianContext, { optional: true })
   // The room the legend took, as the browser last laid it out: none yet on a
   // side it has just moved to, which the old room says nothing about.
   readonly #measured = linkedSignal<LegendPosition, number | null>({
