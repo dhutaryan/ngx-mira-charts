@@ -23,9 +23,9 @@ import type { Point } from '../utils/path'
 import { linearScale, linearTicks, nearestIndex } from '../utils/scale'
 import {
   type ActiveDatum,
-  type CartesianContext,
   ChartLegend,
   DEFAULT_TICK_COUNT,
+  type MiraCartesianContext,
   type PlotArea,
   type Tick,
 } from './cartesian-context'
@@ -111,10 +111,11 @@ const FALLBACK_SIZE: ChartSize = { width: 600, height: 300 }
  * under it. Nothing about a kind of chart: a line chart extends it with a
  * point per datum along x, and a bar chart with a band per datum.
  *
- * Inject it in a layer of your own ({@link MiraChartLayer}) to draw where the
- * series are, or in a component of your own that shows something in HTML:
- * what isn't a layer in the chart's content is laid over the svg, in the
- * svg's px, and lets the pointer through to it, as `<mira-tooltip>` is.
+ * Parts of your own, a layer (`MiraChartLayer`) that draws in the svg or a
+ * component that shows something in HTML over it, inject
+ * `MiraCartesianContext`. A chart isn't provided as `MiraCartesianChart`:
+ * neither `inject()` nor a query such as `viewChild()` finds one by it, so
+ * query a chart by its own class, `MiraLineChart` or `MiraBarChart`.
  *
  * Its colors are CSS custom properties, to set anywhere above the chart:
  *
@@ -150,7 +151,7 @@ const FALLBACK_SIZE: ChartSize = { width: 600, height: 300 }
     '[style.contain]': 'width() === undefined ? "inline-size" : null',
   },
 })
-export abstract class MiraCartesianChart implements CartesianContext {
+export abstract class MiraCartesianChart implements MiraCartesianContext {
   /** The rows to plot, a `ChartDatum` each. */
   readonly data = input<readonly ChartDatum[]>([])
   /**
@@ -177,7 +178,8 @@ export abstract class MiraCartesianChart implements CartesianContext {
   /** What the chart shows, for screen readers. */
   readonly ariaLabel = input<string>()
 
-  /** The size the chart draws at, in px: its inputs, or its container's. */
+  // The members that implement `MiraCartesianContext` carry no docs of their
+  // own: theirs are on the context, and an IDE shows them here too.
   readonly size = computed<ChartSize>(
     () => {
       const measured = this.#measured()
@@ -194,10 +196,6 @@ export abstract class MiraCartesianChart implements CartesianContext {
     { equal: sameSize },
   )
 
-  /**
-   * Where the series are drawn: the chart less its margin, its axes and its
-   * legend.
-   */
   readonly plot = computed<PlotArea>(() => {
     const { width, height } = this.size()
     const margin = { ...DEFAULT_MARGIN, ...this.margin() }
@@ -217,25 +215,20 @@ export abstract class MiraCartesianChart implements CartesianContext {
     }
   })
 
-  /** Maps a value to its y. */
   readonly yScale = computed(() => {
     const { top, height } = this.plot()
 
     return linearScale(this.#yNice().domain, [top + height, top])
   })
 
-  /** Round values over the y scale, for the y axis and the grid to mark. */
   readonly yTicks = computed<readonly Tick[]>(() => {
     const scale = this.yScale()
 
     return this.#yNice().ticks.map((value) => ({ value, offset: scale(value) }))
   })
 
-  /**
-   * The label of each datum along x, in the order of the data: its value
-   * under the x axis's `dataKey`, or its index without one. The x axis marks
-   * its ticks with them, and the tooltip titles its box with one.
-   */
+  // The x axis marks its ticks with them, and the tooltip titles its box with
+  // one.
   readonly xLabels = computed<readonly string[]>(() => {
     const key = this.xAxis()?.dataKey()
 
@@ -244,19 +237,8 @@ export abstract class MiraCartesianChart implements CartesianContext {
     )
   })
 
-  /**
-   * Where the pointer last moved over the svg, in the svg's px, or null once
-   * it's left. It's placed again when the chart resizes under a pointer that
-   * stays put, but not when the chart moves under it, as when the page
-   * scrolls: then it waits for the pointer to move.
-   */
   readonly pointer = computed(() => this.#pointer())
 
-  /**
-   * The index of the datum nearest the pointer along x, or null while the
-   * pointer is off the plot. It follows the data and the size as they change
-   * under a pointer that stays put.
-   */
   readonly activeIndex = computed(() => {
     const pointer = this.#pointer()
 
@@ -274,10 +256,6 @@ export abstract class MiraCartesianChart implements CartesianContext {
     return nearestIndex(this.xPositions(), pointer.x)
   })
 
-  /**
-   * The datum under the pointer: its index, the row itself, its x and its
-   * label; or null while the pointer is off the plot.
-   */
   readonly active = computed<ActiveDatum | null>(() => {
     const index = this.activeIndex()
 
@@ -291,18 +269,15 @@ export abstract class MiraCartesianChart implements CartesianContext {
         }
   })
 
-  /** The series, of whatever kind, in the order they're written, hidden too. */
   readonly series = contentChildren(MiraSeries)
 
-  /**
-   * The series that aren't hidden, in the order they're written: the y axis
-   * fits their values, and the tooltip shows them.
-   */
+  // The y axis fits their values, the bars share their bands, and the tooltip
+  // shows them.
   readonly visibleSeries = computed<readonly MiraSeries[]>(() =>
     this.series().filter((series) => !series.hidden()),
   )
 
-  /** The x of each datum, in the order of the data: the kind of chart's call. */
+  // The kind of chart's call.
   abstract readonly xPositions: Signal<readonly number[]>
 
   /** The chart's layers, in the order they're written. */

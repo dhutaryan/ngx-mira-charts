@@ -16,7 +16,7 @@ import {
 
 import type { ChartDatum } from '../types'
 import { numberAt } from '../utils/data'
-import { CartesianContext } from './cartesian-context'
+import { MiraCartesianContext } from './cartesian-context'
 
 // The room between the box and the datum beside it, and between the box and
 // the pointer, in px: it clears the halo around a line's active dot.
@@ -289,7 +289,7 @@ export class MiraTooltip {
   // The box, while it shows, to measure.
   protected readonly frame = viewChild<ElementRef<HTMLElement>>('frame')
 
-  readonly #chart = inject(CartesianContext)
+  readonly #chart = inject(MiraCartesianContext)
   // The box's size, as the browser last laid it out.
   readonly #size = signal<Size>(
     { width: 0, height: 0 },

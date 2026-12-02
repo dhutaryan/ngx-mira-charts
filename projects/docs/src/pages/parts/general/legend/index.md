@@ -66,4 +66,4 @@ Out of the chart, nothing tells screen readers which chart the list belongs to: 
 
 {{ NgDocActions.demo("LegendOutsideDemo") }}
 
-A chart in an `@if` or a `@defer` block can be named from outside the block only through a query, `viewChild()`. While there's no chart, the legend lists nothing.
+A chart in an `@if` or a `@defer` block can be named from outside the block only through a query by its class, `viewChild(MiraLineChart)`. While there's no chart, the legend lists nothing.

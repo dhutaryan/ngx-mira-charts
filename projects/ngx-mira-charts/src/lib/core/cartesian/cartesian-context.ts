@@ -42,47 +42,117 @@ export type ActiveDatum = {
  */
 export const DEFAULT_TICK_COUNT = 5
 
+// A class of its own rather than the chart's: the library's parts can't
+// import the chart, which imports the axes to leave them room. The way
+// Angular Material's tabs inject `MAT_TAB_GROUP`.
 /**
- * What the parts of a chart with an x and a y axis, its layers, its tooltip
- * and its legend, draw by: the data, the series, the size, the plot area, the
- * scales, the labels along x, and the pointer and the datum under it. Every
- * kind of chart provides itself under it, with `provideCartesianChart`, and
- * the library's own parts inject it: they can't import the chart, which
- * imports the axes to leave room for them. The way Angular Material's tabs
- * inject `MAT_TAB_GROUP`.
+ * What a chart with an x and a y axis tells the parts in it: its data and
+ * series, its size and plot area, its scales, the labels along x, and the
+ * pointer and the datum under it. Every kind of chart provides itself under
+ * it, and the library's own parts inject it. Inject it in a part of your own:
+ * a layer that draws in the chart's svg (`MiraChartLayer`), or a component
+ * that shows something in HTML over it.
  *
- * @internal
+ * Each value is a signal: a template or a `computed` that reads it follows
+ * the chart as its data, series and size change. Places are in px within the
+ * chart's svg, worked out at the size it draws at. HTML in the chart's
+ * content is laid over the svg from its top left corner, so it takes the same
+ * px, and it lets the pointer through to the svg: give what takes clicks
+ * `pointer-events: auto`.
+ *
+ * @example
+ * ```ts
+ * protected readonly y = computed(() => this.#chart.yScale()(this.value()))
+ *
+ * readonly #chart = inject(MiraCartesianContext)
+ * ```
  */
-export abstract class CartesianContext {
-  /** The rows to plot. */
+export abstract class MiraCartesianContext {
+  /** The rows the chart plots, its `data`. */
   abstract readonly data: Signal<readonly ChartDatum[]>
-  /** The series, of whatever kind, in the order they're written, hidden too. */
-  abstract readonly series: Signal<readonly MiraSeries[]>
-  /** The series that aren't hidden, in the order they're written. */
-  abstract readonly visibleSeries: Signal<readonly MiraSeries[]>
-  /** The size the chart draws at, in px. */
-  abstract readonly size: Signal<ChartSize>
-  /** Where the series are drawn. */
-  abstract readonly plot: Signal<PlotArea>
-  /** Maps a value to its y. */
-  abstract readonly yScale: Signal<(value: number) => number>
-  /** Round values over the y scale, for the y axis and the grid to mark. */
-  abstract readonly yTicks: Signal<readonly Tick[]>
-  /** The x of each datum, in the order of the data. */
-  abstract readonly xPositions: Signal<readonly number[]>
-  /** The label of each datum along x, in the order of the data. */
-  abstract readonly xLabels: Signal<readonly string[]>
+
   /**
-   * The width of each datum's band along x, centered on its x. Only a chart
-   * with a band per datum has it, as the bar chart does: in a line chart, each
-   * datum is a point.
+   * Every series in the chart, of whatever kind, in the order they're
+   * written, hidden ones too. A series' `hidden` can be set from here, as a
+   * toggleable legend does when its item is clicked.
+   */
+  abstract readonly series: Signal<readonly MiraSeries[]>
+
+  /**
+   * The series that aren't hidden, in the order they're written: the ones the
+   * chart draws, and fits its y scale to.
+   */
+  abstract readonly visibleSeries: Signal<readonly MiraSeries[]>
+
+  /**
+   * The size the chart draws at, in px: its `width` and `height`, or its
+   * container's. A side the container doesn't give it, as on the server, in
+   * the first frame, while it's hidden or in a container without a height, is
+   * 600 wide or 300 tall.
+   */
+  abstract readonly size: Signal<ChartSize>
+
+  /**
+   * Where the series are drawn: the chart less its margin, and the room its
+   * axes and its legend take.
+   */
+  abstract readonly plot: Signal<PlotArea>
+
+  /**
+   * Maps a value to its y, from the bottom of the plot to its top. It spans
+   * the values of the visible series and zero, rounded out to round ticks, or
+   * 0 to 1 where there are none: a value past either end maps past the plot.
+   */
+  abstract readonly yScale: Signal<(value: number) => number>
+
+  /**
+   * Round values over the y scale, each with its y: where the y axis puts its
+   * labels and the grid its lines. About 5 of them, or about as many as the y
+   * axis' `tickCount` asks for.
+   */
+  abstract readonly yTicks: Signal<readonly Tick[]>
+
+  /**
+   * The x of each datum, in the order of the data: in a line chart a point,
+   * spread from edge to edge of the plot, or in its middle for a single datum;
+   * in a chart with bands, the middle of its band.
+   */
+  abstract readonly xPositions: Signal<readonly number[]>
+
+  /**
+   * The label of each datum along x, in the order of the data: its value under
+   * the x axis' `dataKey`, as text, or empty where it has none. Without an x
+   * axis or its `dataKey`, the datum's index: "0", "1"…
+   */
+  abstract readonly xLabels: Signal<readonly string[]>
+
+  /**
+   * The width of each datum's band, centered on its x. Only a chart with a
+   * band per datum has it, as the bar chart does: in a line chart, where each
+   * datum is a point, it's undefined. Read it as `xBandwidth?.()`.
    */
   abstract readonly xBandwidth?: Signal<number>
-  /** Where the pointer last moved over the svg, in its px, or null. */
+
+  /**
+   * Where the pointer last moved over the svg, in its px, over the margins and
+   * the axes too; null before it comes and once it's left. It's placed again
+   * when the chart resizes under a pointer that stays put, but not when the
+   * chart moves under it, as when the page scrolls: then it waits for the
+   * pointer to move.
+   */
   abstract readonly pointer: Signal<Point | null>
-  /** The index of the datum under the pointer, or null. */
+
+  /**
+   * The index of the active datum: the one nearest the pointer along x, while
+   * the pointer is on the plot; null while there's none. It follows the data
+   * and the size as they change under a pointer that stays put.
+   */
   abstract readonly activeIndex: Signal<number | null>
-  /** The datum under the pointer and where it is, or null. */
+
+  /**
+   * The active datum, the one at `activeIndex`: its index, its row, its x and
+   * its label; null while there's none.
+   */
   abstract readonly active: Signal<ActiveDatum | null>
 }
 

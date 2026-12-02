@@ -9,8 +9,8 @@ import {
   input,
 } from '@angular/core'
 
-import { CartesianContext } from '../core/cartesian/cartesian-context'
-import { MiraChartLayer } from '../core/chart-layer'
+import { MiraCartesianContext } from '../core/cartesian/cartesian-context'
+import { MiraChartLayer, MiraLayerContent } from '../core/chart-layer'
 import { type LegendIcon, MiraSeries } from '../core/series'
 import { numberAt } from '../core/utils/data'
 import { type LineCurve, type Point, linePath } from '../core/utils/path'
@@ -29,12 +29,13 @@ import { type LineCurve, type Point, linePath } from '../core/utils/path'
 @Component({
   selector: 'mira-line',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [MiraLayerContent],
   providers: [
     { provide: MiraChartLayer, useExisting: forwardRef(() => MiraLine) },
     { provide: MiraSeries, useExisting: forwardRef(() => MiraLine) },
   ],
   template: `
-    <ng-template>
+    <ng-template miraLayerContent>
       <svg:g class="mira-line">
         <svg:path
           class="mira-line-curve"
@@ -125,7 +126,7 @@ export class MiraLine extends MiraSeries {
     return this.#points()[index] ?? null
   })
 
-  readonly #chart = inject(CartesianContext)
+  readonly #chart = inject(MiraCartesianContext)
   // A point per datum, or null where the datum has no value to plot.
   readonly #points = computed<ReadonlyArray<Point | null>>(() => {
     const key = this.dataKey()

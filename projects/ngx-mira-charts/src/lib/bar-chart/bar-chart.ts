@@ -10,15 +10,15 @@ import {
   CARTESIAN_CHART_TEMPLATE,
   MiraCartesianChart,
 } from '../core/cartesian/cartesian-chart'
-import type { CartesianContext } from '../core/cartesian/cartesian-context'
-import { provideCartesianChart } from '../core/cartesian/provide-cartesian-chart'
+import { MiraCartesianContext } from '../core/cartesian/cartesian-context'
 import { LayerOutlet } from '../core/layer-outlet'
 import { bandPositions } from '../core/utils/scale'
 
 /**
  * A chart of bars over categories, a band per datum. What's in it comes as
  * content, drawn in the order it's written, so the first one ends up at the
- * bottom.
+ * bottom. What it tells the parts in it, `plot`, `yScale` and the rest, is
+ * described on `MiraCartesianContext`, which parts of your own inject.
  *
  * @example
  * ```html
@@ -35,14 +35,19 @@ import { bandPositions } from '../core/utils/scale'
   selector: 'mira-bar-chart',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [LayerOutlet],
-  providers: [provideCartesianChart(forwardRef(() => MiraBarChart))],
+  providers: [
+    {
+      provide: MiraCartesianContext,
+      useExisting: forwardRef(() => MiraBarChart),
+    },
+  ],
   template: CARTESIAN_CHART_TEMPLATE,
   styles: CARTESIAN_CHART_STYLES,
 })
 // Required, so the compiler checks the bands, which the context only may have.
 export class MiraBarChart
   extends MiraCartesianChart
-  implements Required<CartesianContext>
+  implements Required<MiraCartesianContext>
 {
   /** The middle of each datum's band. */
   override readonly xPositions = computed(() => this.#bands().positions)

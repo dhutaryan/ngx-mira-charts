@@ -17,17 +17,19 @@ import {
   renderChart,
 } from '../../spec-helpers/chart'
 import { MiraCartesianChart } from './cartesian/cartesian-chart'
-import { MiraChartLayer } from './chart-layer'
+import { MiraCartesianContext } from './cartesian/cartesian-context'
+import { MiraChartLayer, MiraLayerContent } from './chart-layer'
 
 // A line across the plot at `value`, as MiraChartLayer's example draws one.
 @Component({
   selector: 'app-target',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [MiraLayerContent],
   providers: [
     { provide: MiraChartLayer, useExisting: forwardRef(() => Target) },
   ],
   template: `
-    <ng-template>
+    <ng-template miraLayerContent>
       <svg:line
         class="app-target"
         [attr.x1]="chart.plot().left"
@@ -41,7 +43,7 @@ import { MiraChartLayer } from './chart-layer'
 class Target extends MiraChartLayer {
   readonly value = input.required<number>()
 
-  protected readonly chart = inject(MiraCartesianChart)
+  protected readonly chart = inject(MiraCartesianContext)
   protected readonly y = computed(() => this.chart.yScale()(this.value()))
 }
 
@@ -50,11 +52,12 @@ class Target extends MiraChartLayer {
 @Component({
   selector: 'app-plain-target',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [MiraLayerContent],
   providers: [
     { provide: MiraChartLayer, useExisting: forwardRef(() => PlainTarget) },
   ],
   template: `
-    <ng-template>
+    <ng-template miraLayerContent>
       <svg:line class="app-plain-target" [attr.y1]="chart.yScale()(value)" />
     </ng-template>
   `,
@@ -62,8 +65,128 @@ class Target extends MiraChartLayer {
 class PlainTarget extends MiraChartLayer {
   @Input({ required: true }) value = 0
 
-  protected readonly chart = inject(MiraCartesianChart)
+  protected readonly chart = inject(MiraCartesianContext)
 }
+
+// A rect over each datum's band, by the context's band width. Without bands,
+// a marker of its own.
+@Component({
+  selector: 'app-band-reader',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [MiraLayerContent],
+  providers: [
+    { provide: MiraChartLayer, useExisting: forwardRef(() => BandReader) },
+  ],
+  template: `
+    <ng-template miraLayerContent>
+      @if (bands(); as bands) {
+        @for (band of bands; track band.index) {
+          <svg:rect
+            class="app-band"
+            height="10"
+            [attr.x]="band.x"
+            [attr.width]="band.width"
+          />
+        }
+      } @else {
+        <svg:g class="app-no-bands" />
+      }
+    </ng-template>
+  `,
+})
+class BandReader extends MiraChartLayer {
+  protected readonly bands = computed(() => {
+    const width = this.#chart.xBandwidth?.()
+
+    if (width === undefined) return null
+
+    return this.#chart
+      .xPositions()
+      .map((x, index) => ({ index, x: x - width / 2, width }))
+  })
+
+  readonly #chart = inject(MiraCartesianContext)
+}
+
+// A layer that asks for `MiraCartesianChart`, which no chart is provided as.
+@Component({
+  selector: 'app-chart-class-reader',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [MiraLayerContent],
+  providers: [
+    {
+      provide: MiraChartLayer,
+      useExisting: forwardRef(() => ChartClassReader),
+    },
+  ],
+  template: `
+    <ng-template miraLayerContent>
+      <svg:g class="app-chart-class" [attr.data-found]="chart !== null" />
+    </ng-template>
+  `,
+})
+class ChartClassReader extends MiraChartLayer {
+  protected readonly chart = inject(MiraCartesianChart, { optional: true })
+}
+
+// A layer with HTML of its own in a block, and a template of its own, before
+// what it draws (#22): the HTML shows over the svg, the other template isn't
+// drawn, and the marked one is.
+@Component({
+  selector: 'app-html-first',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [MiraLayerContent],
+  providers: [
+    { provide: MiraChartLayer, useExisting: forwardRef(() => HtmlFirst) },
+  ],
+  template: `
+    @if (true) {
+      <span class="app-html-label">label</span>
+    }
+    <ng-template #helper>
+      <svg:circle class="app-helper" r="2" />
+    </ng-template>
+    <ng-template miraLayerContent>
+      <svg:rect class="app-html-first" width="5" height="5" />
+    </ng-template>
+  `,
+})
+class HtmlFirst extends MiraChartLayer {}
+
+// A layer whose template is in an @if, on while `shown` is.
+@Component({
+  selector: 'app-toggled',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [MiraLayerContent],
+  providers: [
+    { provide: MiraChartLayer, useExisting: forwardRef(() => Toggled) },
+  ],
+  template: `
+    @if (shown()) {
+      <ng-template miraLayerContent>
+        <svg:rect class="app-toggled" width="5" height="5" />
+      </ng-template>
+    }
+  `,
+})
+class Toggled extends MiraChartLayer {
+  readonly shown = input(true)
+}
+
+// A layer whose template isn't marked.
+@Component({
+  selector: 'app-unmarked',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [
+    { provide: MiraChartLayer, useExisting: forwardRef(() => Unmarked) },
+  ],
+  template: `
+    <ng-template>
+      <svg:rect class="app-unmarked" width="5" height="5" />
+    </ng-template>
+  `,
+})
+class Unmarked extends MiraChartLayer {}
 
 // Layers that count the runs of their template: one reads the plot, the
 // other the datum under the pointer. `count()` draws nothing, so the binding
@@ -74,11 +197,12 @@ class PlainTarget extends MiraChartLayer {
 @Component({
   selector: 'app-plot-reader',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [MiraLayerContent],
   providers: [
     { provide: MiraChartLayer, useExisting: forwardRef(() => PlotReader) },
   ],
   template: `
-    <ng-template>
+    <ng-template miraLayerContent>
       <svg:g [attr.data-left]="chart.plot().left" [attr.data-run]="count()" />
     </ng-template>
   `,
@@ -86,7 +210,7 @@ class PlainTarget extends MiraChartLayer {
 class PlotReader extends MiraChartLayer {
   runs = 0
 
-  protected readonly chart = inject(MiraCartesianChart)
+  protected readonly chart = inject(MiraCartesianContext)
 
   protected count(): null {
     this.runs++
@@ -98,11 +222,12 @@ class PlotReader extends MiraChartLayer {
 @Component({
   selector: 'app-active-reader',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [MiraLayerContent],
   providers: [
     { provide: MiraChartLayer, useExisting: forwardRef(() => ActiveReader) },
   ],
   template: `
-    <ng-template>
+    <ng-template miraLayerContent>
       <svg:g
         [attr.data-index]="chart.activeIndex()"
         [attr.data-run]="count()"
@@ -113,7 +238,7 @@ class PlotReader extends MiraChartLayer {
 class ActiveReader extends MiraChartLayer {
   runs = 0
 
-  protected readonly chart = inject(MiraCartesianChart)
+  protected readonly chart = inject(MiraCartesianContext)
 
   protected count(): null {
     this.runs++
@@ -339,6 +464,135 @@ describe('MiraChartLayer', () => {
       expect(
         rendered.svg.querySelector('line.app-plain-target')?.getAttribute('y1'),
       ).toBe('145')
+    })
+
+    it("reads the bands of a chart with bands from the chart's context", async () => {
+      const year = ['Jan', 'Feb', 'Mar', 'Apr', 'May'].map((month) => ({
+        month,
+        solar: 40,
+      }))
+      const { svg } = await renderChart(
+        `
+          <mira-bar-chart [data]="year" [width]="400" [height]="200">
+            <mira-bar dataKey="solar" />
+            <app-band-reader />
+          </mira-bar-chart>
+        `,
+        { year },
+        [BandReader],
+      )
+
+      // Five bands of 74 across the plot, from 10 to 380.
+      expect(
+        Array.from(svg.querySelectorAll('rect.app-band'), (rect) => [
+          rect.getAttribute('x'),
+          rect.getAttribute('width'),
+        ]),
+      ).toEqual([
+        ['10', '74'],
+        ['84', '74'],
+        ['158', '74'],
+        ['232', '74'],
+        ['306', '74'],
+      ])
+    })
+
+    it('finds no bands in a line chart, where each datum is a point', async () => {
+      const { svg } = await renderChart(
+        `
+          <mira-line-chart [data]="day" [width]="400" [height]="200">
+            <mira-line dataKey="solar" />
+            <app-band-reader />
+          </mira-line-chart>
+        `,
+        { day },
+        [BandReader],
+      )
+
+      expect(svg.querySelector('.app-no-bands')).not.toBeNull()
+      expect(svg.querySelector('rect.app-band')).toBeNull()
+    })
+
+    for (const kind of ['line', 'bar'] as const) {
+      it(`isn't given MiraCartesianChart in a ${kind} chart`, async () => {
+        const { svg } = await renderChart(
+          `
+            <mira-${kind}-chart [data]="day" [width]="400" [height]="200">
+              <mira-${kind} dataKey="solar" />
+              <app-chart-class-reader />
+            </mira-${kind}-chart>
+          `,
+          { day },
+          [ChartClassReader],
+        )
+
+        expect(
+          svg.querySelector('.app-chart-class')?.getAttribute('data-found'),
+        ).toBe('false')
+      })
+    }
+
+    it('is drawn from its <ng-template miraLayerContent>, whatever comes before it', async () => {
+      const { fixture, svg } = await renderChart(
+        `
+          <mira-line-chart [data]="day" [width]="400" [height]="200">
+            <app-html-first />
+          </mira-line-chart>
+        `,
+        { day },
+        [HtmlFirst],
+      )
+      const overlay: HTMLElement | null = fixture.nativeElement.querySelector(
+        '.mira-chart-overlay',
+      )
+
+      expect(svg.querySelector('rect.app-html-first')).not.toBeNull()
+      expect(svg.querySelector('.app-helper')).toBeNull()
+      expect(svg.querySelector('.app-html-label')).toBeNull()
+      expect(overlay?.querySelector('.app-html-label')).not.toBeNull()
+    })
+
+    it('is drawn while an @if around its template is on', async () => {
+      const shown = signal(true)
+      const rendered = await renderChart(
+        `
+          <mira-line-chart [data]="day" [width]="400" [height]="200">
+            <app-toggled [shown]="shown()" />
+          </mira-line-chart>
+        `,
+        { day, shown },
+        [Toggled],
+      )
+      const isDrawn = (): boolean =>
+        rendered.svg.querySelector('rect.app-toggled') !== null
+
+      expect(isDrawn()).toBeTrue()
+
+      shown.set(false)
+      await rendered.fixture.whenStable()
+
+      expect(isDrawn()).toBeFalse()
+
+      shown.set(true)
+      await rendered.fixture.whenStable()
+
+      expect(isDrawn()).toBeTrue()
+    })
+
+    it("draws nothing from an <ng-template> that miraLayerContent doesn't mark", async () => {
+      const { svg } = await renderChart(
+        `
+          <mira-line-chart [data]="day" [width]="400" [height]="200">
+            <mira-line dataKey="solar" />
+            <app-unmarked />
+          </mira-line-chart>
+        `,
+        { day },
+        [Unmarked],
+      )
+
+      expect(svg.querySelector('rect.app-unmarked')).toBeNull()
+      expect(svg.querySelector('.mira-line')).not.toBeNull()
     })
   })
 

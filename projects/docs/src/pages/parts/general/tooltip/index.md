@@ -65,4 +65,4 @@ export class AppTooltip {}
 </mira-line-chart>
 ```
 
-HTML in a chart, anything that isn't a layer, is laid over the chart's svg, in the svg's px, and lets the pointer through to it. So a component of your own can show anything there: inject `MiraCartesianChart`, and `active()` gives you the datum under the pointer, with its index, its x and its label, or null while the pointer is off the plot. It's stacked within the chart: a `z-index` in it doesn't lift it over the page around, so a menu that has to show over the page is better in a popover or an overlay.
+HTML in a chart, whatever isn't drawn in its svg, is laid over the svg, in the svg's px, and lets the pointer through to it. So a component of your own can show anything there: inject `MiraCartesianContext`, and `active()` gives you the datum under the pointer, with its index, its x and its label, or null while the pointer is off the plot. It's stacked within the chart: a `z-index` in it doesn't lift it over the page around, so a menu that has to show over the page is better in a popover or an overlay. To draw in the svg itself, write a [layer of your own](/parts/cartesian/layers).

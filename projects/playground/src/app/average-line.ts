@@ -6,7 +6,11 @@ import {
   inject,
   input,
 } from '@angular/core'
-import { MiraCartesianChart, MiraChartLayer } from 'ngx-mira-charts'
+import {
+  MiraCartesianContext,
+  MiraChartLayer,
+  MiraLayerContent,
+} from 'ngx-mira-charts'
 
 /**
  * A layer of the playground's own, to try layers from outside the library: a
@@ -15,11 +19,12 @@ import { MiraCartesianChart, MiraChartLayer } from 'ngx-mira-charts'
 @Component({
   selector: 'app-average-line',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [MiraLayerContent],
   providers: [
     { provide: MiraChartLayer, useExisting: forwardRef(() => AverageLine) },
   ],
   template: `
-    <ng-template>
+    <ng-template miraLayerContent>
       <svg:g class="average-line">
         <svg:line
           [attr.x1]="chart.plot().left"
@@ -53,7 +58,7 @@ import { MiraCartesianChart, MiraChartLayer } from 'ngx-mira-charts'
 export class AverageLine extends MiraChartLayer {
   readonly dataKey = input.required<string>()
 
-  protected readonly chart = inject(MiraCartesianChart)
+  protected readonly chart = inject(MiraCartesianContext)
   protected readonly average = computed(() => {
     const key = this.dataKey()
     const values = this.chart

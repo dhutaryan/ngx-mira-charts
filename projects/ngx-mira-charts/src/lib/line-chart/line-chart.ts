@@ -10,14 +10,15 @@ import {
   CARTESIAN_CHART_TEMPLATE,
   MiraCartesianChart,
 } from '../core/cartesian/cartesian-chart'
-import { provideCartesianChart } from '../core/cartesian/provide-cartesian-chart'
+import { MiraCartesianContext } from '../core/cartesian/cartesian-context'
 import { LayerOutlet } from '../core/layer-outlet'
 import { pointPositions } from '../core/utils/scale'
 
 /**
  * A chart of lines over categories, a point per datum. What's in it comes as
  * content, drawn in the order it's written, so the first one ends up at the
- * bottom.
+ * bottom. What it tells the parts in it, `plot`, `yScale` and the rest, is
+ * described on `MiraCartesianContext`, which parts of your own inject.
  *
  * @example
  * ```html
@@ -34,12 +35,20 @@ import { pointPositions } from '../core/utils/scale'
   selector: 'mira-line-chart',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [LayerOutlet],
-  providers: [provideCartesianChart(forwardRef(() => MiraLineChart))],
+  providers: [
+    {
+      provide: MiraCartesianContext,
+      useExisting: forwardRef(() => MiraLineChart),
+    },
+  ],
   template: CARTESIAN_CHART_TEMPLATE,
   styles: CARTESIAN_CHART_STYLES,
 })
 export class MiraLineChart extends MiraCartesianChart {
-  /** A point per datum, from edge to edge of the plot. */
+  /**
+   * A point per datum, from edge to edge of the plot, or in its middle for a
+   * single datum.
+   */
   override readonly xPositions = computed<readonly number[]>(() => {
     const { left, width } = this.plot()
 

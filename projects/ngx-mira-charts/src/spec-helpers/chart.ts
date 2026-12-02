@@ -9,6 +9,7 @@ import {
   MiraBar,
   MiraBarChart,
   MiraCartesianChart,
+  MiraCartesianContext,
   MiraCartesianGrid,
   MiraCursor,
   MiraLegend,
@@ -40,8 +41,8 @@ const PARTS = [
 /** Markup rendered with a chart in it, and the chart. */
 export type RenderedChart = {
   readonly fixture: ComponentFixture<unknown>
-  /** The first chart in the markup, as a layer of your own injects it. */
-  readonly chart: MiraCartesianChart
+  /** The first chart in the markup, as a part of your own injects it. */
+  readonly chart: MiraCartesianContext
   /** That chart's svg. */
   readonly svg: SVGSVGElement
 }
@@ -91,7 +92,7 @@ export async function renderChart(
 
   const rendered: RenderedChart = {
     fixture,
-    chart: element.injector.get(MiraCartesianChart),
+    chart: element.injector.get(MiraCartesianContext),
     svg: element.nativeElement.querySelector('svg'),
   }
 
