@@ -1,6 +1,6 @@
-> It works with a cartesian chart, the line chart or the bar chart, for now.
+> It works with a cartesian chart: the line chart, the area chart or the bar chart, for now.
 
-`<mira-legend>` lists the chart's series, in the order they're written, each with an icon in its color and its name, as a list to read: `name="Solar"` on a `<mira-line>` or a `<mira-bar>`, or the series' `dataKey` without one. A line is marked with a stretch of line, and bars with a square. Write it in the chart, as one of its parts: it goes along the chart's bottom edge, and the plot leaves it room, as it does for the axes, while the chart stays as big as it is. The chart finds it only there, as it does its axes: a legend inside another element or a component of yours gets no room, and lies over the x axis.
+`<mira-legend>` lists the chart's series, in the order they're written, each with an icon in its color and its name, as a list to read: `name="Solar"` on a `<mira-line>`, a `<mira-bar>` or a `<mira-area>`, or the series' `dataKey` without one. A line is marked with a stretch of line, and bars and areas with a square. Write it in the chart, as one of its parts: it goes along the chart's bottom edge, and the plot leaves it room, as it does for the axes, while the chart stays as big as it is. The chart finds it only there, as it does its axes: a legend inside another element or a component of yours gets no room, and lies over the x axis.
 
 {{ NgDocActions.demo("LegendDemo") }}
 

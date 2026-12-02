@@ -17,6 +17,7 @@ Composable SVG charts for Angular, built on signals. A chart is put together in 
 
 - 📈 Line charts: straight or smooth lines, with a dot on each value
 - 📊 Bar charts: one series, or several side by side
+- ⛰️ Area charts: filled to zero, with a gradient if you like, and lines among them
 - ↕️ Values below zero, and gaps where a value is missing
 - 🧭 Axes, a grid and a cursor at the datum under the pointer
 - 💬 A tooltip with each series' value there, or a box of your own
@@ -28,7 +29,7 @@ Composable SVG charts for Angular, built on signals. A chart is put together in 
 
 ## Not here (yet)
 
-Area and pie charts, stacked and horizontal bars, a palette of series colors, animations and keyboard access to the data. The plan is in the [issues](https://github.com/dhutaryan/ngx-mira-charts/issues).
+Pie charts, stacked bars and stacked areas, horizontal bars, a palette of series colors, animations and keyboard access to the data. The plan is in the [issues](https://github.com/dhutaryan/ngx-mira-charts/issues).
 
 ## Installation
 

@@ -194,6 +194,31 @@ describe('MiraCartesianChart', () => {
     })
   })
 
+  // Every kind of chart takes the template and the styles of the base.
+  for (const kind of ['line', 'area', 'bar'] as const) {
+    it(`lays its content over its svg, clear for the pointer, in a ${kind} chart`, async () => {
+      const { fixture, svg } = await renderChart(
+        `<mira-${kind}-chart [width]="400" [height]="200" />`,
+      )
+      const overlay = (fixture.nativeElement as HTMLElement).querySelector(
+        '.mira-chart-overlay',
+      )
+
+      if (!overlay) throw new Error('no overlay')
+
+      const over = overlay.getBoundingClientRect()
+      const under = svg.getBoundingClientRect()
+
+      expect([over.left, over.top, over.width, over.height]).toEqual([
+        under.left,
+        under.top,
+        under.width,
+        under.height,
+      ])
+      expect(getComputedStyle(overlay).pointerEvents).toBe('none')
+    })
+  }
+
   it('names its svg with ariaLabel, for screen readers', async () => {
     const { svg } = await renderChart(
       '<mira-line-chart ariaLabel="Solar output by hour" />',

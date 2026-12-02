@@ -6,6 +6,8 @@ import {
 import { type ComponentFixture, TestBed } from '@angular/core/testing'
 
 import {
+  MiraArea,
+  MiraAreaChart,
   MiraBar,
   MiraBarChart,
   MiraCartesianChart,
@@ -24,6 +26,8 @@ import {
 
 // Every part an app can put in its markup.
 const PARTS = [
+  MiraArea,
+  MiraAreaChart,
   MiraBar,
   MiraBarChart,
   MiraCartesianGrid,

@@ -1,4 +1,4 @@
-> It goes in a cartesian chart, the line chart or the bar chart.
+> It goes in a cartesian chart: the line chart, the area chart and the bar chart.
 
 A layer of your own draws in the chart's svg, among the library's parts: a line at a target, a band to mark, a sign at each datum. It's a component of yours, written in the chart like any part, and the chart draws the parts in the order they're written, so the first one ends up at the bottom.
 
@@ -72,7 +72,7 @@ Each value of `MiraCartesianContext` is a signal, and its places are in px withi
 - `yScale()`: maps a value to its y. It spans the values of the visible series and zero, rounded out to round ticks, so only a value past the top tick or the bottom one maps past the plot: a target above the top tick is drawn outside it;
 - `yTicks()`: the y axis' ticks, each with its `value` and its `offset`, the y;
 - `xPositions()`: the x of each datum, and `xLabels()` its label along x;
-- `xBandwidth?.()`: the width of each datum's band in a bar chart, and undefined in a line chart;
+- `xBandwidth?.()`: the width of each datum's band in a bar chart, and undefined in a line or an area chart;
 - `data()`, `series()` and `visibleSeries()`: the rows, the series, and the series that aren't hidden;
 - `active()`: the datum under the pointer, with its `index`, its row as `datum`, its `x` and its `label`, or null; `activeIndex()` is its index alone;
 - `pointer()`: where the pointer last moved over the svg, or null once it's left.
@@ -85,7 +85,7 @@ A bar chart has a band per datum, as wide as `xBandwidth()` and centered on the 
 
 {{ NgDocActions.demo("LayerBandDemo") }}
 
-In a line chart, where each datum is a point, the layer finds no bands and draws nothing.
+In a line or an area chart, where each datum is a point, the layer finds no bands and draws nothing.
 
 ## HTML of your own
 

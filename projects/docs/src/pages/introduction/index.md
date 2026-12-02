@@ -22,6 +22,7 @@ It's deliberately focused: a few kinds of chart, drawn in SVG. If you need many 
 
 - 📈 [Line charts](/charts/line-chart/overview): straight or smooth lines, with a dot on each value
 - 📊 [Bar charts](/charts/bar-chart/overview): one series, or several side by side
+- ⛰️ [Area charts](/charts/area-chart/overview): filled to zero, with a gradient if you like, and lines among them
 - ↕️ Values below zero, and gaps where a value is missing
 - 🧭 [Axes](/parts/cartesian/axes), a [grid](/parts/cartesian/grid) and a [cursor](/parts/cartesian/cursor) at the datum under the pointer
 - 💬 A [tooltip](/parts/general/tooltip) with each series' value there, or a box of your own
@@ -31,7 +32,7 @@ It's deliberately focused: a few kinds of chart, drawn in SVG. If you need many 
 - 🎨 [Theming](/theming): light and dark, with the colors as CSS custom properties
 - 🖥️ [Server rendering](/sizing#before-its-measured): a chart draws at a set size until the browser can measure it
 
-Not here yet: area and pie charts, stacked and horizontal bars, a palette of series colors, animations and keyboard access to the data. The plan is in the [issues](https://github.com/dhutaryan/ngx-mira-charts/issues).
+Not here yet: pie charts, stacked bars and stacked areas, horizontal bars, a palette of series colors, animations and keyboard access to the data. The plan is in the [issues](https://github.com/dhutaryan/ngx-mira-charts/issues).
 
 ## A quick taste
 

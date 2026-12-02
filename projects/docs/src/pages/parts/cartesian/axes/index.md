@@ -1,4 +1,4 @@
-> They go in a cartesian chart, one that plots its data along x and y: the line chart and the bar chart.
+> They go in a cartesian chart, one that plots its data along x and y: the line chart, the area chart and the bar chart.
 
 `<mira-x-axis>` runs under the plot, with a tick per datum, labelled with the datum's value under `dataKey`; without a `dataKey`, the ticks show indexes. Its line runs at zero, and its ticks and labels stay at the bottom, clear of values below zero.
 

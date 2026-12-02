@@ -1,4 +1,4 @@
-> It goes in a cartesian chart, the line chart or the bar chart, for now.
+> It goes in a cartesian chart: the line chart, the area chart or the bar chart, for now.
 
 `<mira-tooltip>` shows the values at the datum under the pointer, in a box beside it: the datum's label along x, then a row for each visible series with a value there, in the order the series are written. A row has the series' color, its name and the value, as a number in the app's locale (`LOCALE_ID`), with three decimals at most, or three digits of its own below 1: 0.0004 rather than 0. Where no visible series has a value, it doesn't show. Write it anywhere in the chart.
 

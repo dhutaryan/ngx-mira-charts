@@ -11,6 +11,8 @@ import {
 import {
   type LegendPosition,
   type LineCurve,
+  MiraArea,
+  MiraAreaChart,
   MiraBar,
   MiraBarChart,
   MiraCartesianGrid,
@@ -60,6 +62,10 @@ const LEGEND_PLACES: readonly LegendPlace[] = [
   { label: 'above the chart, in a column', position: 'right', outside: true },
 ]
 
+// The area chart's fill opacities to compare: none set first, for the
+// default, which differs with a gradient.
+const AREA_OPACITIES = [undefined, 0.1, 0.2, 0.4, 0.6]
+
 // About the spread of the sample, below zero as well as above.
 function randomValue(): number {
   return Math.round(Math.random() * 14_000) - 4_000
@@ -70,12 +76,14 @@ function randomValue(): number {
   imports: [
     MiraLineChart,
     MiraBarChart,
+    MiraAreaChart,
     MiraCartesianGrid,
     MiraCursor,
     MiraXAxis,
     MiraYAxis,
     MiraLine,
     MiraBar,
+    MiraArea,
     AverageLine,
     MiraTooltip,
     CardTooltip,
@@ -110,6 +118,17 @@ export class App {
   protected readonly fontSize = signal('0.75rem')
   /** The page running left to right, or right to left. */
   protected readonly rtl = signal(false)
+  /** How opaque the area chart's areas are, or none set. */
+  protected readonly areaOpacity = signal(AREA_OPACITIES[0])
+  /** Whether the area chart's areas fade out toward zero. */
+  protected readonly areaGradient = signal(false)
+  /**
+   * Whether the area chart's areas mark each value with a dot: off, as by
+   * default.
+   */
+  protected readonly areaDots = signal(false)
+  /** pv in the area chart as a line, beside the uv area, or as an area. */
+  protected readonly pvLine = signal(false)
 
   protected readonly legendPlace = computed(
     () => LEGEND_PLACES[this.legendPlaceIndex()],
@@ -134,6 +153,15 @@ export class App {
     effect(() => {
       root.style.colorScheme = this.dark() ? 'dark' : 'light'
     })
+  }
+
+  protected nextAreaOpacity(): void {
+    this.areaOpacity.update(
+      (opacity) =>
+        AREA_OPACITIES[
+          (AREA_OPACITIES.indexOf(opacity) + 1) % AREA_OPACITIES.length
+        ],
+    )
   }
 
   protected nextLegendPlace(): void {
