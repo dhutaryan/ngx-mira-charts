@@ -7,7 +7,8 @@ export function valueAt(datum: ChartDatum, key: string): unknown {
 
 /**
  * The value under `key` as a number to plot, or null when there's nothing to
- * plot there: no value, null, NaN, or something other than a number.
+ * plot there: no value, null, NaN, an infinity, or something other than a
+ * number.
  *
  * @internal
  */

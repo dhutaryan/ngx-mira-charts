@@ -1,0 +1,137 @@
+import { type Point, linePath } from './path'
+
+function p(x: number, y: number): Point {
+  return { x, y }
+}
+
+// The commands of a path, with their numbers: 'M0,10C1,2 3,4 5,6' gives
+// [['M', 0, 10], ['C', 1, 2, 3, 4, 5, 6]].
+function commands(d: string): Array<[string, ...number[]]> {
+  return Array.from(
+    d.matchAll(/([MLC])([^MLC]*)/g),
+    ([, name, numbers]): [string, ...number[]] => [
+      name,
+      ...numbers.split(/[ ,]/).map(Number),
+    ],
+  )
+}
+
+describe('linePath', () => {
+  it('draws straight segments through the points', () => {
+    expect(linePath([p(0, 10), p(50, 30), p(100, 20)], 'linear')).toBe(
+      'M0,10L50,30L100,20',
+    )
+  })
+
+  it('breaks the line at a null, and picks it up at the next point', () => {
+    expect(
+      linePath([p(0, 10), p(10, 20), null, p(30, 40), p(40, 50)], 'linear'),
+    ).toBe('M0,10L10,20M30,40L40,50')
+  })
+
+  it('takes nulls at the ends and nulls in a row as no more than a break', () => {
+    const points = [
+      null,
+      p(0, 10),
+      p(10, 20),
+      null,
+      null,
+      p(30, 40),
+      p(40, 50),
+      null,
+    ]
+
+    expect(linePath(points, 'linear')).toBe('M0,10L10,20M30,40L40,50')
+  })
+
+  it('draws nothing without points', () => {
+    expect(linePath([], 'linear')).toBe('')
+    expect(linePath([null, null], 'monotone')).toBe('')
+  })
+
+  it('rounds to the hundredth of a px', () => {
+    expect(linePath([p(0.123, 4.567), p(10.554, -2.3456)], 'linear')).toBe(
+      'M0.12,4.57L10.55,-2.35',
+    )
+  })
+})
+
+// The exact paths below are what d3-shape's line() with curveMonotoneX draws
+// for the same points, to the hundredth.
+describe('linePath, monotone', () => {
+  // In the svg's y, which grows down the screen: up gently, steeply, gently
+  // again, then down and up. Steep steps beside gentle ones are where a curve
+  // overshoots most easily; it turns at 12 and at 2.
+  const points = [p(0, 0), p(10, 1), p(11, 11), p(21, 12), p(31, 2), p(41, 5)]
+
+  it('goes through every point, a cubic Bézier from each to the next', () => {
+    const [start, ...segments] = commands(linePath(points, 'monotone'))
+
+    expect(start).toEqual(['M', 0, 0])
+    expect(segments.map(([name]) => name)).toEqual(['C', 'C', 'C', 'C', 'C'])
+    expect(segments.map((segment) => segment.slice(-2))).toEqual(
+      points.slice(1).map(({ x, y }) => [x, y]),
+    )
+  })
+
+  it('goes neither above nor below the two points of a segment', () => {
+    const [, ...segments] = commands(linePath(points, 'monotone'))
+
+    segments.forEach(([, , y1, , y2], index) => {
+      const low = Math.min(points[index].y, points[index + 1].y)
+      const high = Math.max(points[index].y, points[index + 1].y)
+
+      for (const y of [y1, y2]) {
+        expect(y).toBeGreaterThanOrEqual(low)
+        expect(y).toBeLessThanOrEqual(high)
+      }
+    })
+  })
+
+  it('is flat where the data turns', () => {
+    const [, ...segments] = commands(linePath(points, 'monotone'))
+
+    for (const turn of [3, 4]) {
+      // The control points on either side of the point are level with it.
+      expect(segments[turn - 1][4]).toBe(points[turn].y)
+      expect(segments[turn][2]).toBe(points[turn].y)
+    }
+  })
+
+  it('draws the curve d3-shape draws', () => {
+    expect(linePath([p(0, 0), p(10, 10), p(20, 0)], 'monotone')).toBe(
+      'M0,0C3.33,5 6.67,10 10,10C13.33,10 16.67,5 20,0',
+    )
+    // Steps of uneven width: the tangent at 10 weighs the slope on each side
+    // by the width of the other.
+    expect(linePath([p(0, 0), p(10, 10), p(40, 25)], 'monotone')).toBe(
+      'M0,0C3.33,3.54 6.67,7.08 10,10C20,18.75 30,21.88 40,25',
+    )
+
+    // The six points above upside down: each slope falls where theirs rises.
+    const upsideDown = points.map(({ x, y }) => p(x, 12 - y))
+
+    expect(linePath(upsideDown, 'monotone')).toBe(
+      'M0,12C3.33,11.83 6.67,11.67 10,11C10.33,10.93 10.67,1.07 11,1' +
+        'C14.33,0.33 17.67,0 21,0C24.33,0 27.67,10 31,10C34.33,10 37.67,8.5 41,7',
+    )
+  })
+
+  it('draws a straight line through two points', () => {
+    expect(linePath([p(0, 10), p(100, 20)], 'monotone')).toBe('M0,10L100,20')
+  })
+
+  it('breaks at a null, as a straight line does', () => {
+    const points = [p(0, 0), p(10, 10), p(20, 0), null, p(40, 0), p(50, 10)]
+
+    expect(linePath(points, 'monotone')).toBe(
+      'M0,0C3.33,5 6.67,10 10,10C13.33,10 16.67,5 20,0M40,0L50,10',
+    )
+  })
+
+  it('draws no NaN where the points share an x, as on a plot 0 px wide', () => {
+    expect(linePath([p(5, 1), p(5, 2), p(5, 3)], 'monotone')).toBe(
+      'M5,1C5,1 5,2 5,2C5,2 5,3 5,3',
+    )
+  })
+})

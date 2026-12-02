@@ -1,0 +1,364 @@
+import { signal } from '@angular/core'
+
+import {
+  type RenderedChart,
+  leave,
+  pointAt,
+  renderChart,
+} from '../../spec-helpers/chart'
+import { linePath } from '../core/utils/path'
+
+// The centers and radii of the circles of a class, in the order of the svg.
+function circles(
+  svg: SVGSVGElement,
+  name: string,
+): Array<{ x: number; y: number; r: number }> {
+  return Array.from(svg.querySelectorAll(`circle.${name}`), (circle) => ({
+    x: Number(circle.getAttribute('cx')),
+    y: Number(circle.getAttribute('cy')),
+    r: Number(circle.getAttribute('r')),
+  }))
+}
+
+function centers(
+  svg: SVGSVGElement,
+  name: string,
+): Array<{ x: number; y: number }> {
+  return circles(svg, name).map(({ x, y }) => ({ x, y }))
+}
+
+function curveOf(svg: SVGSVGElement): SVGPathElement | null {
+  return svg.querySelector('path.mira-line-curve')
+}
+
+describe('MiraLine', () => {
+  const day = [
+    { hour: '06', solar: 3 },
+    { hour: '12', solar: 87 },
+    { hour: '18', solar: 40 },
+  ]
+
+  // Renders `line` in a 400 by 200 line chart of `data`, in a div with
+  // `style`, for what the chart inherits, such as its colors.
+  function render(
+    line = '<mira-line dataKey="solar" />',
+    data: object[] = day,
+    style = '',
+  ): Promise<RenderedChart> {
+    return renderChart(
+      `
+        <div [style]="style">
+          <mira-line-chart [data]="data" [width]="400" [height]="200">
+            ${line}
+          </mira-line-chart>
+        </div>
+      `,
+      { data, style },
+    )
+  }
+
+  // Where the chart puts a value: at its datum's x, and at the value's y.
+  function at(
+    { chart }: RenderedChart,
+    index: number,
+    value: number,
+  ): { x: number; y: number } {
+    return { x: chart.xPositions()[index], y: chart.yScale()(value) }
+  }
+
+  it('draws a line through its values, a point per datum', async () => {
+    const rendered = await render()
+
+    expect(curveOf(rendered.svg)?.getAttribute('d')).toBe(
+      linePath(
+        [at(rendered, 0, 3), at(rendered, 1, 87), at(rendered, 2, 40)],
+        'linear',
+      ),
+    )
+  })
+
+  it('draws the values under its own dataKey', async () => {
+    const rendered = await render(
+      '<mira-line dataKey="usage" name="Usage" />',
+      [
+        { solar: 3, usage: 10 },
+        { solar: 87, usage: 40 },
+      ],
+    )
+
+    expect(curveOf(rendered.svg)?.getAttribute('d')).toBe(
+      linePath([at(rendered, 0, 10), at(rendered, 1, 40)], 'linear'),
+    )
+  })
+
+  it('breaks where a datum has no number to plot: none, null, NaN or text', async () => {
+    const rendered = await render('<mira-line dataKey="solar" />', [
+      { solar: 3 },
+      {},
+      { solar: 40 },
+      { solar: null },
+      { solar: 20 },
+      { solar: NaN },
+      { solar: 10 },
+      { solar: '87' },
+      { solar: 30 },
+    ])
+
+    expect(curveOf(rendered.svg)?.getAttribute('d')).toBe(
+      linePath(
+        [
+          at(rendered, 0, 3),
+          null,
+          at(rendered, 2, 40),
+          null,
+          at(rendered, 4, 20),
+          null,
+          at(rendered, 6, 10),
+          null,
+          at(rendered, 8, 30),
+        ],
+        'linear',
+      ),
+    )
+  })
+
+  it('draws a smooth curve with curve="monotone"', async () => {
+    const rendered = await render(
+      '<mira-line dataKey="solar" curve="monotone" />',
+    )
+
+    expect(curveOf(rendered.svg)?.getAttribute('d')).toBe(
+      linePath(
+        [at(rendered, 0, 3), at(rendered, 1, 87), at(rendered, 2, 40)],
+        'monotone',
+      ),
+    )
+  })
+
+  it('draws in #3182bd by default', async () => {
+    const { svg } = await render()
+
+    expect(curveOf(svg)?.getAttribute('stroke')).toBe('#3182bd')
+  })
+
+  it('draws a stroke 2px wide, and fills nothing', async () => {
+    const { svg } = await render()
+    const style = getComputedStyle(curveOf(svg) as Element)
+
+    expect(style.fill).toBe('none')
+    expect(style.strokeWidth).toBe('2px')
+  })
+
+  it('draws the line, and a dot on each value, in its stroke', async () => {
+    const rendered = await render(
+      '<mira-line dataKey="solar" stroke="#d97706" />',
+      [{ solar: 3 }, { solar: null }, { solar: 40 }],
+    )
+
+    expect(curveOf(rendered.svg)?.getAttribute('stroke')).toBe('#d97706')
+    expect(centers(rendered.svg, 'mira-line-dot')).toEqual([
+      at(rendered, 0, 3),
+      at(rendered, 2, 40),
+    ])
+    expect(
+      Array.from(rendered.svg.querySelectorAll('circle.mira-line-dot'), (dot) =>
+        dot.getAttribute('fill'),
+      ),
+    ).toEqual(['#d97706', '#d97706'])
+  })
+
+  it('draws no dots with dot="false", but still the bigger dot under the pointer', async () => {
+    const rendered = await render('<mira-line dataKey="solar" dot="false" />')
+
+    expect(circles(rendered.svg, 'mira-line-dot')).toEqual([])
+
+    await pointAt(rendered, 200, 100)
+
+    expect(centers(rendered.svg, 'mira-line-active-dot')).toEqual([
+      at(rendered, 1, 87),
+    ])
+  })
+
+  it('draws again as the data changes', async () => {
+    const data = signal<object[]>(day)
+    const rendered = await renderChart(
+      `
+        <mira-line-chart [data]="data()" [width]="400" [height]="200">
+          <mira-line dataKey="solar" />
+        </mira-line-chart>
+      `,
+      { data },
+    )
+
+    data.set([{ solar: 50 }, { solar: 10 }])
+    await rendered.fixture.whenStable()
+
+    expect(curveOf(rendered.svg)?.getAttribute('d')).toBe(
+      linePath([at(rendered, 0, 50), at(rendered, 1, 10)], 'linear'),
+    )
+  })
+
+  it('draws again as its dataKey changes', async () => {
+    // The same values the other way round, so the y scale stays as it was.
+    const key = signal('solar')
+    const rendered = await renderChart(
+      `
+        <mira-line-chart [data]="data" [width]="400" [height]="200">
+          <mira-line [dataKey]="key()" />
+        </mira-line-chart>
+      `,
+      {
+        data: [
+          { solar: 3, usage: 87 },
+          { solar: 87, usage: 3 },
+        ],
+        key,
+      },
+    )
+
+    key.set('usage')
+    await rendered.fixture.whenStable()
+
+    expect(curveOf(rendered.svg)?.getAttribute('d')).toBe(
+      linePath([at(rendered, 0, 87), at(rendered, 1, 3)], 'linear'),
+    )
+  })
+
+  describe('under the pointer', () => {
+    it('marks the value with a bigger dot, over a halo of its stroke', async () => {
+      const rendered = await render(
+        '<mira-line dataKey="solar" stroke="#d97706" />',
+      )
+
+      await pointAt(rendered, 200, 100)
+
+      const [dot] = circles(rendered.svg, 'mira-line-dot')
+      const [active] = circles(rendered.svg, 'mira-line-active-dot')
+      const [halo] = circles(rendered.svg, 'mira-line-halo')
+      const center = at(rendered, 1, 87)
+      const haloElement = rendered.svg.querySelector('.mira-line-halo')
+
+      expect({ x: active.x, y: active.y }).toEqual(center)
+      expect({ x: halo.x, y: halo.y }).toEqual(center)
+      expect(active.r).toBeGreaterThan(dot.r)
+      expect(halo.r).toBeGreaterThan(active.r)
+      // The dot is drawn over the halo, so its ring isn't tinted.
+      expect(haloElement?.nextElementSibling?.getAttribute('class')).toBe(
+        'mira-line-active-dot',
+      )
+
+      for (const name of ['mira-line-active-dot', 'mira-line-halo']) {
+        expect(rendered.svg.querySelector(`.${name}`)?.getAttribute('fill'))
+          .withContext(name)
+          .toBe('#d97706')
+      }
+
+      expect(getComputedStyle(haloElement as Element).fillOpacity).toBe('0.25')
+    })
+
+    it('rings the bigger dot in --mira-background', async () => {
+      const rendered = await render(
+        '<mira-line dataKey="solar" />',
+        day,
+        '--mira-background: rgb(1, 2, 3)',
+      )
+
+      await pointAt(rendered, 200, 100)
+
+      const style = getComputedStyle(
+        rendered.svg.querySelector('.mira-line-active-dot') as Element,
+      )
+
+      expect(style.stroke).toBe('rgb(1, 2, 3)')
+      expect(style.strokeWidth).toBe('2px')
+    })
+
+    for (const scheme of ['light', 'dark']) {
+      it(`rings the bigger dot in the page's own background without it, ${scheme}`, async () => {
+        // What the browser paints a page in that scheme with.
+        const page = document.createElement('div')
+
+        page.style.cssText = `color-scheme: ${scheme}; background-color: Canvas`
+        document.body.append(page)
+
+        try {
+          const rendered = await render(
+            '<mira-line dataKey="solar" />',
+            day,
+            `color-scheme: ${scheme}`,
+          )
+
+          await pointAt(rendered, 200, 100)
+
+          expect(
+            getComputedStyle(
+              rendered.svg.querySelector('.mira-line-active-dot') as Element,
+            ).stroke,
+          ).toBe(getComputedStyle(page).backgroundColor)
+        } finally {
+          page.remove()
+        }
+      })
+    }
+
+    it('marks nothing where the line has no value', async () => {
+      const rendered = await render('<mira-line dataKey="solar" />', [
+        { solar: 3 },
+        { solar: null },
+        { solar: 40 },
+      ])
+
+      await pointAt(rendered, 200, 100)
+
+      expect(rendered.chart.activeIndex()).toBe(1)
+      expect(circles(rendered.svg, 'mira-line-active-dot')).toEqual([])
+      expect(circles(rendered.svg, 'mira-line-halo')).toEqual([])
+    })
+
+    it('marks nothing with activeDot="false", but still draws the dots', async () => {
+      const rendered = await render(
+        '<mira-line dataKey="solar" activeDot="false" />',
+      )
+
+      await pointAt(rendered, 200, 100)
+
+      expect(rendered.chart.activeIndex()).toBe(1)
+      expect(circles(rendered.svg, 'mira-line-active-dot')).toEqual([])
+      expect(circles(rendered.svg, 'mira-line-halo')).toEqual([])
+      expect(circles(rendered.svg, 'mira-line-dot').length).toBe(3)
+    })
+
+    it('marks nothing once the pointer leaves', async () => {
+      const rendered = await render()
+
+      await pointAt(rendered, 200, 100)
+
+      expect(rendered.chart.activeIndex()).toBe(1)
+
+      await leave(rendered)
+
+      expect(circles(rendered.svg, 'mira-line-active-dot')).toEqual([])
+      expect(circles(rendered.svg, 'mira-line-halo')).toEqual([])
+    })
+  })
+
+  describe('as a series', () => {
+    it('shows in its stroke, as a stretch of line, by its name', async () => {
+      const { chart } = await render(
+        '<mira-line dataKey="solar" name="Solar" stroke="#d97706" />',
+      )
+      const [line] = chart.series()
+
+      expect(line.color()).toBe('#d97706')
+      expect(line.legendIcon).toBe('line')
+      expect(line.displayName()).toBe('Solar')
+      expect(line.hidden()).toBeFalse()
+    })
+
+    it('goes by its dataKey without a name', async () => {
+      const { chart } = await render()
+
+      expect(chart.series()[0].displayName()).toBe('solar')
+    })
+  })
+})
