@@ -45,7 +45,9 @@ jobs:
         run: echo "$PR_TITLE" | pnpm exec commitlint --verbose
 
   verify:
-    name: Lint & build
+    # The branch protection of dev and main requires a check by this name:
+    # renaming the job means renaming the check there too.
+    name: Lint, test & build
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -68,9 +70,13 @@ jobs:
       - name: Lint
         run: pnpm lint
 
-      # No specs yet: a Test step comes with them (#14).
+      # Before the specs: it takes seconds, and it also type-checks the
+      # templates, which the specs' just-in-time build doesn't.
       - name: Build library
         run: pnpm build:lib
+
+      - name: Test
+        run: pnpm test:ci
 
       # The playground and the docs import the library from dist, as an app
       # imports the package, so they catch a change that breaks an app's

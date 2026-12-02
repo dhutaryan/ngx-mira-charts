@@ -1,0 +1,217 @@
+import {
+  Component,
+  type Type,
+  provideZonelessChangeDetection,
+} from '@angular/core'
+import { type ComponentFixture, TestBed } from '@angular/core/testing'
+
+import {
+  MiraBar,
+  MiraBarChart,
+  MiraCartesianChart,
+  MiraCartesianGrid,
+  MiraCursor,
+  MiraLegend,
+  MiraLegendItemContent,
+  MiraLine,
+  MiraLineChart,
+  MiraTooltip,
+  MiraTooltipContent,
+  MiraXAxis,
+  MiraYAxis,
+} from '../public-api'
+
+// Every part an app can put in its markup.
+const PARTS = [
+  MiraBar,
+  MiraBarChart,
+  MiraCartesianGrid,
+  MiraCursor,
+  MiraLegend,
+  MiraLegendItemContent,
+  MiraLine,
+  MiraLineChart,
+  MiraTooltip,
+  MiraTooltipContent,
+  MiraXAxis,
+  MiraYAxis,
+]
+
+/** Markup rendered with a chart in it, and the chart. */
+export type RenderedChart = {
+  readonly fixture: ComponentFixture<unknown>
+  /** The first chart in the markup, as a layer of your own injects it. */
+  readonly chart: MiraCartesianChart
+  /** That chart's svg. */
+  readonly svg: SVGSVGElement
+}
+
+/**
+ * Renders `template`, markup with a chart in it as an app writes it, and
+ * waits until the chart is drawn at its size, its container's included. It
+ * runs without zone.js, which the workspace doesn't load, in a host that
+ * imports every part of the library, and `imports`, such as a layer of your
+ * own. The host carries `fields` for the markup to read: pass a signal for a
+ * value the spec changes later, and read it as `data()`.
+ *
+ * Once per spec: TestBed takes no configuration after its first render.
+ * Providers a spec needs, such as `LOCALE_ID`, go to
+ * `TestBed.configureTestingModule()` before it.
+ */
+export async function renderChart(
+  template: string,
+  fields: object = {},
+  imports: ReadonlyArray<Type<unknown>> = [],
+): Promise<RenderedChart> {
+  TestBed.configureTestingModule({
+    providers: [provideZonelessChangeDetection()],
+  })
+
+  // The markup comes in as an override: a decorator takes only a template
+  // the compiler can read as it builds.
+  @Component({ template: '' })
+  class Host {
+    constructor() {
+      Object.assign(this, fields)
+    }
+  }
+
+  TestBed.overrideComponent(Host, {
+    set: { imports: [...PARTS, ...imports], template },
+  })
+
+  const fixture = TestBed.createComponent(Host)
+  // Its host element comes before what's in it, so the first match is the
+  // chart itself.
+  const element = fixture.debugElement.query(
+    (debug) => debug.componentInstance instanceof MiraCartesianChart,
+  )
+
+  if (!element) throw new Error('The markup has no chart in it.')
+
+  const rendered: RenderedChart = {
+    fixture,
+    chart: element.injector.get(MiraCartesianChart),
+    svg: element.nativeElement.querySelector('svg'),
+  }
+
+  await nextFrame(rendered)
+
+  return rendered
+}
+
+/**
+ * Waits for the browser to lay the page out and for the chart to follow. A
+ * chart takes its container's size from a ResizeObserver, which reports after
+ * layout, and `whenStable()` doesn't wait for it.
+ */
+export async function nextFrame({ fixture }: RenderedChart): Promise<void> {
+  // What's pending first, so the frame lays it out.
+  await fixture.whenStable()
+  // The observer reports in the frame, after its animation callbacks.
+  await new Promise<void>((resolve, reject) => {
+    const timeout = setTimeout(
+      () =>
+        reject(
+          new Error(
+            'No frame came within a second: a browser window that is ' +
+              'minimized or covered draws none.',
+          ),
+        ),
+      1000,
+    )
+
+    requestAnimationFrame(() =>
+      setTimeout(() => {
+        clearTimeout(timeout)
+        resolve()
+      }),
+    )
+  })
+  await fixture.whenStable()
+}
+
+/**
+ * Puts the pointer at `(x, y)` in the svg's px, as a `pointermove` there, and
+ * waits for the chart to follow. The event goes where the browser would send
+ * it, to whatever is on top at that point, and bubbles: a chart that lets
+ * something cover its svg doesn't see it. A `pointerdown` puts it there as a
+ * press does.
+ */
+export async function pointAt(
+  rendered: RenderedChart,
+  x: number,
+  y: number,
+  type: 'pointermove' | 'pointerdown' = 'pointermove',
+): Promise<void> {
+  dispatchPointer(rendered, x, y, type)
+  await rendered.fixture.whenStable()
+}
+
+/**
+ * Sends the event `pointAt` sends, and returns at once: for a spec that runs
+ * `TestBed.tick()` itself, to look at the page before the next frame, as it
+ * will be painted.
+ */
+export function dispatchPointer(
+  { svg }: RenderedChart,
+  x: number,
+  y: number,
+  type: 'pointermove' | 'pointerdown' = 'pointermove',
+): void {
+  const matrix = svg.getScreenCTM()
+
+  if (!matrix) throw new Error('The svg is not rendered.')
+
+  const client = new DOMPoint(x, y).matrixTransform(matrix)
+  const target = document.elementFromPoint(client.x, client.y)
+
+  if (!target) {
+    throw new Error(
+      `(${x}, ${y}) is off the page, where nothing gets the pointer.`,
+    )
+  }
+
+  target.dispatchEvent(
+    new PointerEvent(type, {
+      clientX: client.x,
+      clientY: client.y,
+      bubbles: true,
+      pointerType: 'mouse',
+      isPrimary: true,
+    }),
+  )
+}
+
+/** Takes the pointer off the svg, and waits for the chart to follow. */
+export async function leave({ fixture, svg }: RenderedChart): Promise<void> {
+  svg.dispatchEvent(new PointerEvent('pointerleave'))
+  await fixture.whenStable()
+}
+
+/**
+ * The computed style of the first element under `root` that matches
+ * `selector`, such as a color the chart's theme sets.
+ */
+export function styleOf(root: Element, selector: string): CSSStyleDeclaration {
+  const element = root.querySelector(selector)
+
+  if (!element) throw new Error(`Nothing matches ${selector}.`)
+
+  return getComputedStyle(element)
+}
+
+/** Where `transform="translate(x,y)"` moves an element, as numbers. */
+export function translation(element: Element): { x: number; y: number } {
+  const transform = element.getAttribute('transform') ?? ''
+  const match = /^translate\(([^,]+),([^)]+)\)$/.exec(transform)
+
+  if (!match) throw new Error(`Not a translate(x,y): "${transform}".`)
+
+  return { x: Number(match[1]), y: Number(match[2]) }
+}
+
+/** The attributes `names` of `element`, as numbers. */
+export function numbersOf(element: Element | null, names: string[]): number[] {
+  return names.map((name) => Number(element?.getAttribute(name)))
+}

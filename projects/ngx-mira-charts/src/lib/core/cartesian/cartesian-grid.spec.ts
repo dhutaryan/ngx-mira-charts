@@ -1,0 +1,136 @@
+import {
+  type RenderedChart,
+  renderChart,
+  styleOf,
+} from '../../../spec-helpers/chart'
+
+type Line = { x1: number; x2: number; y1: number; y2: number }
+
+// The grid's lines across and its lines down, told apart by their shape.
+function gridOf(svg: SVGSVGElement): { across: Line[]; down: Line[] } {
+  const lines = Array.from(
+    svg.querySelectorAll('g.mira-cartesian-grid line'),
+    (line): Line => ({
+      x1: Number(line.getAttribute('x1')),
+      x2: Number(line.getAttribute('x2')),
+      y1: Number(line.getAttribute('y1')),
+      y2: Number(line.getAttribute('y2')),
+    }),
+  )
+
+  return {
+    across: lines.filter(({ y1, y2 }) => y1 === y2),
+    down: lines.filter(({ x1, x2 }) => x1 === x2),
+  }
+}
+
+describe('MiraCartesianGrid', () => {
+  const day = [{ solar: 3 }, { solar: 87 }, { solar: 40 }]
+
+  // Renders `grid` in a 400 by 200 line chart of `day`, in a div with
+  // `style`, for what the chart inherits, such as its colors.
+  function render(
+    grid = '<mira-cartesian-grid />',
+    style = '',
+  ): Promise<RenderedChart> {
+    return renderChart(
+      `
+        <div [style]="style">
+          <mira-line-chart [data]="day" [width]="400" [height]="200">
+            ${grid}
+            <mira-line dataKey="solar" />
+          </mira-line-chart>
+        </div>
+      `,
+      { day, style },
+    )
+  }
+
+  it('draws a line across the plot at each tick of the y scale', async () => {
+    const { chart, svg } = await render()
+    const { left, width } = chart.plot()
+
+    expect(gridOf(svg).across).toEqual(
+      chart.yTicks().map(({ offset }) => ({
+        x1: left,
+        x2: left + width,
+        y1: offset,
+        y2: offset,
+      })),
+    )
+  })
+
+  it('draws a line down the plot at each datum', async () => {
+    const { chart, svg } = await render()
+    const { top, height } = chart.plot()
+
+    expect(gridOf(svg).down).toEqual(
+      chart.xPositions().map((x) => ({
+        x1: x,
+        x2: x,
+        y1: top,
+        y2: top + height,
+      })),
+    )
+  })
+
+  it('draws no lines across with horizontal="false"', async () => {
+    const { svg } = await render('<mira-cartesian-grid horizontal="false" />')
+
+    expect(gridOf(svg).across).toEqual([])
+    expect(gridOf(svg).down.length).toBe(3)
+  })
+
+  it('draws no lines down with vertical="false"', async () => {
+    const { chart, svg } = await render(
+      '<mira-cartesian-grid vertical="false" />',
+    )
+
+    expect(gridOf(svg).down).toEqual([])
+    expect(gridOf(svg).across.length).toBe(chart.yTicks().length)
+  })
+
+  it('dashes its lines with strokeDasharray', async () => {
+    const { svg } = await render(
+      '<mira-cartesian-grid strokeDasharray="3 3" />',
+    )
+
+    expect(
+      svg
+        .querySelector('g.mira-cartesian-grid')
+        ?.getAttribute('stroke-dasharray'),
+    ).toBe('3 3')
+    expect(styleOf(svg, 'g.mira-cartesian-grid line').strokeDasharray).toBe(
+      '3px, 3px',
+    )
+  })
+
+  it('draws its lines solid without strokeDasharray', async () => {
+    const { svg } = await render()
+
+    expect(
+      svg
+        .querySelector('g.mira-cartesian-grid')
+        ?.hasAttribute('stroke-dasharray'),
+    ).toBeFalse()
+  })
+
+  it('draws in --mira-grid-color', async () => {
+    const { svg } = await render(undefined, '--mira-grid-color: rgb(1, 2, 3)')
+
+    expect(styleOf(svg, 'g.mira-cartesian-grid line').stroke).toBe(
+      'rgb(1, 2, 3)',
+    )
+  })
+
+  for (const [scheme, color] of [
+    ['light', 'rgb(204, 204, 204)'],
+    ['dark', 'rgb(51, 51, 51)'],
+  ]) {
+    it(`draws in ${color} without --mira-grid-color, on a ${scheme} page`, async () => {
+      const { svg } = await render(undefined, `color-scheme: ${scheme}`)
+
+      expect(styleOf(svg, 'g.mira-cartesian-grid line').stroke).toBe(color)
+    })
+  }
+})

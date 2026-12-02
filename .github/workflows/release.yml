@@ -36,12 +36,16 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # Gate the release: nothing is published unless lint and the build pass.
+      # Gate the release: nothing is published unless lint, the build and the
+      # specs pass.
       - name: Lint
         run: pnpm lint
 
       - name: Build library
         run: pnpm build:lib
+
+      - name: Test
+        run: pnpm test:ci
 
       # npm takes the job's OIDC token through trusted publishing, so there's
       # no NPM_TOKEN. The package must exist on npm, with this workflow as its

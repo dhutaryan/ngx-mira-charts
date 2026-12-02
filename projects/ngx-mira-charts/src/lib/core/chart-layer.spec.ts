@@ -1,0 +1,403 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  Input,
+  type Type,
+  computed,
+  forwardRef,
+  inject,
+  input,
+  signal,
+} from '@angular/core'
+import { By } from '@angular/platform-browser'
+
+import {
+  type RenderedChart,
+  pointAt,
+  renderChart,
+} from '../../spec-helpers/chart'
+import { MiraCartesianChart } from './cartesian/cartesian-chart'
+import { MiraChartLayer } from './chart-layer'
+
+// A line across the plot at `value`, as MiraChartLayer's example draws one.
+@Component({
+  selector: 'app-target',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [
+    { provide: MiraChartLayer, useExisting: forwardRef(() => Target) },
+  ],
+  template: `
+    <ng-template>
+      <svg:line
+        class="app-target"
+        [attr.x1]="chart.plot().left"
+        [attr.x2]="chart.plot().left + chart.plot().width"
+        [attr.y1]="y()"
+        [attr.y2]="y()"
+      />
+    </ng-template>
+  `,
+})
+class Target extends MiraChartLayer {
+  readonly value = input.required<number>()
+
+  protected readonly chart = inject(MiraCartesianChart)
+  protected readonly y = computed(() => this.chart.yScale()(this.value()))
+}
+
+// The height of such a line alone, at a value that comes in as a plain
+// @Input, not a signal.
+@Component({
+  selector: 'app-plain-target',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [
+    { provide: MiraChartLayer, useExisting: forwardRef(() => PlainTarget) },
+  ],
+  template: `
+    <ng-template>
+      <svg:line class="app-plain-target" [attr.y1]="chart.yScale()(value)" />
+    </ng-template>
+  `,
+})
+class PlainTarget extends MiraChartLayer {
+  @Input({ required: true }) value = 0
+
+  protected readonly chart = inject(MiraCartesianChart)
+}
+
+// Layers that count the runs of their template: one reads the plot, the
+// other the datum under the pointer. `count()` draws nothing, so the binding
+// never changes. Like every layer here, they're OnPush, as the library's own
+// are: in dev mode, a layer that isn't is checked again after every round of
+// change detection, by the pass that makes sure nothing changed, and
+// `count()` would count its template running there.
+@Component({
+  selector: 'app-plot-reader',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [
+    { provide: MiraChartLayer, useExisting: forwardRef(() => PlotReader) },
+  ],
+  template: `
+    <ng-template>
+      <svg:g [attr.data-left]="chart.plot().left" [attr.data-run]="count()" />
+    </ng-template>
+  `,
+})
+class PlotReader extends MiraChartLayer {
+  runs = 0
+
+  protected readonly chart = inject(MiraCartesianChart)
+
+  protected count(): null {
+    this.runs++
+
+    return null
+  }
+}
+
+@Component({
+  selector: 'app-active-reader',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [
+    { provide: MiraChartLayer, useExisting: forwardRef(() => ActiveReader) },
+  ],
+  template: `
+    <ng-template>
+      <svg:g
+        [attr.data-index]="chart.activeIndex()"
+        [attr.data-run]="count()"
+      />
+    </ng-template>
+  `,
+})
+class ActiveReader extends MiraChartLayer {
+  runs = 0
+
+  protected readonly chart = inject(MiraCartesianChart)
+
+  protected count(): null {
+    this.runs++
+
+    return null
+  }
+}
+
+// The class of what each layer draws, in the order of the svg: the chart
+// draws each layer in a <g> of its own.
+function drawn(svg: SVGSVGElement): Array<string | null> {
+  return Array.from(
+    svg.children,
+    (outlet) => outlet.firstElementChild?.getAttribute('class') ?? null,
+  )
+}
+
+// The color of each line the svg draws, in order.
+function lines(svg: SVGSVGElement): Array<string | null> {
+  return Array.from(svg.querySelectorAll('.mira-line-curve'), (curve) =>
+    curve.getAttribute('stroke'),
+  )
+}
+
+function layer<T>({ fixture }: RenderedChart, type: Type<T>): T {
+  return fixture.debugElement.query(By.directive(type)).componentInstance
+}
+
+describe('MiraChartLayer', () => {
+  // Values from 3 to 87: a y scale from 0 to 100.
+  const day = [
+    { hour: '06', solar: 3, usage: 10 },
+    { hour: '12', solar: 87, usage: 40 },
+    { hour: '18', solar: 40, usage: 60 },
+  ]
+
+  it('is drawn in the order the layers are written, the first at the bottom', async () => {
+    const { svg } = await renderChart(
+      `
+        <mira-line-chart [data]="day">
+          <mira-x-axis />
+          <mira-line dataKey="solar" />
+          <mira-cartesian-grid />
+        </mira-line-chart>
+      `,
+      { day },
+    )
+
+    expect(drawn(svg)).toEqual([
+      'mira-x-axis',
+      'mira-line',
+      'mira-cartesian-grid',
+    ])
+  })
+
+  it('is drawn in its place once it comes into the markup, and no longer once it leaves', async () => {
+    const grid = signal(false)
+    const rendered = await renderChart(
+      `
+        <mira-line-chart [data]="day">
+          @if (grid()) {
+            <mira-cartesian-grid />
+          }
+          <mira-line dataKey="solar" />
+        </mira-line-chart>
+      `,
+      { day, grid },
+    )
+
+    expect(drawn(rendered.svg)).toEqual(['mira-line'])
+
+    grid.set(true)
+    await rendered.fixture.whenStable()
+
+    expect(drawn(rendered.svg)).toEqual(['mira-cartesian-grid', 'mira-line'])
+
+    grid.set(false)
+    await rendered.fixture.whenStable()
+
+    expect(drawn(rendered.svg)).toEqual(['mira-line'])
+  })
+
+  it('is not drawn while it is a hidden series, and drawn in its place once shown', async () => {
+    const hidden = signal(true)
+    const rendered = await renderChart(
+      `
+        <mira-line-chart [data]="day">
+          <mira-line dataKey="solar" stroke="#d97706" [hidden]="hidden()" />
+          <mira-line dataKey="usage" stroke="#3b82f6" />
+        </mira-line-chart>
+      `,
+      { day, hidden },
+    )
+
+    expect(lines(rendered.svg)).toEqual(['#3b82f6'])
+
+    hidden.set(false)
+    await rendered.fixture.whenStable()
+
+    expect(lines(rendered.svg)).toEqual(['#d97706', '#3b82f6'])
+  })
+
+  it('is drawn in its place when it shows as another series hides', async () => {
+    // The axis stays drawn: swapping every drawn layer at once works too,
+    // but makes Angular log its NG0956 warning.
+    const shown = signal('solar')
+    const rendered = await renderChart(
+      `
+        <mira-line-chart [data]="day">
+          <mira-x-axis />
+          <mira-line
+            dataKey="solar"
+            stroke="#d97706"
+            [hidden]="shown() !== 'solar'"
+          />
+          <mira-line
+            dataKey="usage"
+            stroke="#3b82f6"
+            [hidden]="shown() !== 'usage'"
+          />
+        </mira-line-chart>
+      `,
+      { day, shown },
+    )
+
+    expect(lines(rendered.svg)).toEqual(['#d97706'])
+
+    shown.set('usage')
+    await rendered.fixture.whenStable()
+
+    expect(lines(rendered.svg)).toEqual(['#3b82f6'])
+  })
+
+  it("is drawn only by the chart it's written in, not by one around it", async () => {
+    const rendered = await renderChart(
+      `
+        <mira-line-chart [data]="day" [width]="400" [height]="200">
+          <mira-line dataKey="solar" stroke="#d97706" />
+          <mira-tooltip>
+            <ng-template miraTooltipContent>
+              <mira-line-chart [data]="day" [width]="100" [height]="50">
+                <mira-line dataKey="usage" stroke="#3b82f6" />
+              </mira-line-chart>
+            </ng-template>
+          </mira-tooltip>
+        </mira-line-chart>
+      `,
+      { day },
+    )
+
+    // The tooltip shows the chart in it while the pointer is on a datum.
+    await pointAt(rendered, 195, 50)
+
+    const [, inner] = Array.from(
+      rendered.fixture.nativeElement.querySelectorAll(
+        'svg',
+      ) as NodeListOf<SVGSVGElement>,
+    )
+
+    expect(lines(rendered.svg)).toEqual(['#d97706'])
+    expect(lines(inner)).toEqual(['#3b82f6'])
+  })
+
+  // In a 400 by 200 chart without axes: a plot from 10 to 380 across and from
+  // 10 to 190 down.
+  describe('of your own', () => {
+    it("is drawn where the series are, by the chart's plot area and scales", async () => {
+      const { svg } = await renderChart(
+        `
+          <mira-line-chart [data]="day" [width]="400" [height]="200">
+            <mira-line dataKey="solar" />
+            <app-target [value]="50" />
+          </mira-line-chart>
+        `,
+        { day },
+        [Target],
+      )
+      const target = svg.querySelector('line.app-target')
+
+      expect(drawn(svg)).toEqual(['mira-line', 'app-target'])
+      expect(
+        ['x1', 'x2', 'y1', 'y2'].map((name) => target?.getAttribute(name)),
+      ).toEqual(['10', '380', '100', '100'])
+    })
+
+    it('is drawn again when its input changes', async () => {
+      const value = signal(50)
+      const rendered = await renderChart(
+        `
+          <mira-line-chart [data]="day" [width]="400" [height]="200">
+            <mira-line dataKey="solar" />
+            <app-target [value]="value()" />
+          </mira-line-chart>
+        `,
+        { day, value },
+        [Target],
+      )
+
+      value.set(25)
+      await rendered.fixture.whenStable()
+
+      expect(
+        rendered.svg.querySelector('line.app-target')?.getAttribute('y1'),
+      ).toBe('145')
+    })
+
+    it('is drawn again when a plain @Input changes, as the layer is checked', async () => {
+      const value = signal(50)
+      const rendered = await renderChart(
+        `
+          <mira-line-chart [data]="day" [width]="400" [height]="200">
+            <mira-line dataKey="solar" />
+            <app-plain-target [value]="value()" />
+          </mira-line-chart>
+        `,
+        { day, value },
+        [PlainTarget],
+      )
+
+      value.set(25)
+      await rendered.fixture.whenStable()
+
+      expect(
+        rendered.svg.querySelector('line.app-plain-target')?.getAttribute('y1'),
+      ).toBe('145')
+    })
+  })
+
+  // Each layer is drawn in a view of its own (#2): it runs again when a
+  // signal it reads changes, and not for a change of the chart's or of
+  // another layer's.
+  describe('change detection', () => {
+    const template = `
+      <mira-line-chart [data]="day" [width]="400" [height]="200">
+        <mira-line dataKey="usage" [hidden]="usageHidden()" />
+        <app-plot-reader />
+        <app-active-reader />
+        <mira-line dataKey="solar" />
+      </mira-line-chart>
+    `
+
+    function render(usageHidden = signal(false)): Promise<RenderedChart> {
+      return renderChart(template, { day, usageHidden }, [
+        PlotReader,
+        ActiveReader,
+      ])
+    }
+
+    it('runs a layer again for a new datum under the pointer only if it reads it', async () => {
+      const rendered = await render()
+      const plot = layer(rendered, PlotReader)
+      const active = layer(rendered, ActiveReader)
+      const before = { plot: plot.runs, active: active.runs }
+
+      await pointAt(rendered, 195, 50)
+
+      expect(plot.runs).toBe(before.plot)
+      expect(active.runs).toBeGreaterThan(before.active)
+    })
+
+    it("doesn't run a layer that reads the datum under the pointer again while the pointer stays on that datum", async () => {
+      const rendered = await render()
+      const active = layer(rendered, ActiveReader)
+
+      await pointAt(rendered, 190, 50)
+
+      const runs = active.runs
+
+      await pointAt(rendered, 200, 50)
+
+      expect(active.runs).toBe(runs)
+    })
+
+    it("doesn't run a layer that reads only the plot again when a series before it hides", async () => {
+      const usageHidden = signal(false)
+      const rendered = await render(usageHidden)
+      const plot = layer(rendered, PlotReader)
+      const runs = plot.runs
+
+      usageHidden.set(true)
+      await rendered.fixture.whenStable()
+
+      expect(lines(rendered.svg).length).toBe(1)
+      expect(plot.runs).toBe(runs)
+    })
+  })
+})

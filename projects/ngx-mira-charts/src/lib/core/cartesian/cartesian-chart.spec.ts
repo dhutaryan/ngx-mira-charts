@@ -1,0 +1,594 @@
+import { signal } from '@angular/core'
+
+import {
+  leave,
+  nextFrame,
+  pointAt,
+  renderChart,
+} from '../../../spec-helpers/chart'
+
+// The base of every chart with an x and a y axis, through the line chart.
+
+// The svg's width and height, as it draws at them.
+function sizeOf(svg: SVGSVGElement): [string | null, string | null] {
+  return [svg.getAttribute('width'), svg.getAttribute('height')]
+}
+
+describe('MiraCartesianChart', () => {
+  describe('size', () => {
+    it('draws at its width and height', async () => {
+      const { svg } = await renderChart(
+        '<mira-line-chart [width]="400" [height]="200" />',
+      )
+
+      expect(sizeOf(svg)).toEqual(['400', '200'])
+      expect(svg.getAttribute('viewBox')).toBe('0 0 400 200')
+    })
+
+    it('takes its width and height as attributes too', async () => {
+      const { svg } = await renderChart(
+        '<mira-line-chart width="400" height="200" />',
+      )
+
+      expect(sizeOf(svg)).toEqual(['400', '200'])
+    })
+
+    it('is as big as its container without them', async () => {
+      const { svg } = await renderChart(`
+        <div style="width: 320px; height: 160px">
+          <mira-line-chart />
+        </div>
+      `)
+
+      expect(sizeOf(svg)).toEqual(['320', '160'])
+    })
+
+    it("rounds its container's size down to whole px", async () => {
+      const { svg } = await renderChart(`
+        <div style="width: 320.5px; height: 160.5px">
+          <mira-line-chart />
+        </div>
+      `)
+
+      expect(sizeOf(svg)).toEqual(['320', '160'])
+    })
+
+    it('takes a width or a height that is not a number as none', async () => {
+      const { svg } = await renderChart(`
+        <div style="width: 320px; height: 160px">
+          <mira-line-chart width="auto" height="auto" />
+        </div>
+      `)
+
+      expect(sizeOf(svg)).toEqual(['320', '160'])
+    })
+
+    it('is 300px tall in a container without a height', async () => {
+      const { svg } = await renderChart(`
+        <div style="width: 320px">
+          <mira-line-chart />
+        </div>
+      `)
+
+      expect(sizeOf(svg)).toEqual(['320', '300'])
+    })
+
+    it('is as tall as its height in a taller container', async () => {
+      const { fixture } = await renderChart(`
+        <div style="height: 400px">
+          <mira-line-chart [height]="200" />
+        </div>
+      `)
+      const chart: HTMLElement =
+        fixture.nativeElement.querySelector('mira-line-chart')
+
+      expect(chart.getBoundingClientRect().height).toBe(200)
+    })
+
+    it('follows its container as it resizes', async () => {
+      const width = signal(320)
+      const rendered = await renderChart(
+        `
+          <div style="height: 160px" [style.width.px]="width()">
+            <mira-line-chart />
+          </div>
+        `,
+        { width },
+      )
+
+      width.set(240)
+      await nextFrame(rendered)
+
+      expect(sizeOf(rendered.svg)).toEqual(['240', '160'])
+    })
+
+    it('draws at 600 by 300 while hidden, and at its container once shown', async () => {
+      const shown = signal(false)
+      const rendered = await renderChart(
+        `
+          <div
+            style="width: 320px; height: 160px"
+            [style.display]="shown() ? 'block' : 'none'"
+          >
+            <mira-line-chart />
+          </div>
+        `,
+        { shown },
+      )
+
+      expect(sizeOf(rendered.svg)).toEqual(['600', '300'])
+
+      shown.set(true)
+      await nextFrame(rendered)
+
+      expect(sizeOf(rendered.svg)).toEqual(['320', '160'])
+    })
+
+    // A grid column or a flex item is, by default, no narrower than its
+    // content: a chart that counted the svg it drew as its content would
+    // hold it open.
+    it('narrows with a grid column', async () => {
+      const width = signal(400)
+      const rendered = await renderChart(
+        `
+          <div
+            style="display: grid; grid-template-columns: 1fr"
+            [style.width.px]="width()"
+          >
+            <mira-line-chart [height]="100" />
+          </div>
+        `,
+        { width },
+      )
+
+      width.set(240)
+      await nextFrame(rendered)
+
+      expect(sizeOf(rendered.svg)).toEqual(['240', '100'])
+    })
+
+    it('narrows with a flex item', async () => {
+      const width = signal(400)
+      const rendered = await renderChart(
+        `
+          <div style="display: flex" [style.width.px]="width()">
+            <mira-line-chart style="flex: 1" [height]="100" />
+          </div>
+        `,
+        { width },
+      )
+
+      width.set(240)
+      await nextFrame(rendered)
+
+      expect(sizeOf(rendered.svg)).toEqual(['240', '100'])
+    })
+
+    it('fills a column that centers what is in it', async () => {
+      const { svg } = await renderChart(`
+        <div
+          style="display: flex; flex-direction: column; align-items: center; width: 320px"
+        >
+          <mira-line-chart [height]="100" />
+        </div>
+      `)
+
+      expect(sizeOf(svg)).toEqual(['320', '100'])
+    })
+
+    it('lays out at its width in a row of charts', async () => {
+      const { fixture } = await renderChart(`
+        <div style="display: flex">
+          <mira-line-chart [width]="240" [height]="100" />
+          <mira-line-chart [width]="240" [height]="100" />
+        </div>
+      `)
+      const [first, second] = Array.from(
+        fixture.nativeElement.querySelectorAll(
+          'mira-line-chart',
+        ) as NodeListOf<HTMLElement>,
+        (chart) => chart.getBoundingClientRect().left,
+      )
+
+      expect(second - first).toBe(240)
+    })
+  })
+
+  it('names its svg with ariaLabel, for screen readers', async () => {
+    const { svg } = await renderChart(
+      '<mira-line-chart ariaLabel="Solar output by hour" />',
+    )
+
+    expect(svg.getAttribute('role')).toBe('img')
+    expect(svg.getAttribute('aria-label')).toBe('Solar output by hour')
+  })
+
+  describe('plot', () => {
+    it('leaves a margin of 10px, and 20px on the right', async () => {
+      const { chart } = await renderChart(
+        '<mira-line-chart [width]="400" [height]="200" />',
+      )
+
+      expect(chart.plot()).toEqual({
+        left: 10,
+        top: 10,
+        width: 370,
+        height: 180,
+      })
+    })
+
+    it('takes the sides of the margin it is given, and the others by default', async () => {
+      const { chart } = await renderChart(`
+        <mira-line-chart
+          [width]="400"
+          [height]="200"
+          [margin]="{ left: 40, top: 0 }"
+        />
+      `)
+
+      expect(chart.plot()).toEqual({
+        left: 40,
+        top: 0,
+        width: 340,
+        height: 190,
+      })
+    })
+
+    it('leaves room for its axes: 60px for the y axis, 30px for the x axis', async () => {
+      const { chart } = await renderChart(`
+        <mira-line-chart [width]="400" [height]="200">
+          <mira-x-axis />
+          <mira-y-axis />
+        </mira-line-chart>
+      `)
+
+      expect(chart.plot()).toEqual({
+        left: 70,
+        top: 10,
+        width: 310,
+        height: 150,
+      })
+    })
+
+    it('leaves the room its axes ask for', async () => {
+      const { chart } = await renderChart(`
+        <mira-line-chart [width]="400" [height]="200">
+          <mira-x-axis [height]="20" />
+          <mira-y-axis [width]="40" />
+        </mira-line-chart>
+      `)
+
+      expect(chart.plot()).toEqual({
+        left: 50,
+        top: 10,
+        width: 330,
+        height: 160,
+      })
+    })
+
+    it('has no width or height left in a chart smaller than its margin and axes', async () => {
+      const { chart } = await renderChart(`
+        <mira-line-chart [width]="50" [height]="40">
+          <mira-x-axis />
+          <mira-y-axis />
+        </mira-line-chart>
+      `)
+
+      expect(chart.plot()).toEqual({ left: 70, top: 10, width: 0, height: 0 })
+    })
+  })
+
+  describe('y scale', () => {
+    // A plot from 10 to 160 down the svg: 150px tall.
+    const template = `
+      <mira-line-chart [data]="data()" [width]="400" [height]="200">
+        <mira-x-axis />
+        <mira-y-axis [tickCount]="tickCount()" />
+        <mira-line dataKey="solar" />
+        <mira-line dataKey="usage" [hidden]="usageHidden()" />
+      </mira-line-chart>
+    `
+
+    function render(
+      data: object[],
+      { usageHidden = false, tickCount = 5 } = {},
+    ): ReturnType<typeof renderChart> {
+      return renderChart(template, {
+        data: signal(data),
+        usageHidden: signal(usageHidden),
+        tickCount: signal(tickCount),
+      })
+    }
+
+    function tickValues(ticks: ReadonlyArray<{ value: number }>): number[] {
+      return ticks.map((tick) => tick.value)
+    }
+
+    // From 43 up: without zero, the axis would start at 40.
+    const day = [
+      { solar: 43, usage: 50 },
+      { solar: 87, usage: 120 },
+      { solar: 60, usage: 70 },
+    ]
+
+    it('fits the values of every series, and zero, rounded out to round ticks', async () => {
+      const { chart } = await render(day)
+
+      expect(tickValues(chart.yTicks())).toEqual([0, 20, 40, 60, 80, 100, 120])
+    })
+
+    it('leaves a hidden series out', async () => {
+      const { chart } = await render(day, { usageHidden: true })
+
+      expect(tickValues(chart.yTicks())).toEqual([0, 20, 40, 60, 80, 100])
+    })
+
+    it('reaches below zero for values below zero', async () => {
+      const { chart } = await render([{ solar: -35 }, { solar: 87 }], {
+        usageHidden: true,
+      })
+
+      expect(tickValues(chart.yTicks())).toEqual([
+        -40, -20, 0, 20, 40, 60, 80, 100,
+      ])
+    })
+
+    it('reaches up to zero for values all below zero', async () => {
+      const { chart } = await render([{ solar: -7 }, { solar: -3 }], {
+        usageHidden: true,
+      })
+
+      expect(tickValues(chart.yTicks())).toEqual([
+        -7, -6, -5, -4, -3, -2, -1, 0,
+      ])
+    })
+
+    it('runs from 0 to 1 without data', async () => {
+      const { chart } = await render([])
+
+      expect(tickValues(chart.yTicks())).toEqual([0, 0.2, 0.4, 0.6, 0.8, 1])
+    })
+
+    it('takes about as many ticks as the y axis asks for', async () => {
+      const { chart } = await render(day, { usageHidden: true, tickCount: 2 })
+
+      expect(tickValues(chart.yTicks())).toEqual([0, 50, 100])
+    })
+
+    it('maps zero onto the bottom of the plot, and the top tick onto its top', async () => {
+      const { chart } = await render(day, { usageHidden: true })
+
+      expect(chart.yScale()(0)).toBe(160)
+      expect(chart.yScale()(100)).toBe(10)
+      expect(chart.yTicks().map((tick) => tick.offset)).toEqual([
+        160, 130, 100, 70, 40, 10,
+      ])
+    })
+
+    it('follows the data', async () => {
+      const data = signal<object[]>(day)
+      const rendered = await renderChart(template, {
+        data,
+        usageHidden: signal(true),
+        tickCount: signal(5),
+      })
+
+      data.set([{ solar: 7 }])
+      await rendered.fixture.whenStable()
+
+      expect(tickValues(rendered.chart.yTicks())).toEqual([
+        0, 1, 2, 3, 4, 5, 6, 7,
+      ])
+    })
+  })
+
+  describe('x labels', () => {
+    const day = [{ hour: '06' }, { hour: '12' }, { hour: '18' }]
+
+    it("are the values under the x axis's dataKey", async () => {
+      const { chart } = await renderChart(
+        `
+          <mira-line-chart [data]="day">
+            <mira-x-axis dataKey="hour" />
+          </mira-line-chart>
+        `,
+        { day },
+      )
+
+      expect(chart.xLabels()).toEqual(['06', '12', '18'])
+    })
+
+    it('are the indexes without an x axis', async () => {
+      const { chart } = await renderChart('<mira-line-chart [data]="day" />', {
+        day,
+      })
+
+      expect(chart.xLabels()).toEqual(['0', '1', '2'])
+    })
+
+    it("are the indexes without the x axis's dataKey", async () => {
+      const { chart } = await renderChart(
+        `
+          <mira-line-chart [data]="day">
+            <mira-x-axis />
+          </mira-line-chart>
+        `,
+        { day },
+      )
+
+      expect(chart.xLabels()).toEqual(['0', '1', '2'])
+    })
+
+    it('read a number as text, zero too, and nothing as nothing', async () => {
+      const { chart } = await renderChart(
+        `
+          <mira-line-chart [data]="years">
+            <mira-x-axis dataKey="year" />
+          </mira-line-chart>
+        `,
+        { years: [{ year: 2024 }, { year: 0 }, { year: null }, {}] },
+      )
+
+      expect(chart.xLabels()).toEqual(['2024', '0', '', ''])
+    })
+  })
+
+  describe('pointer', () => {
+    // A plot from 10 to 380 across the svg and from 10 to 160 down it, with a
+    // datum at 10, 195 and 380.
+    const template = `
+      <mira-line-chart [data]="data()" [width]="400" [height]="200">
+        <mira-x-axis dataKey="hour" />
+        <mira-line dataKey="solar" />
+      </mira-line-chart>
+    `
+    const day = [
+      { hour: '06', solar: 3 },
+      { hour: '12', solar: 87 },
+      { hour: '18', solar: 40 },
+    ]
+
+    function render(data = day): ReturnType<typeof renderChart> {
+      return renderChart(template, { data: signal(data) })
+    }
+
+    it('makes the datum nearest the pointer along x the active one', async () => {
+      const rendered = await render()
+
+      await pointAt(rendered, 260, 50)
+
+      expect(rendered.chart.pointer()).toEqual({ x: 260, y: 50 })
+      expect(rendered.chart.activeIndex()).toBe(1)
+      expect(rendered.chart.active()).toEqual({
+        index: 1,
+        datum: day[1],
+        x: 195,
+        label: '12',
+      })
+    })
+
+    it('has no active datum while the pointer is off the plot', async () => {
+      const rendered = await render()
+
+      for (const [x, y] of [
+        [5, 50],
+        [390, 50],
+        [195, 5],
+        [195, 175],
+      ]) {
+        await pointAt(rendered, x, y)
+
+        expect(rendered.chart.active()).withContext(`${x}, ${y}`).toBeNull()
+      }
+    })
+
+    it('counts the edges of the plot as on it', async () => {
+      const rendered = await render()
+
+      await pointAt(rendered, 10, 10)
+
+      expect(rendered.chart.activeIndex()).toBe(0)
+
+      await pointAt(rendered, 380, 160)
+
+      expect(rendered.chart.activeIndex()).toBe(2)
+    })
+
+    it('takes a press as well as a move', async () => {
+      const rendered = await render()
+
+      await pointAt(rendered, 380, 50, 'pointerdown')
+
+      expect(rendered.chart.activeIndex()).toBe(2)
+    })
+
+    it('has no pointer and no active datum once the pointer leaves', async () => {
+      const rendered = await render()
+
+      await pointAt(rendered, 195, 50)
+      await leave(rendered)
+
+      expect(rendered.chart.pointer()).toBeNull()
+      expect(rendered.chart.active()).toBeNull()
+    })
+
+    it('takes the pointer in the svg px of a chart that CSS scales', async () => {
+      const rendered = await renderChart(
+        `
+          <div style="transform: scale(2); transform-origin: 0 0">
+            <mira-line-chart [data]="day" [width]="400" [height]="200">
+              <mira-x-axis dataKey="hour" />
+              <mira-line dataKey="solar" />
+            </mira-line-chart>
+          </div>
+        `,
+        { day },
+      )
+
+      await pointAt(rendered, 260, 50)
+
+      expect(rendered.chart.pointer()).toEqual({ x: 260, y: 50 })
+      expect(rendered.chart.activeIndex()).toBe(1)
+    })
+
+    it('follows the data under a pointer that stays put', async () => {
+      const data = signal<object[]>(day)
+      const rendered = await renderChart(template, { data })
+
+      // The nearest of 10, 195 and 380, then of 10, 102.5, 195, 287.5 and 380.
+      await pointAt(rendered, 290, 50)
+
+      expect(rendered.chart.activeIndex()).toBe(2)
+
+      data.set([...day, ...day.slice(1)])
+      await rendered.fixture.whenStable()
+
+      expect(rendered.chart.activeIndex()).toBe(3)
+    })
+
+    it('places a pointer that stays put again when the chart resizes under it', async () => {
+      // The chart is centered: as it narrows, its left edge moves right, from
+      // 100px to 200px, out from under a pointer at its first datum.
+      const width = signal(400)
+      const rendered = await renderChart(
+        `
+          <div style="width: 600px">
+            <div style="margin: 0 auto" [style.width.px]="width()">
+              <mira-line-chart [data]="day" [height]="100" />
+            </div>
+          </div>
+        `,
+        { width, day },
+      )
+
+      await pointAt(rendered, 10, 50)
+
+      expect(rendered.chart.activeIndex()).toBe(0)
+
+      width.set(200)
+      await nextFrame(rendered)
+
+      expect(rendered.chart.pointer()?.x).toBe(-90)
+      expect(rendered.chart.activeIndex()).toBeNull()
+    })
+
+    it('keeps no pointer when the chart resizes after the pointer has left', async () => {
+      const width = signal(400)
+      const rendered = await renderChart(
+        `
+          <div style="height: 100px" [style.width.px]="width()">
+            <mira-line-chart [data]="day" />
+          </div>
+        `,
+        { width, day },
+      )
+
+      await pointAt(rendered, 195, 50)
+      await leave(rendered)
+      width.set(300)
+      await nextFrame(rendered)
+
+      expect(rendered.chart.pointer()).toBeNull()
+    })
+  })
+})
