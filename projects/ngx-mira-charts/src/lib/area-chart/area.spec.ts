@@ -6,7 +6,12 @@ import {
   pointAt,
   renderChart,
 } from '../../spec-helpers/chart'
-import { type Point, areaPath, linePath } from '../core/utils/path'
+import {
+  type AreaPoint,
+  type Point,
+  areaPath,
+  linePath,
+} from '../core/utils/path'
 
 function fillOf(svg: SVGSVGElement): SVGPathElement | null {
   return svg.querySelector('path.mira-area-fill')
@@ -70,11 +75,19 @@ describe('MiraArea', () => {
     return [at(rendered, 0, 3), at(rendered, 1, 87), at(rendered, 2, 40)]
   }
 
+  // The points over one base, as an area alone rests on zero.
+  function onBase(
+    points: ReadonlyArray<Point | null>,
+    base: number,
+  ): Array<AreaPoint | null> {
+    return points.map((point) => point && { ...point, base })
+  }
+
   it('fills from its line down to zero, a point per datum', async () => {
     const rendered = await render()
 
     expect(fillOf(rendered.svg)?.getAttribute('d')).toBe(
-      areaPath(dayAt(rendered), zeroOf(rendered), 'linear'),
+      areaPath(onBase(dayAt(rendered), zeroOf(rendered)), 'linear'),
     )
   })
 
@@ -97,8 +110,7 @@ describe('MiraArea', () => {
 
     expect(fillOf(rendered.svg)?.getAttribute('d')).toBe(
       areaPath(
-        [at(rendered, 0, 10), at(rendered, 1, 40)],
-        zeroOf(rendered),
+        onBase([at(rendered, 0, 10), at(rendered, 1, 40)], zeroOf(rendered)),
         'linear',
       ),
     )
@@ -113,7 +125,7 @@ describe('MiraArea', () => {
     const points = [at(rendered, 0, 2), at(rendered, 1, 0), at(rendered, 2, 3)]
 
     expect(fillOf(rendered.svg)?.getAttribute('d')).toBe(
-      areaPath(points, zeroOf(rendered), 'linear'),
+      areaPath(onBase(points, zeroOf(rendered)), 'linear'),
     )
     expect(curveOf(rendered.svg)?.getAttribute('d')).toBe(
       linePath(points, 'linear'),
@@ -132,8 +144,10 @@ describe('MiraArea', () => {
     expect(zeroOf(rendered)).toBeLessThan(top + height)
     expect(fillOf(rendered.svg)?.getAttribute('d')).toBe(
       areaPath(
-        [at(rendered, 0, 2), at(rendered, 1, -3), at(rendered, 2, 1)],
-        zeroOf(rendered),
+        onBase(
+          [at(rendered, 0, 2), at(rendered, 1, -3), at(rendered, 2, 1)],
+          zeroOf(rendered),
+        ),
         'linear',
       ),
     )
@@ -174,7 +188,7 @@ describe('MiraArea', () => {
     ]
 
     expect(fillOf(rendered.svg)?.getAttribute('d')).toBe(
-      areaPath(points, zeroOf(rendered), 'linear'),
+      areaPath(onBase(points, zeroOf(rendered)), 'linear'),
     )
     expect(curveOf(rendered.svg)?.getAttribute('d')).toBe(
       linePath(points, 'linear'),
@@ -187,7 +201,7 @@ describe('MiraArea', () => {
     )
 
     expect(fillOf(rendered.svg)?.getAttribute('d')).toBe(
-      areaPath(dayAt(rendered), zeroOf(rendered), 'monotone'),
+      areaPath(onBase(dayAt(rendered), zeroOf(rendered)), 'monotone'),
     )
     expect(curveOf(rendered.svg)?.getAttribute('d')).toBe(
       linePath(dayAt(rendered), 'monotone'),
@@ -292,7 +306,7 @@ describe('MiraArea', () => {
     ]
 
     expect(fillOf(rendered.svg)?.getAttribute('d')).toBe(
-      areaPath(points, zeroOf(rendered), 'linear'),
+      areaPath(onBase(points, zeroOf(rendered)), 'linear'),
     )
     expect(curveOf(rendered.svg)?.getAttribute('d')).toBe(
       linePath(points, 'linear'),
@@ -322,8 +336,7 @@ describe('MiraArea', () => {
 
     expect(fillOf(rendered.svg)?.getAttribute('d')).toBe(
       areaPath(
-        [at(rendered, 0, 87), at(rendered, 1, 3)],
-        zeroOf(rendered),
+        onBase([at(rendered, 0, 87), at(rendered, 1, 3)], zeroOf(rendered)),
         'linear',
       ),
     )
@@ -341,7 +354,7 @@ describe('MiraArea', () => {
     )
 
     expect(fillOf(rendered.svg)?.getAttribute('d')).toBe(
-      areaPath(dayAt(rendered), zeroOf(rendered), 'linear'),
+      areaPath(onBase(dayAt(rendered), zeroOf(rendered)), 'linear'),
     )
   })
 
@@ -723,6 +736,173 @@ describe('MiraArea', () => {
 
       expect(circlesOf(rendered.svg, 'mira-area-active-dot')).toEqual([])
       expect(circlesOf(rendered.svg, 'mira-area-halo')).toEqual([])
+    })
+  })
+
+  describe('in a stack', () => {
+    // The fills and the lines of the areas, in the order of the svg.
+    function fills(svg: SVGSVGElement): Array<string | null> {
+      return Array.from(svg.querySelectorAll('path.mira-area-fill'), (path) =>
+        path.getAttribute('d'),
+      )
+    }
+
+    function lines(svg: SVGSVGElement): Array<string | null> {
+      return Array.from(svg.querySelectorAll('path.mira-area-curve'), (path) =>
+        path.getAttribute('d'),
+      )
+    }
+
+    // Each point over the y of `bases`' point at its datum.
+    function over(points: Point[], bases: Point[]): AreaPoint[] {
+      return points.map((point, index) => ({ ...point, base: bases[index].y }))
+    }
+
+    const areas = `
+      <mira-area dataKey="solar" stackId="power" stroke="#d97706" dot />
+      <mira-area dataKey="grid" stackId="power" stroke="#3b82f6" dot />
+    `
+
+    it('fills down to the line of the area before it, and draws its line through its ends', async () => {
+      const rendered = await render(areas, [
+        { solar: 3, grid: 10 },
+        { solar: 87, grid: 40 },
+        { solar: 40, grid: 20 },
+      ])
+      const solar = dayAt(rendered)
+      const grid = [
+        at(rendered, 0, 13),
+        at(rendered, 1, 127),
+        at(rendered, 2, 60),
+      ]
+
+      expect(fills(rendered.svg)).toEqual([
+        areaPath(onBase(solar, zeroOf(rendered)), 'linear'),
+        areaPath(over(grid, solar), 'linear'),
+      ])
+      expect(lines(rendered.svg)[1]).toBe(linePath(grid, 'linear'))
+    })
+
+    it('fills down to the curve of the area before it, on its own curve', async () => {
+      const rendered = await render(
+        `
+          <mira-area dataKey="solar" stackId="power" curve="monotone" />
+          <mira-area dataKey="grid" stackId="power" curve="monotone" />
+        `,
+        [
+          { solar: 3, grid: 10 },
+          { solar: 87, grid: 40 },
+          { solar: 40, grid: 20 },
+        ],
+      )
+      const grid = [
+        at(rendered, 0, 13),
+        at(rendered, 1, 127),
+        at(rendered, 2, 60),
+      ]
+
+      expect(fills(rendered.svg)[1]).toBe(
+        areaPath(over(grid, dayAt(rendered)), 'monotone'),
+      )
+    })
+
+    it('thins to nothing where it has no value, with no dot there, and the area after it rests on the one before', async () => {
+      const rendered = await render(
+        `
+          ${areas}
+          <mira-area dataKey="battery" stackId="power" />
+        `,
+        [
+          { solar: 3, grid: 10, battery: 5 },
+          { solar: 87, battery: 5 },
+          { solar: 40, grid: 20, battery: 5 },
+        ],
+      )
+      const solar = dayAt(rendered)
+      const grid = [at(rendered, 0, 13), solar[1], at(rendered, 2, 60)]
+      const battery = [
+        at(rendered, 0, 18),
+        at(rendered, 1, 92),
+        at(rendered, 2, 65),
+      ]
+
+      expect(fills(rendered.svg).slice(1)).toEqual([
+        areaPath(over(grid, solar), 'linear'),
+        areaPath(over(battery, grid), 'linear'),
+      ])
+      // Its line runs on, along the line of the area before it.
+      expect(lines(rendered.svg)[1]).toBe(linePath(grid, 'linear'))
+      expect(
+        circlesOf(rendered.svg, 'mira-area-dot')
+          .filter((dot) => dot.getAttribute('fill') === '#3b82f6')
+          .map((dot) => Number(dot.getAttribute('cx'))),
+      ).toEqual([grid[0].x, grid[2].x])
+    })
+
+    it('marks nothing under the pointer where it has no value', async () => {
+      const rendered = await render(areas, [
+        { solar: 3, grid: 10 },
+        { solar: 87 },
+        { solar: 40, grid: 20 },
+      ])
+
+      await pointAt(rendered, 200, 100)
+
+      expect(rendered.chart.activeIndex()).toBe(1)
+      expect(centers(rendered.svg, 'mira-area-active-dot')).toEqual([
+        at(rendered, 1, 87),
+      ])
+    })
+
+    it('draws nothing with no value at all', async () => {
+      const rendered = await render(`
+        <mira-area dataKey="solar" stackId="power" />
+        <mira-area dataKey="nothing" stackId="power" />
+      `)
+
+      expect(fills(rendered.svg)[1]).toBe('')
+      expect(lines(rendered.svg)[1]).toBe('')
+    })
+
+    it('fades from its own values only, not from where it thins to nothing', async () => {
+      // The grid has no value where solar peaks: its line runs over that
+      // peak, but its gradient reaches only as far as its values.
+      const rendered = await render(
+        `
+          <mira-area dataKey="solar" stackId="power" />
+          <mira-area dataKey="grid" stackId="power" gradient />
+        `,
+        [{ solar: 10 }, { solar: 1, grid: 1 }],
+      )
+      const gradient = rendered.svg.querySelector('linearGradient')
+
+      expect(Number(gradient?.getAttribute('y1'))).toBeCloseTo(
+        at(rendered, 1, 2).y,
+        6,
+      )
+    })
+
+    it('fades toward zero with a gradient, from where its line is farthest from it', async () => {
+      const rendered = await render(
+        `
+          <mira-area dataKey="solar" stackId="power" />
+          <mira-area dataKey="grid" stackId="power" gradient />
+        `,
+        [
+          { solar: 3, grid: 10 },
+          { solar: 87, grid: 40 },
+        ],
+      )
+      const gradient = rendered.svg.querySelector('linearGradient')
+      const zero = zeroOf(rendered)
+      // 127, the end of the stack farthest from zero.
+      const far = at(rendered, 1, 127).y
+
+      expect(Number(gradient?.getAttribute('y1'))).toBeCloseTo(far, 6)
+      expect(Number(gradient?.getAttribute('y2'))).toBeCloseTo(
+        2 * zero - far,
+        6,
+      )
     })
   })
 

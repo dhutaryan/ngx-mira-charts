@@ -9,3 +9,14 @@ The demos on these pages follow a sunny day at a home with solar panels, in kW: 
 The y axis always takes in zero, and the x axis runs along it, with its labels at the bottom. Here the line is what the home trades with the grid: above zero it draws power, below zero it sends the panels' surplus.
 
 {{ NgDocActions.demo("LineBelowZeroDemo") }}
+
+## Stacked lines
+
+Lines take a `stackId` too, as [bars](/charts/bar-chart/stacked-bars) and [areas](/charts/area-chart/stacked-areas) do: lines with the same one are drawn on each other, each point at its value added to the values of the lines before it, on its side of zero. In this pair, the amber line is what a home took from its solar panels, and the blue one runs at that plus what it took from the grid: at what the home used.
+
+```html
+<mira-line dataKey="fromSolar" stackId="energy" stroke="#d97706" />
+<mira-line dataKey="fromGrid" stackId="energy" stroke="#3b82f6" />
+```
+
+A line for a total takes no `stackId`: in the stack, it would be drawn at the total plus the parts under it.

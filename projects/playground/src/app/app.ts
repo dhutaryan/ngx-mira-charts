@@ -66,6 +66,151 @@ const LEGEND_PLACES: readonly LegendPlace[] = [
 // default, which differs with a gradient.
 const AREA_OPACITIES = [undefined, 0.1, 0.2, 0.4, 0.6]
 
+// #7: a home's energy over half a year, in kWh. What it used came from its
+// solar panels and from the grid (usage is the two together), its battery
+// gave some back, its car charged from both, and what it sold to the grid is
+// below zero.
+type EnergyMonth = {
+  readonly month: string
+  readonly solar: number
+  readonly grid: number | null
+  readonly usage: number
+  readonly battery: number
+  readonly export: number
+  readonly carSolar: number
+  readonly carGrid: number
+  readonly lastYear: number
+}
+
+const ENERGY: readonly EnergyMonth[] = [
+  {
+    month: 'Jan',
+    solar: 0,
+    grid: 410,
+    usage: 410,
+    battery: 30,
+    export: 0,
+    carSolar: 0,
+    carGrid: 120,
+    lastYear: 450,
+  },
+  {
+    month: 'Mar',
+    solar: 120,
+    grid: 260,
+    usage: 380,
+    battery: 60,
+    export: -40,
+    carSolar: 30,
+    carGrid: 90,
+    lastYear: 400,
+  },
+  {
+    month: 'May',
+    solar: 260,
+    grid: 110,
+    usage: 370,
+    battery: 90,
+    export: -210,
+    carSolar: 70,
+    carGrid: 40,
+    lastYear: 350,
+  },
+  {
+    month: 'Jul',
+    solar: 300,
+    grid: 80,
+    usage: 380,
+    battery: 100,
+    export: -260,
+    carSolar: 90,
+    carGrid: 20,
+    lastYear: 370,
+  },
+  {
+    month: 'Sep',
+    solar: 180,
+    grid: 170,
+    usage: 350,
+    battery: 70,
+    export: -90,
+    carSolar: 50,
+    carGrid: 60,
+    lastYear: 380,
+  },
+  {
+    month: 'Nov',
+    solar: 0,
+    grid: 390,
+    usage: 390,
+    battery: 20,
+    export: 0,
+    carSolar: 0,
+    carGrid: 110,
+    lastYear: 430,
+  },
+]
+
+// The same half year, with no grid reading in May.
+const ENERGY_GAP: readonly EnergyMonth[] = ENERGY.map((row) =>
+  row.month === 'May' ? { ...row, grid: null } : row,
+)
+
+// Sums floating point gets wrong: 0.2 + 0.4 is 0.6000000000000001, and
+// 0.1 + 0.2 is 0.30000000000000004.
+const DECIMALS = [
+  { month: 'Jan', a: 0.2, b: 0.4 },
+  { month: 'Feb', a: 0.1, b: 0.2 },
+  { month: 'Mar', a: 0.3, b: 0.3 },
+]
+
+// #7: a day of the same home, in kW every two hours: what it used from its
+// solar panels and from the grid, and what it sold, below zero. The grid
+// gives nothing at noon, and nothing is sold at night.
+type PowerHour = {
+  readonly hour: string
+  readonly solar: number
+  readonly grid: number | null
+  readonly export: number
+}
+
+const DAY: readonly PowerHour[] = [
+  { hour: '00', solar: 0, grid: 0.6, export: 0 },
+  { hour: '02', solar: 0, grid: 0.5, export: 0 },
+  { hour: '04', solar: 0, grid: 0.5, export: 0 },
+  { hour: '06', solar: 0.3, grid: 0.7, export: 0 },
+  { hour: '08', solar: 1.2, grid: 0.4, export: -0.3 },
+  { hour: '10', solar: 1.9, grid: 0.1, export: -1.4 },
+  { hour: '12', solar: 2.2, grid: 0, export: -2.1 },
+  { hour: '14', solar: 1.8, grid: 0, export: -1.6 },
+  { hour: '16', solar: 1.1, grid: 0.3, export: -0.4 },
+  { hour: '18', solar: 0.3, grid: 1.2, export: 0 },
+  { hour: '20', solar: 0, grid: 1.4, export: 0 },
+  { hour: '22', solar: 0, grid: 0.9, export: 0 },
+]
+
+// The same day, with no grid reading at 18:00.
+const DAY_GAP: readonly PowerHour[] = DAY.map((row) =>
+  row.hour === '18' ? { ...row, grid: null } : row,
+)
+
+// The docs' day split in two: the grid gives nothing from 08:00 to 16:00,
+// beside values that turn, where a monotone stack dips.
+const DAY_PARTS = [
+  { hour: '00', fromSolar: 0, fromGrid: 0.4 },
+  { hour: '02', fromSolar: 0, fromGrid: 0.3 },
+  { hour: '04', fromSolar: 0, fromGrid: 0.3 },
+  { hour: '06', fromSolar: 0.3, fromGrid: 0.6 },
+  { hour: '08', fromSolar: 1.4, fromGrid: 0 },
+  { hour: '10', fromSolar: 0.8, fromGrid: 0 },
+  { hour: '12', fromSolar: 1.1, fromGrid: 0 },
+  { hour: '14', fromSolar: 0.9, fromGrid: 0 },
+  { hour: '16', fromSolar: 1.2, fromGrid: 0 },
+  { hour: '18', fromSolar: 0.6, fromGrid: 1.7 },
+  { hour: '20', fromSolar: 0, fromGrid: 2 },
+  { hour: '22', fromSolar: 0, fromGrid: 0.9 },
+]
+
 // About the spread of the sample, below zero as well as above.
 function randomValue(): number {
   return Math.round(Math.random() * 14_000) - 4_000
@@ -129,6 +274,18 @@ export class App {
   protected readonly areaDots = signal(false)
   /** pv in the area chart as a line, beside the uv area, or as an area. */
   protected readonly pvLine = signal(false)
+  /** #7: the cases' series in their stacks, or each on zero. */
+  protected readonly stacked = signal(true)
+  protected readonly energy = ENERGY
+  protected readonly energyGap = ENERGY_GAP
+  protected readonly decimals = DECIMALS
+  protected readonly day = DAY
+  protected readonly dayGap = DAY_GAP
+  /** #7: the monotone stack of areas with one curve, or the grid's linear. */
+  protected readonly mixedCurves = signal(false)
+  protected readonly dayParts = DAY_PARTS
+  /** #7: case 15's stack smooth, where it dips, or straight. */
+  protected readonly smoothStack = signal(true)
 
   protected readonly legendPlace = computed(
     () => LEGEND_PLACES[this.legendPlaceIndex()],
@@ -153,6 +310,11 @@ export class App {
     effect(() => {
       root.style.colorScheme = this.dark() ? 'dark' : 'light'
     })
+  }
+
+  /** The stack `id` while stacks are on, and `''`, no stack, while off. */
+  protected stack(id: string): string {
+    return this.stacked() ? id : ''
   }
 
   protected nextAreaOpacity(): void {

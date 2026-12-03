@@ -11,7 +11,6 @@ import {
 import { MiraCartesianContext } from '../core/cartesian/cartesian-context'
 import { MiraChartLayer, MiraLayerContent } from '../core/chart-layer'
 import { type LegendIcon, MiraSeries } from '../core/series'
-import { numberAt } from '../core/utils/data'
 
 // The room the bars leave on each side of their band, as a share of the band.
 const CATEGORY_GAP = 0.1
@@ -30,9 +29,10 @@ type Slot = {
  * the datum's value under `dataKey`, up for a value above zero and down for
  * one below. Write one per key: the bars of several share each band, side by
  * side in the order they're written, and a hidden one leaves its room to the
- * others. A datum with no number under the key has no bar, and leaves its
- * place in the band empty. It goes in a chart with a band per datum, such as
- * `<mira-bar-chart>`.
+ * others. Bars with the same `stackId` share one place in the band instead:
+ * each rests on the end of the last bar before it on its side of zero. A
+ * datum with no number under the key has no bar. It goes in a chart with a
+ * band per datum, such as `<mira-bar-chart>`.
  *
  * @example
  * ```html
@@ -72,29 +72,27 @@ export class MiraBar extends MiraSeries {
   override readonly legendIcon: LegendIcon = 'square'
 
   // A rect per datum with a value: at the bar's place in the datum's band,
-  // and from zero to the value, whichever way that goes.
+  // and from where the value rests to where it ends, whichever way that goes.
   protected readonly bars = computed(() => {
-    const key = this.dataKey()
+    const spans = this.#chart.spans().get(this) ?? []
     const xs = this.#chart.xPositions()
     const y = this.#chart.yScale()
     const { offset, width } = this.#slot()
     // The bar's left edge, from the middle of its band.
     const fromMiddle = offset - this.#bandwidth() / 2
-    const zero = y(0)
 
-    return this.#chart.data().flatMap((datum, index) => {
-      const value = numberAt(datum, key)
+    return spans.flatMap((span, index) => {
+      if (span === null || span.value === null) return []
 
-      if (value === null) return []
-
-      const end = y(value)
+      const start = y(span.start)
+      const end = y(span.end)
 
       return {
         index,
         x: xs[index] + fromMiddle,
-        y: Math.min(zero, end),
+        y: Math.min(start, end),
         width,
-        height: Math.abs(end - zero),
+        height: Math.abs(end - start),
       }
     })
   })
@@ -104,12 +102,23 @@ export class MiraBar extends MiraSeries {
   readonly #chart = inject(MiraCartesianContext)
   readonly #bandwidth = bandwidthOf(this.#chart)
 
-  // The bar's place in each band: the chart's visible bars share it, side by
-  // side in the order they're written.
+  // The bar's place in each band. A stack takes one place, and a bar without
+  // a stack one of its own, side by side in the order their first bars are
+  // written. Hidden bars count toward that order, so a place stays where it
+  // is as bars are hidden; but only the places with a bar shown share the
+  // band.
   readonly #slot = computed(() => {
-    const bars = this.#chart.visibleSeries().filter(isBar)
+    const places = new Set(this.#chart.series().filter(isBar).map(placeOf))
+    const shown = new Set(
+      this.#chart.visibleSeries().filter(isBar).map(placeOf),
+    )
+    const sharing = [...places].filter((place) => shown.has(place))
 
-    return slotOf(bars.indexOf(this), bars.length, this.#bandwidth())
+    return slotOf(
+      sharing.indexOf(placeOf(this)),
+      sharing.length,
+      this.#bandwidth(),
+    )
   })
 }
 
@@ -118,6 +127,11 @@ export class MiraBar extends MiraSeries {
 // and then every app ships the bar, with bars or without.
 function isBar(series: MiraSeries): series is MiraBar {
   return series instanceof MiraBar
+}
+
+// What a bar's place in the band goes by: its stack, or the bar itself.
+function placeOf(bar: MiraBar): string | MiraBar {
+  return bar.stackId() ?? bar
 }
 
 // The width of the chart's bands. A chart of points has none, and a bar there

@@ -170,6 +170,395 @@
     <mira-legend toggleable />
   </mira-area-chart>
 
+  <h2>Stacks (#7)</h2>
+  <p>
+    A case per chart. Each has a tooltip and a toggleable legend; "stacks: off"
+    sets every stackId to '', to see the same charts without them.
+  </p>
+
+  <button type="button" (click)="stacked.set(!stacked())">
+    stacks: {{ stacked() ? 'on' : 'off' }}
+  </button>
+  <button type="button" (click)="mixedCurves.set(!mixedCurves())">
+    case 12 curves: {{ mixedCurves() ? 'mixed' : 'one' }}
+  </button>
+  <button type="button" (click)="smoothStack.set(!smoothStack())">
+    case 15 curve: {{ smoothStack() ? 'monotone' : 'linear' }}
+  </button>
+
+  <div class="stacks">
+    <figure>
+      <figcaption>
+        1. Bars: solar and grid in one stack, so each bar is the month's usage
+      </figcaption>
+      <mira-bar-chart [data]="energy" [height]="220">
+        <mira-cartesian-grid strokeDasharray="3 3" />
+        <mira-cursor />
+        <mira-x-axis dataKey="month" />
+        <mira-y-axis />
+        <mira-bar dataKey="solar" fill="#d97706" [stackId]="stack('power')" />
+        <mira-bar dataKey="grid" fill="#3b82f6" [stackId]="stack('power')" />
+        <mira-tooltip />
+        <mira-legend toggleable />
+      </mira-bar-chart>
+    </figure>
+
+    <figure>
+      <figcaption>
+        2. Bars: export hangs below zero, apart from what's above
+      </figcaption>
+      <mira-bar-chart [data]="energy" [height]="220">
+        <mira-cartesian-grid strokeDasharray="3 3" />
+        <mira-cursor />
+        <mira-x-axis dataKey="month" />
+        <mira-y-axis />
+        <mira-bar dataKey="solar" fill="#d97706" [stackId]="stack('power')" />
+        <mira-bar dataKey="export" fill="#db2777" [stackId]="stack('power')" />
+        <mira-bar dataKey="grid" fill="#3b82f6" [stackId]="stack('power')" />
+        <mira-tooltip />
+        <mira-legend toggleable />
+      </mira-bar-chart>
+    </figure>
+
+    <figure>
+      <figcaption>
+        3. Bars: no grid in May, so the battery rests on solar there
+      </figcaption>
+      <mira-bar-chart [data]="energyGap" [height]="220">
+        <mira-cartesian-grid strokeDasharray="3 3" />
+        <mira-cursor />
+        <mira-x-axis dataKey="month" />
+        <mira-y-axis />
+        <mira-bar dataKey="solar" fill="#d97706" [stackId]="stack('power')" />
+        <mira-bar dataKey="grid" fill="#3b82f6" [stackId]="stack('power')" />
+        <mira-bar dataKey="battery" fill="#059669" [stackId]="stack('power')" />
+        <mira-tooltip />
+        <mira-legend toggleable />
+      </mira-bar-chart>
+    </figure>
+
+    <figure>
+      <figcaption>
+        4. Bars: two stacks and a bar beside them. Hide "home: solar": the home
+        stack keeps its place, left of last year
+      </figcaption>
+      <mira-bar-chart [data]="energy" [height]="220">
+        <mira-cartesian-grid strokeDasharray="3 3" />
+        <mira-cursor />
+        <mira-x-axis dataKey="month" />
+        <mira-y-axis />
+        <mira-bar
+          dataKey="solar"
+          name="home: solar"
+          fill="#d97706"
+          [stackId]="stack('home')"
+        />
+        <mira-bar dataKey="lastYear" name="last year" fill="#9ca3af" />
+        <mira-bar
+          dataKey="grid"
+          name="home: grid"
+          fill="#3b82f6"
+          [stackId]="stack('home')"
+        />
+        <mira-bar
+          dataKey="carSolar"
+          name="car: solar"
+          fill="#f59e0b"
+          [stackId]="stack('car')"
+        />
+        <mira-bar
+          dataKey="carGrid"
+          name="car: grid"
+          fill="#93c5fd"
+          [stackId]="stack('car')"
+        />
+        <mira-tooltip />
+        <mira-legend toggleable />
+      </mira-bar-chart>
+    </figure>
+
+    <figure>
+      <figcaption>
+        5. Bars: 0.2 + 0.4 and 0.1 + 0.2 — the axis ends at 0.6, not 0.7
+      </figcaption>
+      <mira-bar-chart [data]="decimals" [height]="220">
+        <mira-cartesian-grid strokeDasharray="3 3" />
+        <mira-cursor />
+        <mira-x-axis dataKey="month" />
+        <mira-y-axis />
+        <mira-bar dataKey="a" fill="#d97706" [stackId]="stack('sum')" />
+        <mira-bar dataKey="b" fill="#3b82f6" [stackId]="stack('sum')" />
+        <mira-tooltip />
+        <mira-legend toggleable />
+      </mira-bar-chart>
+    </figure>
+
+    <figure>
+      <figcaption>
+        6. Bars: grid alone in its stack, no reading in May — as a plain bar
+      </figcaption>
+      <mira-bar-chart [data]="energyGap" [height]="220">
+        <mira-cartesian-grid strokeDasharray="3 3" />
+        <mira-cursor />
+        <mira-x-axis dataKey="month" />
+        <mira-y-axis />
+        <mira-bar dataKey="grid" fill="#3b82f6" [stackId]="stack('power')" />
+        <mira-tooltip />
+        <mira-legend toggleable />
+      </mira-bar-chart>
+    </figure>
+
+    <figure>
+      <figcaption>
+        7. Lines: solar and grid stacked; usage, with no stackId, lies right on
+        the grid's line: hide usage to see it
+      </figcaption>
+      <mira-line-chart [data]="energy" [height]="220">
+        <mira-cartesian-grid strokeDasharray="3 3" />
+        <mira-cursor />
+        <mira-x-axis dataKey="month" />
+        <mira-y-axis />
+        <mira-line
+          dataKey="solar"
+          stroke="#d97706"
+          [stackId]="stack('power')"
+        />
+        <mira-line dataKey="grid" stroke="#3b82f6" [stackId]="stack('power')" />
+        <mira-line dataKey="usage" name="usage (no stackId)" stroke="#9ca3af" />
+        <mira-tooltip />
+        <mira-legend toggleable />
+      </mira-line-chart>
+    </figure>
+
+    <figure>
+      <figcaption>
+        8. Lines: solar's winter zero rests on the grid; export's zero stays at
+        zero
+      </figcaption>
+      <mira-line-chart [data]="energy" [height]="220">
+        <mira-cartesian-grid strokeDasharray="3 3" />
+        <mira-cursor />
+        <mira-x-axis dataKey="month" />
+        <mira-y-axis />
+        <mira-line dataKey="grid" stroke="#3b82f6" [stackId]="stack('power')" />
+        <mira-line
+          dataKey="solar"
+          stroke="#d97706"
+          [stackId]="stack('power')"
+        />
+        <mira-line
+          dataKey="export"
+          stroke="#db2777"
+          [stackId]="stack('power')"
+        />
+        <mira-tooltip />
+        <mira-legend toggleable />
+      </mira-line-chart>
+    </figure>
+
+    <figure>
+      <figcaption>
+        9. Lines: no grid in May, so the grid line breaks there, and the
+        battery's rests on solar; the heat pump has no data, and draws nothing
+      </figcaption>
+      <mira-line-chart [data]="energyGap" [height]="220">
+        <mira-cartesian-grid strokeDasharray="3 3" />
+        <mira-cursor />
+        <mira-x-axis dataKey="month" />
+        <mira-y-axis />
+        <mira-line
+          dataKey="solar"
+          stroke="#d97706"
+          [stackId]="stack('power')"
+        />
+        <mira-line dataKey="grid" stroke="#3b82f6" [stackId]="stack('power')" />
+        <mira-line
+          dataKey="battery"
+          stroke="#059669"
+          [stackId]="stack('power')"
+        />
+        <mira-line
+          dataKey="heatPump"
+          name="heat pump"
+          stroke="#10b981"
+          [stackId]="stack('power')"
+        />
+        <mira-tooltip />
+        <mira-legend toggleable />
+      </mira-line-chart>
+    </figure>
+
+    <figure>
+      <figcaption>
+        10. Areas: solar and grid stacked, export below zero. The grid's zero at
+        noon rests on solar; export's zero at night stays at zero
+      </figcaption>
+      <mira-area-chart [data]="day" [height]="220">
+        <mira-cartesian-grid strokeDasharray="3 3" />
+        <mira-cursor />
+        <mira-x-axis dataKey="hour" />
+        <mira-y-axis />
+        <mira-area
+          dataKey="solar"
+          stroke="#d97706"
+          [stackId]="stack('power')"
+        />
+        <mira-area dataKey="grid" stroke="#3b82f6" [stackId]="stack('power')" />
+        <mira-area
+          dataKey="export"
+          stroke="#db2777"
+          [stackId]="stack('power')"
+        />
+        <mira-tooltip />
+        <mira-legend toggleable />
+      </mira-area-chart>
+    </figure>
+
+    <figure>
+      <figcaption>
+        11. Areas: no grid reading at 18:00, so the grid thins to nothing there,
+        with no dot, and the stack stays closed
+      </figcaption>
+      <mira-area-chart [data]="dayGap" [height]="220">
+        <mira-cartesian-grid strokeDasharray="3 3" />
+        <mira-cursor />
+        <mira-x-axis dataKey="hour" />
+        <mira-y-axis />
+        <mira-area
+          dataKey="solar"
+          stroke="#d97706"
+          dot
+          [stackId]="stack('power')"
+        />
+        <mira-area
+          dataKey="grid"
+          stroke="#3b82f6"
+          dot
+          [stackId]="stack('power')"
+        />
+        <mira-tooltip />
+        <mira-legend toggleable />
+      </mira-area-chart>
+    </figure>
+
+    <figure>
+      <figcaption>
+        12. Areas: a monotone stack. "case 12 curves: mixed" gives the grid a
+        linear curve, and the edges where they meet part
+      </figcaption>
+      <mira-area-chart [data]="day" [height]="220">
+        <mira-cartesian-grid strokeDasharray="3 3" />
+        <mira-cursor />
+        <mira-x-axis dataKey="hour" />
+        <mira-y-axis />
+        <mira-area
+          dataKey="solar"
+          stroke="#d97706"
+          curve="monotone"
+          [stackId]="stack('power')"
+        />
+        <mira-area
+          dataKey="grid"
+          stroke="#3b82f6"
+          [curve]="mixedCurves() ? 'linear' : 'monotone'"
+          [stackId]="stack('power')"
+        />
+        <mira-tooltip />
+        <mira-legend toggleable />
+      </mira-area-chart>
+    </figure>
+
+    <figure>
+      <figcaption>
+        13. Areas at fillOpacity 1, as stacks often are: hover, and each area
+        covers the top half of the line and the bigger dot of the one below (#1)
+      </figcaption>
+      <mira-area-chart [data]="day" [height]="220">
+        <mira-cartesian-grid strokeDasharray="3 3" />
+        <mira-cursor />
+        <mira-x-axis dataKey="hour" />
+        <mira-y-axis />
+        <mira-area
+          dataKey="solar"
+          stroke="#d97706"
+          [fillOpacity]="1"
+          [stackId]="stack('power')"
+        />
+        <mira-area
+          dataKey="grid"
+          stroke="#3b82f6"
+          [fillOpacity]="1"
+          [stackId]="stack('power')"
+        />
+        <mira-tooltip />
+        <mira-legend toggleable />
+      </mira-area-chart>
+    </figure>
+
+    <figure>
+      <figcaption>
+        14. Areas with a gradient: each fades toward zero, from where its line
+        is farthest from it
+      </figcaption>
+      <mira-area-chart [data]="day" [height]="220">
+        <mira-cartesian-grid strokeDasharray="3 3" />
+        <mira-cursor />
+        <mira-x-axis dataKey="hour" />
+        <mira-y-axis />
+        <mira-area
+          dataKey="solar"
+          stroke="#d97706"
+          gradient
+          [stackId]="stack('power')"
+        />
+        <mira-area
+          dataKey="grid"
+          stroke="#3b82f6"
+          gradient
+          [stackId]="stack('power')"
+        />
+        <mira-area
+          dataKey="export"
+          stroke="#db2777"
+          gradient
+          [stackId]="stack('power')"
+        />
+        <mira-tooltip />
+        <mira-legend toggleable />
+      </mira-area-chart>
+    </figure>
+
+    <figure>
+      <figcaption>
+        15. A smooth stack: with "case 15 curve: monotone", the grid, at 0 from
+        08:00 to 16:00, dips under solar between 14:00 and 16:00, as if it were
+        below zero there
+      </figcaption>
+      <mira-area-chart [data]="dayParts" [height]="300">
+        <mira-cartesian-grid strokeDasharray="3 3" />
+        <mira-cursor />
+        <mira-x-axis dataKey="hour" />
+        <mira-y-axis />
+        <mira-area
+          dataKey="fromSolar"
+          stroke="#d97706"
+          dot
+          [curve]="smoothStack() ? 'monotone' : 'linear'"
+          [stackId]="stack('power')"
+        />
+        <mira-area
+          dataKey="fromGrid"
+          stroke="#3b82f6"
+          dot
+          [curve]="smoothStack() ? 'monotone' : 'linear'"
+          [stackId]="stack('power')"
+        />
+        <mira-tooltip />
+        <mira-legend toggleable />
+      </mira-area-chart>
+    </figure>
+  </div>
+
   <h2>Grid and flex (#30)</h2>
   <p>
     Drag the box's corner: every chart follows it, narrower as well as wider, in

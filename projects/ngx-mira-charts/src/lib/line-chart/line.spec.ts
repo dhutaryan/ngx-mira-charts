@@ -357,6 +357,103 @@ describe('MiraLine', () => {
     })
   })
 
+  describe('in a stack', () => {
+    // The two lines' curves, in the order of the svg.
+    function curves(svg: SVGSVGElement): Array<string | null> {
+      return Array.from(svg.querySelectorAll('path.mira-line-curve'), (path) =>
+        path.getAttribute('d'),
+      )
+    }
+
+    // The centers of the dots in `stroke`.
+    function dotsIn(
+      svg: SVGSVGElement,
+      stroke: string,
+    ): Array<{ x: number; y: number }> {
+      return Array.from(
+        svg.querySelectorAll(`circle.mira-line-dot[fill="${stroke}"]`),
+        (dot) => ({
+          x: Number(dot.getAttribute('cx')),
+          y: Number(dot.getAttribute('cy')),
+        }),
+      )
+    }
+
+    const lines = `
+      <mira-line dataKey="solar" stackId="power" stroke="#d97706" />
+      <mira-line dataKey="usage" stackId="power" stroke="#3b82f6" />
+    `
+
+    it('runs through the ends of its values, on the line before it', async () => {
+      const rendered = await render(lines, [
+        { solar: 3, usage: 10 },
+        { solar: 87, usage: 40 },
+      ])
+
+      expect(curves(rendered.svg)[1]).toBe(
+        linePath([at(rendered, 0, 13), at(rendered, 1, 127)], 'linear'),
+      )
+      expect(dotsIn(rendered.svg, '#3b82f6')).toEqual([
+        at(rendered, 0, 13),
+        at(rendered, 1, 127),
+      ])
+    })
+
+    it('breaks where it has no value, as it does alone, while the line after it rests on the one before', async () => {
+      const rendered = await render(
+        `
+          ${lines}
+          <mira-line dataKey="wind" stackId="power" stroke="#059669" />
+        `,
+        [
+          { solar: 3, usage: 10, wind: 5 },
+          { solar: 87, wind: 5 },
+          { solar: 40, usage: 20, wind: 5 },
+        ],
+      )
+      const [, usage, wind] = curves(rendered.svg)
+
+      expect(usage).toBe(
+        linePath([at(rendered, 0, 13), null, at(rendered, 2, 60)], 'linear'),
+      )
+      expect(dotsIn(rendered.svg, '#3b82f6')).toEqual([
+        at(rendered, 0, 13),
+        at(rendered, 2, 60),
+      ])
+      expect(wind).toBe(
+        linePath(
+          [at(rendered, 0, 18), at(rendered, 1, 92), at(rendered, 2, 65)],
+          'linear',
+        ),
+      )
+    })
+
+    it('marks nothing under the pointer where it has no value', async () => {
+      const rendered = await render(lines, [
+        { solar: 3, usage: 10 },
+        { solar: 87 },
+        { solar: 40, usage: 20 },
+      ])
+
+      await pointAt(rendered, 200, 100)
+
+      expect(rendered.chart.activeIndex()).toBe(1)
+      expect(centers(rendered.svg, 'mira-line-active-dot')).toEqual([
+        at(rendered, 1, 87),
+      ])
+    })
+
+    it('draws nothing with no value at all', async () => {
+      const rendered = await render(`
+        <mira-line dataKey="solar" stackId="power" stroke="#d97706" />
+        <mira-line dataKey="nothing" stackId="power" stroke="#3b82f6" />
+      `)
+
+      expect(curves(rendered.svg)[1]).toBe('')
+      expect(dotsIn(rendered.svg, '#3b82f6')).toEqual([])
+    })
+  })
+
   describe('as a series', () => {
     it('shows in its stroke, as a stretch of line, by its name', async () => {
       const { chart } = await render(

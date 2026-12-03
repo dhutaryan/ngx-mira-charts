@@ -1,6 +1,6 @@
 > It goes in a cartesian chart: the line chart, the area chart or the bar chart, for now.
 
-`<mira-tooltip>` shows the values at the datum under the pointer, in a box beside it: the datum's label along x, then a row for each visible series with a value there, in the order the series are written. A row has the series' color, its name and the value, as a number in the app's locale (`LOCALE_ID`), with three decimals at most, or three digits of its own below 1: 0.0004 rather than 0. Where no visible series has a value, it doesn't show. Write it anywhere in the chart.
+`<mira-tooltip>` shows the values at the datum under the pointer, in a box beside it: the datum's label along x, then a row for each visible series with a value there, in the order the series are written. Each row shows the series' own value, in a stack too, not the stack's sum. A row has the series' color, its name and the value, as a number in the app's locale (`LOCALE_ID`), with three decimals at most, or three digits of its own below 1: 0.0004 rather than 0. Where no visible series has a value, it doesn't show. Write it anywhere in the chart.
 
 The label is the one the x axis gives the datum: its value under the axis' `dataKey`. In a chart without an x axis, or with one without a `dataKey`, it's the datum's index; a box of your own can show something else.
 

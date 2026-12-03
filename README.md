@@ -8,7 +8,7 @@ Composable SVG charts for Angular, built on signals. A chart is put together in 
 
 ## Why this one
 
-- 🧩 **Composed in the template.** Write the parts you need and leave out the rest. A second `<mira-bar>` makes grouped bars, with nothing to set on the chart.
+- 🧩 **Composed in the template.** Write the parts you need and leave out the rest. A second `<mira-bar>` makes grouped bars, and a `stackId` on each stacks them, with nothing to set on the chart.
 - 📋 **Your rows, in their own shape.** A chart takes an array of plain objects, and each series reads its values by `dataKey`. The values must be numbers: a string, even `'42'`, is left out.
 - 🅰️ **Angular all the way down.** Standalone components with signal inputs, OnPush throughout, with zone.js or without it.
 - 🪶 **Small.** No d3 and no chart engine, and no runtime dependencies beyond `tslib`.
@@ -18,6 +18,7 @@ Composable SVG charts for Angular, built on signals. A chart is put together in 
 - 📈 Line charts: straight or smooth lines, with a dot on each value
 - 📊 Bar charts: one series, or several side by side
 - ⛰️ Area charts: filled to zero, with a gradient if you like, and lines among them
+- 🥞 Stacks: bars, areas or lines that share a `stackId` stand on each other, above zero and below
 - ↕️ Values below zero, and gaps where a value is missing
 - 🧭 Axes, a grid and a cursor at the datum under the pointer
 - 💬 A tooltip with each series' value there, or a box of your own
@@ -29,7 +30,7 @@ Composable SVG charts for Angular, built on signals. A chart is put together in 
 
 ## Not here (yet)
 
-Pie charts, stacked bars and stacked areas, horizontal bars, a palette of series colors, animations and keyboard access to the data. The plan is in the [issues](https://github.com/dhutaryan/ngx-mira-charts/issues).
+Pie charts, stacks that add up to 100%, horizontal bars, a palette of series colors, animations and keyboard access to the data. The plan is in the [issues](https://github.com/dhutaryan/ngx-mira-charts/issues).
 
 ## Installation
 

@@ -3,6 +3,7 @@ import type { Signal } from '@angular/core'
 import type { MiraSeries } from '../series'
 import type { ChartDatum, ChartSize } from '../types'
 import type { Point } from '../utils/path'
+import type { Span } from '../utils/stack'
 import type { LegendPosition } from './legend'
 
 /**
@@ -85,6 +86,25 @@ export abstract class MiraCartesianContext {
   abstract readonly visibleSeries: Signal<readonly MiraSeries[]>
 
   /**
+   * Where the values of each visible series sit along y: a `Span` per datum,
+   * in the order of the data, which `yScale` places. A series without a
+   * `stackId` runs from zero to each value, and has a null span where it has
+   * none. Series with the same `stackId` stack in the order they're written:
+   * a value above zero rests on the end of the last one above zero before
+   * it, and a value below zero on the last one below zero.
+   *
+   * In a stack, a zero, and a datum with no value, rest on the series' own
+   * side: above zero for a series with a value above it, below for one with
+   * values below zero only, and for a series of zeros, its stack's side. A
+   * datum with no value has a span with a null `value` and no height there,
+   * and a series with no value at all has null spans. A hidden series has no
+   * entry.
+   */
+  abstract readonly spans: Signal<
+    ReadonlyMap<MiraSeries, ReadonlyArray<Span | null>>
+  >
+
+  /**
    * The size the chart draws at, in px: its `width` and `height`, or its
    * container's. A side the container doesn't give it, as on the server, in
    * the first frame, while it's hidden or in a container without a height, is
@@ -100,8 +120,9 @@ export abstract class MiraCartesianContext {
 
   /**
    * Maps a value to its y, from the bottom of the plot to its top. It spans
-   * the values of the visible series and zero, rounded out to round ticks, or
-   * 0 to 1 where there are none: a value past either end maps past the plot.
+   * the `spans` of the visible series, their stacks included, and zero,
+   * rounded out to round ticks, or 0 to 1 where there are none: a value past
+   * either end maps past the plot.
    */
   abstract readonly yScale: Signal<(value: number) => number>
 

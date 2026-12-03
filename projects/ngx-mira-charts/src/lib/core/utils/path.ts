@@ -26,29 +26,34 @@ export function linePath(
 }
 
 /**
- * The svg path of the area between a line through the points and a level,
- * `base`, a y in px within the svg as the points' are: for each stretch of
- * points between the nulls, the line, as `linePath` draws it, then straight
- * to the base under its last point, back along the base to under its first,
- * and closed. Where a point is null, the area breaks, as the line does.
+ * A point of an area: where its line goes, and `base`, the y its fill reaches
+ * to under it, or over it, in px within the svg as the point's own.
+ *
+ * @internal
+ */
+export type AreaPoint = Point & { readonly base: number }
+
+/**
+ * The svg path of the area between a line through the points and their
+ * bases: for each stretch of points between the nulls, the line, as
+ * `linePath` draws it, then on to the base of its last point, back through
+ * the bases on the same curve, and closed. Where a point is null, the area
+ * breaks, as the line does. What d3-shape's `area` draws, with a `y0` per
+ * point.
  *
  * @internal
  */
 export function areaPath(
-  points: ReadonlyArray<Point | null>,
-  base: number,
+  points: ReadonlyArray<AreaPoint | null>,
   curve: LineCurve,
 ): string {
   return runsOf(points)
     .map((run) => {
-      const first = run[0]
-      const last = run[run.length - 1]
+      const bases = run.map(({ x, base }) => ({ x, y: base })).reverse()
 
-      return (
-        lineThrough(run, curve) +
-        `L${xy({ x: last.x, y: base })}` +
-        `L${xy({ x: first.x, y: base })}Z`
-      )
+      // The bases go on from the end of the line, rather than start a path
+      // of their own: their M becomes an L.
+      return `${lineThrough(run, curve)}L${lineThrough(bases, curve).slice(1)}Z`
     })
     .join('')
 }
@@ -59,8 +64,8 @@ function lineThrough(points: readonly Point[], curve: LineCurve): string {
 }
 
 // The stretches of points between the nulls.
-function runsOf(points: ReadonlyArray<Point | null>): Point[][] {
-  const runs: Point[][] = [[]]
+function runsOf<T extends Point>(points: ReadonlyArray<T | null>): T[][] {
+  const runs: T[][] = [[]]
 
   for (const point of points) {
     if (point) {

@@ -8,7 +8,7 @@ Many chart libraries describe a chart in configuration objects, and the Angular 
 
 ## Why this library
 
-1. **Composed in the template.** Each part of a chart is an element: write the ones you need and leave out the rest. A second `<mira-bar>` makes grouped bars, with nothing to set on the chart and no list of series to keep.
+1. **Composed in the template.** Each part of a chart is an element: write the ones you need and leave out the rest. A second `<mira-bar>` makes grouped bars, and a `stackId` on each stacks them, with nothing to set on the chart and no list of series to keep.
 
 2. **Your rows, in their own shape.** A chart takes an array of plain objects, and each series reads its values by `dataKey`, so there's no structure to convert your data to. The values must be numbers, though: a string, even `'42'`, is left out.
 
@@ -23,6 +23,7 @@ It's deliberately focused: a few kinds of chart, drawn in SVG. If you need many 
 - 📈 [Line charts](/charts/line-chart/overview): straight or smooth lines, with a dot on each value
 - 📊 [Bar charts](/charts/bar-chart/overview): one series, or several side by side
 - ⛰️ [Area charts](/charts/area-chart/overview): filled to zero, with a gradient if you like, and lines among them
+- 🥞 Stacks: [bars](/charts/bar-chart/stacked-bars), [areas](/charts/area-chart/stacked-areas) or [lines](/charts/line-chart/overview#stacked-lines) that share a `stackId` stand on each other, above zero and below
 - ↕️ Values below zero, and gaps where a value is missing
 - 🧭 [Axes](/parts/cartesian/axes), a [grid](/parts/cartesian/grid) and a [cursor](/parts/cartesian/cursor) at the datum under the pointer
 - 💬 A [tooltip](/parts/general/tooltip) with each series' value there, or a box of your own
@@ -32,7 +33,7 @@ It's deliberately focused: a few kinds of chart, drawn in SVG. If you need many 
 - 🎨 [Theming](/theming): light and dark, with the colors as CSS custom properties
 - 🖥️ [Server rendering](/sizing#before-its-measured): a chart draws at a set size until the browser can measure it
 
-Not here yet: pie charts, stacked bars and stacked areas, horizontal bars, a palette of series colors, animations and keyboard access to the data. The plan is in the [issues](https://github.com/dhutaryan/ngx-mira-charts/issues).
+Not here yet: pie charts, stacks that add up to 100%, horizontal bars, a palette of series colors, animations and keyboard access to the data. The plan is in the [issues](https://github.com/dhutaryan/ngx-mira-charts/issues).
 
 ## A quick taste
 
