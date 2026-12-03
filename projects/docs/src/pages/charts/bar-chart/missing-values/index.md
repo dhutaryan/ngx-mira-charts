@@ -3,3 +3,7 @@ A bar plots finite numbers only. Where a datum has anything else under its key, 
 Here a home's meter was offline in March: the blue bar, what the home used, is missing, while the amber one, what its solar panels made, keeps its place.
 
 {{ NgDocActions.demo("BarGapsDemo") }}
+
+## In a stack
+
+A bar in a stack, one with a [`stackId`](/charts/bar-chart/stacked-bars), has no bar where it has no value either, and the bars after it rest on the bar before it, as if it were zero.

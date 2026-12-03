@@ -13,13 +13,16 @@ import {
 import { MiraCartesianContext } from '../core/cartesian/cartesian-context'
 import { MiraChartLayer, MiraLayerContent } from '../core/chart-layer'
 import { type LegendIcon, MiraSeries } from '../core/series'
-import { numberAt } from '../core/utils/data'
 import {
+  type AreaPoint,
   type LineCurve,
-  type Point,
   areaPath,
   linePath,
 } from '../core/utils/path'
+
+// A point of the area, and whether a value of the series is there: in a
+// stack, the area thins to nothing where its series has none, with no dot.
+type PlottedPoint = AreaPoint & { readonly value: number | null }
 
 // A wash: the grid, and the series behind, stay in sight.
 const DEFAULT_FILL_OPACITY = 0.1
@@ -40,6 +43,16 @@ let gradients = 0
  * shows only as its dot, with `dot`, and otherwise only under the pointer. It
  * goes in an area chart, or in a line chart, along with lines: write it
  * before a line it shouldn't cover.
+ *
+ * With a `stackId`, the area is filled down to the area before it in the
+ * stack, on its side of zero, rather than to zero, and where it has no value
+ * it thins to nothing instead of breaking, so the areas after it stay on it.
+ * Its edges both take its own curve: give the areas of a stack one curve, or
+ * the edges where they meet part. A monotone curve bends each line by its own
+ * neighbours, so where an area is zero beside values that turn, its line can
+ * dip a little under the area before it; straight lines can't. Keep each area
+ * of a stack on one side of zero: one that crosses it moves to the other
+ * side's stack there, and leaves a hole between the two values.
  *
  * @example
  * ```html
@@ -178,11 +191,11 @@ export class MiraArea extends MiraSeries {
   readonly activeDot = input(true, { transform: booleanAttribute })
 
   /**
-   * Whether the area fades out toward zero: from its value farthest from
-   * zero, at `fillOpacity`, to nothing at zero, as fast on either side of it.
-   * Off by default. It fades the area's color, its `fill` or its `stroke`,
-   * which has to be a color then: for a gradient of your own, set `fill` to
-   * it and leave this off.
+   * Whether the area fades out toward zero: from where its line is farthest
+   * from zero at a value of its own, at `fillOpacity`, to nothing at zero, as
+   * fast on either side of it, in a stack too. Off by default. It fades the
+   * area's color, its `fill` or its `stroke`, which has to be a color then:
+   * for a gradient of your own, set `fill` to it and leave this off.
    */
   readonly gradient = input(false, { transform: booleanAttribute })
 
@@ -201,7 +214,7 @@ export class MiraArea extends MiraSeries {
   )
 
   protected readonly area = computed(() =>
-    areaPath(this.#points(), this.#zero(), this.curve()),
+    areaPath(this.#points(), this.curve()),
   )
 
   protected readonly fillColor = computed(() => this.fill() || this.stroke())
@@ -218,13 +231,16 @@ export class MiraArea extends MiraSeries {
   )
 
   // Where the gradient runs along y: from as far above zero as the area
-  // reaches on either side of it, to as far below. Zero is in its middle, so
-  // the area fades as fast both ways.
+  // reaches with its values on either side of it, to as far below. Zero is in
+  // its middle, so the area fades as fast both ways. Where it thins to
+  // nothing, in a stack, it reaches nowhere of its own.
   protected readonly fade = computed(() => {
     const zero = this.#zero()
     const reach = this.#points().reduce(
       (far, point) =>
-        point === null ? far : Math.max(far, Math.abs(point.y - zero)),
+        point === null || point.value === null
+          ? far
+          : Math.max(far, Math.abs(point.y - zero)),
       0,
     )
 
@@ -235,7 +251,7 @@ export class MiraArea extends MiraSeries {
   // its datum as the values around it come and go.
   protected readonly dots = computed(() =>
     this.#points().flatMap((point, index) =>
-      point === null ? [] : [{ ...point, index }],
+      point === null || point.value === null ? [] : [{ ...point, index }],
     ),
   )
 
@@ -247,24 +263,32 @@ export class MiraArea extends MiraSeries {
 
     if (index === null) return null
 
-    return this.#points()[index] ?? null
+    const point = this.#points()[index]
+
+    return point && point.value !== null ? point : null
   })
 
   readonly #chart = inject(MiraCartesianContext)
-  // A point per datum, or null where the datum has no value to plot.
-  readonly #points = computed<ReadonlyArray<Point | null>>(() => {
-    const key = this.dataKey()
+  // A point per datum, at the end of its span, over the start it rests on;
+  // or null where the area breaks.
+  readonly #points = computed<ReadonlyArray<PlottedPoint | null>>(() => {
+    const spans = this.#chart.spans().get(this) ?? []
     const xs = this.#chart.xPositions()
     const y = this.#chart.yScale()
 
-    return this.#chart.data().map((datum, index) => {
-      const value = numberAt(datum, key)
-
-      return value === null ? null : { x: xs[index], y: y(value) }
-    })
+    return spans.map((span, index) =>
+      span === null
+        ? null
+        : {
+            x: xs[index],
+            y: y(span.end),
+            base: y(span.start),
+            value: span.value,
+          },
+    )
   })
 
-  // The y of zero, which the area is filled to: the y axis always takes it in.
+  // The y of zero, which the gradient fades to: the y axis always takes it in.
   readonly #zero = computed(() => this.#chart.yScale()(0))
 }
 

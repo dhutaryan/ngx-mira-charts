@@ -1,4 +1,4 @@
-import { type Point, areaPath, linePath } from './path'
+import { type AreaPoint, type Point, areaPath, linePath } from './path'
 
 function p(x: number, y: number): Point {
   return { x, y }
@@ -136,37 +136,76 @@ describe('linePath, monotone', () => {
   })
 })
 
-// d3-shape's area() with the same curve and a constant y0 draws the same
-// shapes, to the hundredth: its base runs through a point under each value,
-// ours straight from the last to the first.
+// A point of an area, over its base.
+function a(x: number, y: number, base: number): AreaPoint {
+  return { x, y, base }
+}
+
+// d3-shape's area() with the same curve and the same y0 per point draws the
+// same paths, to the hundredth: checked against d3-shape 3.2.1.
 describe('areaPath', () => {
-  it('draws the line, then down to the base and back along it, closed', () => {
-    expect(areaPath([p(0, 10), p(50, 30), p(100, 20)], 40, 'linear')).toBe(
-      'M0,10L50,30L100,20L100,40L0,40Z',
+  it('draws the line, then on to the base of its last point and back through the bases, closed', () => {
+    expect(
+      areaPath([a(0, 10, 40), a(50, 30, 40), a(100, 20, 40)], 'linear'),
+    ).toBe('M0,10L50,30L100,20L100,40L50,40L0,40Z')
+  })
+
+  it('takes a base of its own for each point, as a stacked area rests on the one before it', () => {
+    expect(areaPath([a(0, 10, 50), a(10, 5, 40), a(20, 8, 45)], 'linear')).toBe(
+      'M0,10L10,5L20,8L20,45L10,40L0,50Z',
     )
   })
 
-  it('follows the curve of the line, and runs straight along the base', () => {
-    expect(areaPath([p(0, 0), p(10, 10), p(20, 0)], 20, 'monotone')).toBe(
-      'M0,0C3.33,5 6.67,10 10,10C13.33,10 16.67,5 20,0L20,20L0,20Z',
+  it('runs back through the bases on the curve of the line', () => {
+    expect(
+      areaPath([a(0, 0, 20), a(10, 10, 20), a(20, 0, 20)], 'monotone'),
+    ).toBe(
+      'M0,0C3.33,5 6.67,10 10,10C13.33,10 16.67,5 20,0' +
+        'L20,20C16.67,20 13.33,20 10,20C6.67,20 3.33,20 0,20Z',
     )
+  })
+
+  // So the area above a stacked area meets its line with no gap: each segment
+  // of the bases, drawn backwards, is a segment of the line through them.
+  it('draws its bases backwards on the very curve a line draws through them forwards', () => {
+    const below = [p(0, 50), p(10, 30), p(25, 42), p(40, 20), p(60, 35)]
+    const line = commands(linePath(below, 'monotone')).slice(1)
+    const area = commands(
+      areaPath(
+        below.map(({ x, y }) => a(x, y - 15, y)),
+        'monotone',
+      ).replace(/Z$/, ''),
+    )
+    // The bases' curves: after the move, the curves along the tops and the
+    // step down to the last base.
+    const bases = area.slice(below.length + 1)
+
+    expect(bases.length).toBe(line.length)
+
+    bases.forEach(([name, ...numbers], index) => {
+      const [, x1, y1, x2, y2] = line[line.length - 1 - index]
+      const start = below[below.length - 2 - index]
+
+      expect(name).toBe('C')
+      expect(numbers).toEqual([x2, y2, x1, y1, start.x, start.y])
+    })
   })
 
   it('closes each stretch between the nulls on its own', () => {
     const points = [
       null,
-      p(0, 10),
-      p(10, 20),
+      a(0, 10, 60),
+      a(10, 20, 55),
       null,
       null,
-      p(30, 40),
-      p(40, 50),
-      p(50, 45),
+      a(30, 40, 60),
+      a(40, 50, 58),
+      a(50, 45, 60),
       null,
     ]
 
-    expect(areaPath(points, 60, 'linear')).toBe(
-      'M0,10L10,20L10,60L0,60ZM30,40L40,50L50,45L50,60L30,60Z',
+    expect(areaPath(points, 'linear')).toBe(
+      'M0,10L10,20L10,55L0,60ZM30,40L40,50L50,45L50,60L40,58L30,60Z',
     )
   })
 
@@ -174,22 +213,22 @@ describe('areaPath', () => {
   // for it to show. Its stretch still starts at its value, or a path that
   // begins with it would be invalid, and draw none of the stretches after it.
   it('fills nothing for a point alone, a shape with no width', () => {
-    const points = [p(5, 10), null, p(20, 30), p(30, 40)]
+    const points = [a(5, 10, 60), null, a(20, 30, 60), a(30, 40, 60)]
 
     for (const curve of ['linear', 'monotone'] as const) {
-      expect(areaPath(points, 60, curve)).toBe(
-        'M5,10L5,60L5,60ZM20,30L30,40L30,60L20,60Z',
+      expect(areaPath(points, curve)).toBe(
+        'M5,10L5,60ZM20,30L30,40L30,60L20,60Z',
       )
     }
   })
 
   it('draws nothing without points', () => {
-    expect(areaPath([], 10, 'linear')).toBe('')
-    expect(areaPath([null, null], 10, 'monotone')).toBe('')
+    expect(areaPath([], 'linear')).toBe('')
+    expect(areaPath([null, null], 'monotone')).toBe('')
   })
 
   it('rounds the corners on the base to the hundredth of a px', () => {
-    expect(areaPath([p(0, 1), p(10.004, 2)], 33.333, 'linear')).toBe(
+    expect(areaPath([a(0, 1, 33.333), a(10.004, 2, 33.333)], 'linear')).toBe(
       'M0,1L10,2L10,33.33L0,33.33Z',
     )
   })

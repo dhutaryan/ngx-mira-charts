@@ -18,9 +18,10 @@ import { MiraChartLayer } from '../chart-layer'
 import { MiraSeries } from '../series'
 import { CHART_THEME } from '../theme'
 import type { ChartDatum, ChartMargin, ChartSize } from '../types'
-import { extentOf, valueAt } from '../utils/data'
+import { valueAt } from '../utils/data'
 import type { Point } from '../utils/path'
 import { linearScale, linearTicks, nearestIndex } from '../utils/scale'
+import { type Span, stackSpans } from '../utils/stack'
 import {
   type ActiveDatum,
   ChartLegend,
@@ -107,10 +108,10 @@ const FALLBACK_SIZE: ChartSize = { width: 600, height: 300 }
 /**
  * What every chart with an x and a y axis has, whatever its series: data, a
  * size, a margin, the plot area they leave, a y scale that fits the values of
- * its visible series, a label for each datum, and the pointer and the datum
- * under it. Nothing about a kind of chart: a line chart and an area chart
- * extend it with a point per datum along x, and a bar chart with a band per
- * datum.
+ * its visible series, stacked where they share a `stackId`, a label for each
+ * datum, and the pointer and the datum under it. Nothing about a kind of
+ * chart: a line chart and an area chart extend it with a point per datum
+ * along x, and a bar chart with a band per datum.
  *
  * Parts of your own, a layer (`MiraChartLayer`) that draws in the svg or a
  * component that shows something in HTML over it, inject
@@ -280,6 +281,23 @@ export abstract class MiraCartesianChart implements MiraCartesianContext {
     this.series().filter((series) => !series.hidden()),
   )
 
+  // Worked out once for every visible series, stacked or not: the y axis
+  // fits them, and each series draws its own.
+  readonly spans = computed<
+    ReadonlyMap<MiraSeries, ReadonlyArray<Span | null>>
+  >(() => {
+    const series = this.visibleSeries()
+    const spans = stackSpans(
+      this.data(),
+      series.map((item) => ({
+        dataKey: item.dataKey(),
+        stackId: item.stackId(),
+      })),
+    )
+
+    return new Map(series.map((item, index) => [item, spans[index]]))
+  })
+
   // The kind of chart's call.
   abstract readonly xPositions: Signal<readonly number[]>
 
@@ -312,13 +330,24 @@ export abstract class MiraCartesianChart implements MiraCartesianContext {
   // The pointer in the svg's own px, while it's over the svg.
   readonly #pointer = signal<Point | null>(null)
 
-  // The values of every visible series, and zero, rounded out to round ticks.
+  // The ends of the visible series' spans, and zero, rounded out to round
+  // ticks. Their starts can't reach further: each is zero, or another end.
   readonly #yNice = computed(() => {
-    const keys = this.visibleSeries().map((series) => series.dataKey())
-    const [min, max] = extentOf(this.data(), keys) ?? [0, 0]
+    let min = 0
+    let max = 0
+
+    for (const spans of this.spans().values()) {
+      for (const span of spans) {
+        if (span === null) continue
+
+        min = Math.min(min, span.end)
+        max = Math.max(max, span.end)
+      }
+    }
+
     const count = this.yAxis()?.tickCount() ?? DEFAULT_TICK_COUNT
 
-    return linearTicks([Math.min(0, min), Math.max(0, max)], count)
+    return linearTicks([min, max], count)
   })
 
   /** @internal */

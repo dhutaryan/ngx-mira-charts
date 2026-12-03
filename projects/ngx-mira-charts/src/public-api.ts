@@ -4,6 +4,7 @@
 
 export type { ChartDatum, ChartMargin, ChartSize } from './lib/core/types'
 export type { LineCurve, Point } from './lib/core/utils/path'
+export type { Span } from './lib/core/utils/stack'
 export type {
   ActiveDatum,
   PlotArea,

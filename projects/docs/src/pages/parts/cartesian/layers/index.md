@@ -69,11 +69,12 @@ Each value of `MiraCartesianContext` is a signal, and its places are in px withi
 
 - `size()`: the size the chart draws at, its `width` and `height`;
 - `plot()`: where the series are drawn, its `left`, `top`, `width` and `height`;
-- `yScale()`: maps a value to its y. It spans the values of the visible series and zero, rounded out to round ticks, so only a value past the top tick or the bottom one maps past the plot: a target above the top tick is drawn outside it;
+- `yScale()`: maps a value to its y. It spans the values of the visible series, stacked where they share a `stackId`, and zero, rounded out to round ticks, so only a value past the top tick or the bottom one maps past the plot: a target above the top tick is drawn outside it;
 - `yTicks()`: the y axis' ticks, each with its `value` and its `offset`, the y;
 - `xPositions()`: the x of each datum, and `xLabels()` its label along x;
 - `xBandwidth?.()`: the width of each datum's band in a bar chart, and undefined in a line or an area chart;
 - `data()`, `series()` and `visibleSeries()`: the rows, the series, and the series that aren't hidden;
+- `spans()`: where each visible series' values sit along y, a map from each series of `visibleSeries()` to a `Span` per datum: its `value`, the `start` it rests on, zero or the end of the values before it in its stack, and its `end`, for `yScale()` to place. A span is null where a series alone has no value, and throughout for a series in a stack with no value at all; where a series in a stack has no value, its span has a null `value` and no height. A hidden series has no entry;
 - `active()`: the datum under the pointer, with its `index`, its row as `datum`, its `x` and its `label`, or null; `activeIndex()` is its index alone;
 - `pointer()`: where the pointer last moved over the svg, or null once it's left.
 

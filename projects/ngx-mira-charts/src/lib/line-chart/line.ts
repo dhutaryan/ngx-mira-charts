@@ -12,14 +12,16 @@ import {
 import { MiraCartesianContext } from '../core/cartesian/cartesian-context'
 import { MiraChartLayer, MiraLayerContent } from '../core/chart-layer'
 import { type LegendIcon, MiraSeries } from '../core/series'
-import { numberAt } from '../core/utils/data'
 import { type LineCurve, type Point, linePath } from '../core/utils/path'
 
 /**
  * A line through the values under `dataKey`, a point per datum, with a dot on
  * each value and a bigger one, in a halo, on the value under the pointer.
  * Where a datum has no number under the key, the line breaks; a value alone
- * between two gaps shows only as its dot.
+ * between two gaps shows only as its dot. With a `stackId`, it's drawn on the
+ * series before it in the stack, on its side of zero: each point at its value
+ * added to theirs. Where it has no value, it still breaks, and counts as zero
+ * for the series after it.
  *
  * @example
  * ```html
@@ -127,16 +129,17 @@ export class MiraLine extends MiraSeries {
   })
 
   readonly #chart = inject(MiraCartesianContext)
-  // A point per datum, or null where the datum has no value to plot.
+  // A point per datum, at the end of its span, or null where the datum has
+  // no value to plot: a line breaks there, in a stack too.
   readonly #points = computed<ReadonlyArray<Point | null>>(() => {
-    const key = this.dataKey()
+    const spans = this.#chart.spans().get(this) ?? []
     const xs = this.#chart.xPositions()
     const y = this.#chart.yScale()
 
-    return this.#chart.data().map((datum, index) => {
-      const value = numberAt(datum, key)
-
-      return value === null ? null : { x: xs[index], y: y(value) }
-    })
+    return spans.map((span, index) =>
+      span === null || span.value === null
+        ? null
+        : { x: xs[index], y: y(span.end) },
+    )
   })
 }

@@ -79,6 +79,23 @@ describe('MiraBar', () => {
     }
   }
 
+  // Where `count` bars side by side start in the band of datum `index`, and
+  // how wide they are, by bar.ts's rule for a band wide enough: they share
+  // its middle 80%, 4px apart.
+  function slotsAt(
+    rendered: RenderedChart,
+    index: number,
+    count: number,
+  ): Array<{ x: number; width: number }> {
+    const { start, bandwidth } = scales(rendered)
+    const width = (0.8 * bandwidth - (count - 1) * 4) / count
+
+    return Array.from({ length: count }, (_, rank) => ({
+      x: round(start(index) + 0.1 * bandwidth + rank * (width + 4)),
+      width: round(width),
+    }))
+  }
+
   it('draws a bar from zero up to each value, in the middle 80% of its band', async () => {
     const rendered = await render('<mira-bar dataKey="solar" />')
     const { start, bandwidth, y } = scales(rendered)
@@ -133,23 +150,6 @@ describe('MiraBar', () => {
   })
 
   describe('beside other bars', () => {
-    // Where `count` bars side by side start in the band of datum `index`, and
-    // how wide they are, by bar.ts's rule for a band wide enough: they share
-    // its middle 80%, 4px apart.
-    function slotsAt(
-      rendered: RenderedChart,
-      index: number,
-      count: number,
-    ): Array<{ x: number; width: number }> {
-      const { start, bandwidth } = scales(rendered)
-      const width = (0.8 * bandwidth - (count - 1) * 4) / count
-
-      return Array.from({ length: count }, (_, rank) => ({
-        x: round(start(index) + 0.1 * bandwidth + rank * (width + 4)),
-        width: round(width),
-      }))
-    }
-
     it('shares the band with them, 4px apart, in the order they are written', async () => {
       const rendered = await render(`
         <mira-bar dataKey="solar" />
@@ -247,6 +247,185 @@ describe('MiraBar', () => {
       const [solar] = bars(rendered.svg)
 
       expect(slots(solar)[0]).toEqual(slotsAt(rendered, 0, 1)[0])
+    })
+  })
+
+  describe('in a stack', () => {
+    it('stands on the end of the bar before it, in one place of the band', async () => {
+      const rendered = await render(`
+        <mira-bar dataKey="solar" stackId="power" />
+        <mira-bar dataKey="usage" stackId="power" />
+      `)
+      const { start, bandwidth, y } = scales(rendered)
+      const [solar, usage] = bars(rendered.svg)
+
+      expect(solar).toEqual(
+        year.map((row, index) =>
+          rect(
+            start(index) + 0.1 * bandwidth,
+            y(row.solar),
+            0.8 * bandwidth,
+            y(0) - y(row.solar),
+          ),
+        ),
+      )
+      expect(usage).toEqual(
+        year.map((row, index) =>
+          rect(
+            start(index) + 0.1 * bandwidth,
+            y(row.solar + row.usage),
+            0.8 * bandwidth,
+            y(row.solar) - y(row.solar + row.usage),
+          ),
+        ),
+      )
+    })
+
+    it('hangs a value below zero from zero, apart from the values above it', async () => {
+      const rendered = await render(
+        `
+          <mira-bar dataKey="solar" stackId="power" />
+          <mira-bar dataKey="export" stackId="power" />
+          <mira-bar dataKey="usage" stackId="power" />
+        `,
+        [{ solar: 30, export: -20, usage: 10 }],
+      )
+      const { y } = scales(rendered)
+      const [, [exported], [usage]] = bars(rendered.svg)
+
+      expect({ y: exported.y, height: exported.height }).toEqual({
+        y: round(y(0)),
+        height: round(y(-20) - y(0)),
+      })
+      expect({ y: usage.y, height: usage.height }).toEqual({
+        y: round(y(40)),
+        height: round(y(30) - y(40)),
+      })
+    })
+
+    it('draws no bar where it has no value, and the next bar rests on the one before it', async () => {
+      const rendered = await render(
+        `
+          <mira-bar dataKey="solar" stackId="power" />
+          <mira-bar dataKey="usage" stackId="power" />
+          <mira-bar dataKey="wind" stackId="power" />
+        `,
+        [
+          { solar: 10, usage: 30, wind: 5 },
+          { solar: 50, usage: null, wind: 15 },
+        ],
+      )
+      const { y } = scales(rendered)
+      const [, usage, wind] = bars(rendered.svg)
+
+      expect(usage.length).toBe(1)
+      expect({ y: wind[1].y, height: wind[1].height }).toEqual({
+        y: round(y(65)),
+        height: round(y(50) - y(65)),
+      })
+    })
+
+    it('takes one place per stack, beside bars without one, in the order their first bars are written', async () => {
+      const rendered = await render(`
+        <mira-bar dataKey="solar" stackId="a" />
+        <mira-bar dataKey="usage" />
+        <mira-bar dataKey="wind" stackId="a" />
+      `)
+      const [solar, usage, wind] = bars(rendered.svg).map(slots)
+      const place = (rank: number): Array<{ x: number; width: number }> =>
+        year.map((_, index) => slotsAt(rendered, index, 2)[rank])
+
+      expect(solar).toEqual(place(0))
+      expect(usage).toEqual(place(1))
+      expect(wind).toEqual(place(0))
+    })
+
+    it('takes its place after a bar without a stack written before it', async () => {
+      const rendered = await render(`
+        <mira-bar dataKey="usage" />
+        <mira-bar dataKey="solar" stackId="a" />
+        <mira-bar dataKey="wind" stackId="a" />
+      `)
+      const [usage, solar, wind] = bars(rendered.svg).map(
+        (series) => slots(series)[0],
+      )
+      const [first, second] = slotsAt(rendered, 0, 2)
+
+      expect(usage).toEqual(first)
+      expect(solar).toEqual(second)
+      expect(wind).toEqual(second)
+    })
+
+    it('gives two bars of one key without a stack a place each', async () => {
+      const rendered = await render(`
+        <mira-bar dataKey="solar" />
+        <mira-bar dataKey="solar" />
+      `)
+
+      expect(bars(rendered.svg).map((series) => slots(series)[0])).toEqual(
+        slotsAt(rendered, 0, 2),
+      )
+    })
+
+    it('keeps the place of its stack once the bar it came from is hidden', async () => {
+      const hidden = signal(false)
+      const rendered = await renderChart(
+        `
+          <mira-bar-chart [data]="data" [width]="400" [height]="200">
+            <mira-bar dataKey="solar" stackId="a" [hidden]="hidden()" />
+            <mira-bar dataKey="usage" />
+            <mira-bar dataKey="wind" stackId="a" />
+          </mira-bar-chart>
+        `,
+        { data: year, hidden },
+      )
+
+      hidden.set(true)
+      await rendered.fixture.whenStable()
+
+      const [usage, wind] = bars(rendered.svg).map((series) => slots(series)[0])
+
+      expect(wind).toEqual(slotsAt(rendered, 0, 2)[0])
+      expect(usage).toEqual(slotsAt(rendered, 0, 2)[1])
+    })
+
+    it('follows a stackId that changes, from two places to one and back', async () => {
+      const stackId = signal('')
+      const rendered = await renderChart(
+        `
+          <mira-bar-chart [data]="data" [width]="400" [height]="200">
+            <mira-bar dataKey="solar" [stackId]="stackId()" />
+            <mira-bar dataKey="usage" [stackId]="stackId()" />
+          </mira-bar-chart>
+        `,
+        { data: year, stackId },
+      )
+      const firsts = (): Array<{ x: number; width: number }> =>
+        bars(rendered.svg).map((series) => slots(series)[0])
+      const [alone] = slotsAt(rendered, 0, 1)
+
+      expect(firsts()).toEqual(slotsAt(rendered, 0, 2))
+
+      stackId.set('power')
+      await rendered.fixture.whenStable()
+
+      expect(firsts()).toEqual([alone, alone])
+
+      stackId.set('')
+      await rendered.fixture.whenStable()
+
+      expect(firsts()).toEqual(slotsAt(rendered, 0, 2))
+    })
+
+    it('stands beside the other bars with a stackId of ""', async () => {
+      const rendered = await render(`
+        <mira-bar dataKey="solar" stackId="" />
+        <mira-bar dataKey="usage" stackId="" />
+      `)
+
+      expect(bars(rendered.svg).map((series) => slots(series)[0])).toEqual(
+        slotsAt(rendered, 0, 2),
+      )
     })
   })
 

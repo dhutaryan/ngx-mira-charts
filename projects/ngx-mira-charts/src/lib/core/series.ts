@@ -8,10 +8,14 @@ export type LegendIcon = 'circle' | 'line' | 'square'
 /**
  * A layer that plots the values under a key of the chart's data: a line,
  * bars or an area. The chart fits its y axis to the values of all its series
- * that aren't hidden, whatever kind they are.
+ * that aren't hidden, whatever kind they are, stacked where they share a
+ * `stackId`.
  *
  * A series extends this class, and provides itself under it as well as under
- * `MiraChartLayer`. It also implements `color`, the color it's drawn in.
+ * `MiraChartLayer`. It also implements `color`, the color it's drawn in. It
+ * draws its values where the chart puts them, its own entry of
+ * `MiraCartesianContext.spans`, so it stacks along with the rest when it's
+ * given a `stackId`.
  */
 @Directive()
 export abstract class MiraSeries extends MiraChartLayer {
@@ -25,14 +29,30 @@ export abstract class MiraSeries extends MiraChartLayer {
   readonly name = input<string>()
 
   /**
+   * The stack the series goes in. Series with the same `stackId` stack on
+   * each other, in the order they're written, the first nearest zero, and
+   * the y axis fits the stacks: values above zero stack up from zero, and
+   * values below zero down from it, so the two never overlap. A datum where a
+   * series in a stack has no value counts as zero for the series after it,
+   * while the series itself shows none there: no bar, a break in a line, an
+   * area thinned to nothing, no dot, and no row in the tooltip. A series with
+   * no value at all draws nothing. Unset, `''` or null, the series rests on
+   * zero.
+   */
+  readonly stackId = input(undefined, {
+    transform: (value: string | null | undefined) => value || undefined,
+  })
+
+  /**
    * Whether the series is hidden: the chart doesn't draw it, fits its y axis
    * to the series that aren't, and leaves it out of the tooltip; the bars of
-   * the visible series share its room in the band. Shown by default. A click
-   * on its item in a toggleable legend toggles it. Write `[hidden]="true"`,
-   * not a bare `hidden`, to start hidden, or `[(hidden)]` to keep the state in
-   * your app. An app that sets the state after a click binds it both ways: a
-   * one-way binding takes effect only when its own value changes, so setting
-   * the value it last set does nothing.
+   * the visible series share its room in the band, and the series after it
+   * in its stack close up. Shown by default. A click on its item in a
+   * toggleable legend toggles it. Write `[hidden]="true"`, not a bare
+   * `hidden`, to start hidden, or `[(hidden)]` to keep the state in your app.
+   * An app that sets the state after a click binds it both ways: a one-way
+   * binding takes effect only when its own value changes, so setting the
+   * value it last set does nothing.
    */
   readonly hidden = model(false)
 

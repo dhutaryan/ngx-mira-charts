@@ -407,6 +407,116 @@ describe('MiraCartesianChart', () => {
     })
   })
 
+  describe('spans', () => {
+    // solar and usage in one stack, and wind on its own: a plot from 10 to
+    // 160 down the svg, as above.
+    const template = `
+      <mira-line-chart [data]="data" [width]="400" [height]="200">
+        <mira-x-axis />
+        <mira-y-axis />
+        <mira-line dataKey="solar" [stackId]="stackId()" />
+        <mira-line
+          dataKey="usage"
+          [stackId]="stackId()"
+          [hidden]="usageHidden()"
+        />
+        <mira-line dataKey="wind" />
+      </mira-line-chart>
+    `
+
+    const day = [
+      { solar: 43, usage: 50, wind: 5 },
+      { solar: 87, usage: 120, wind: 10 },
+    ]
+
+    function render(
+      data: object[],
+      { stackId = 'power', usageHidden = false } = {},
+    ): ReturnType<typeof renderChart> {
+      return renderChart(template, {
+        data,
+        stackId: signal(stackId),
+        usageHidden: signal(usageHidden),
+      })
+    }
+
+    function tickValues(ticks: ReadonlyArray<{ value: number }>): number[] {
+      return ticks.map((tick) => tick.value)
+    }
+
+    it('stacks the series that share a stackId, and rests the others on zero', async () => {
+      const { chart } = await render(day)
+      const [solar, usage, wind] = chart.series()
+
+      expect(chart.spans().get(solar)).toEqual([
+        { value: 43, start: 0, end: 43 },
+        { value: 87, start: 0, end: 87 },
+      ])
+      expect(chart.spans().get(usage)).toEqual([
+        { value: 50, start: 43, end: 93 },
+        { value: 120, start: 87, end: 207 },
+      ])
+      expect(chart.spans().get(wind)).toEqual([
+        { value: 5, start: 0, end: 5 },
+        { value: 10, start: 0, end: 10 },
+      ])
+    })
+
+    it('fits the y axis to the stacks', async () => {
+      const { chart } = await render(day)
+
+      expect(tickValues(chart.yTicks())).toEqual([0, 50, 100, 150, 200, 250])
+    })
+
+    it('fits the values below zero, stacked down from zero apart from those above', async () => {
+      const { chart } = await render([
+        { solar: 30, usage: -20, wind: 0 },
+        { solar: 40, usage: -25, wind: 0 },
+      ])
+
+      expect(tickValues(chart.yTicks())).toEqual([
+        -30, -20, -10, 0, 10, 20, 30, 40,
+      ])
+    })
+
+    it('leaves a hidden series out of its stack, with no spans', async () => {
+      const { chart } = await render(day, { usageHidden: true })
+      const [solar, usage] = chart.series()
+
+      expect(chart.spans().has(usage)).toBeFalse()
+      expect(
+        chart
+          .spans()
+          .get(solar)
+          ?.map((span) => span?.end),
+      ).toEqual([43, 87])
+      expect(tickValues(chart.yTicks())).toEqual([0, 20, 40, 60, 80, 100])
+    })
+
+    it('stacks nothing once the stackId is ""', async () => {
+      const stackId = signal('power')
+      const rendered = await renderChart(template, {
+        data: day,
+        stackId,
+        usageHidden: signal(false),
+      })
+
+      stackId.set('')
+      await rendered.fixture.whenStable()
+
+      const { chart } = rendered
+      const [, usage] = chart.series()
+
+      expect(usage.stackId()).toBeUndefined()
+      expect(chart.spans().get(usage)?.[1]).toEqual({
+        value: 120,
+        start: 0,
+        end: 120,
+      })
+      expect(tickValues(chart.yTicks())).toEqual([0, 20, 40, 60, 80, 100, 120])
+    })
+  })
+
   describe('x labels', () => {
     const day = [{ hour: '06' }, { hour: '12' }, { hour: '18' }]
 

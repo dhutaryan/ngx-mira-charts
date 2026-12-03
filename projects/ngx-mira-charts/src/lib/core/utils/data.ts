@@ -17,30 +17,3 @@ export function numberAt(datum: ChartDatum, key: string): number | null {
 
   return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
-
-/**
- * The smallest and the largest number under the keys, across the data, or
- * null when there's no number at all.
- *
- * @internal
- */
-export function extentOf(
-  data: readonly ChartDatum[],
-  keys: readonly string[],
-): [number, number] | null {
-  let min = Infinity
-  let max = -Infinity
-
-  for (const datum of data) {
-    for (const key of keys) {
-      const value = numberAt(datum, key)
-
-      if (value === null) continue
-
-      min = Math.min(min, value)
-      max = Math.max(max, value)
-    }
-  }
-
-  return min <= max ? [min, max] : null
-}
