@@ -1,4 +1,4 @@
-`<mira-area-chart>` plots its data over categories along x, a point per datum, as a line chart does. Each `<mira-area>` in it is a series: a line through the values under its `dataKey`, and the area between the line and zero filled in the line's color. What's inside the chart is drawn in the order it's written, so the first part ends up at the bottom. Import `MiraAreaChart` and `MiraArea`, with the other parts you use.
+`<mira-area-chart>` plots its data over categories along x, a point per datum, as a line chart does. Each `<mira-area>` in it is a series: a line through the values under its `dataKey`, and the area between the line and zero filled in the line's color. What's inside the chart is drawn in the order it's written, so the first part ends up at the bottom, and the bigger dots on the values under the pointer over all of it. Import `MiraAreaChart` and `MiraArea`, with the other parts you use.
 
 The demos on these pages follow a sunny day at a home with solar panels, in kW: the amber area is what the panels make, the blue one what the home uses.
 
@@ -6,7 +6,7 @@ The demos on these pages follow a sunny day at a home with solar panels, in kW: 
 
 ## Areas and lines together
 
-Lines go in an area chart, and areas in a line chart. Write a `<mira-line>` for a series that reads better as a line: here what the home uses, over what the panels make. Write the area before the line, or the area's fill tints it.
+Lines go in an area chart, and areas in a line chart. Write a `<mira-line>` for a series that reads better as a line: here what the home uses, over what the panels make. Write the area before the line, or the area's fill tints it; the bigger dots under the pointer stay over every fill either way.
 
 {{ NgDocActions.demo("AreaWithLineDemo") }}
 

@@ -92,7 +92,7 @@ export class SolarChart {
 }
 ```
 
-Parts are drawn in the order they're written, so the grid goes first and the lines over it; the tooltip is laid over the svg, wherever it's written.
+Parts are drawn in the order they're written, so the grid goes first and the lines over it, and the bigger dot that marks the value under the pointer over all the lines; the tooltip is laid over the svg, wherever it's written.
 
 A bar chart takes the same parts. Write `<mira-bar-chart>` instead, and a `<mira-bar>` for each series, with its color as `fill` (import `MiraBarChart` and `MiraBar`):
 

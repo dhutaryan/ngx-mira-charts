@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   Input,
+  type Signal,
   type Type,
   computed,
   forwardRef,
@@ -18,7 +19,12 @@ import {
 } from '../../spec-helpers/chart'
 import { MiraCartesianChart } from './cartesian/cartesian-chart'
 import { MiraCartesianContext } from './cartesian/cartesian-context'
-import { MiraChartLayer, MiraLayerContent } from './chart-layer'
+import {
+  MiraChartLayer,
+  MiraLayerContent,
+  MiraTopLayerContent,
+} from './chart-layer'
+import { MiraSeries } from './series'
 
 // A line across the plot at `value`, as MiraChartLayer's example draws one.
 @Component({
@@ -247,12 +253,168 @@ class ActiveReader extends MiraChartLayer {
   }
 }
 
+// A layer that draws a rect in its place and a circle in the chart's top
+// layer, each with a class from its `name`, and has a template between the
+// two that neither marker marks.
+@Component({
+  selector: 'app-raised',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [MiraLayerContent, MiraTopLayerContent],
+  providers: [
+    { provide: MiraChartLayer, useExisting: forwardRef(() => Raised) },
+  ],
+  template: `
+    <ng-template miraLayerContent>
+      <svg:rect [attr.class]="name() + '-under'" width="5" height="5" />
+    </ng-template>
+    <ng-template #helper>
+      <svg:circle class="app-helper" r="2" />
+    </ng-template>
+    <ng-template miraTopLayerContent>
+      <svg:circle [attr.class]="name() + '-over'" r="2" />
+    </ng-template>
+  `,
+})
+class Raised extends MiraChartLayer {
+  readonly name = input.required<string>()
+}
+
+// A layer that draws only in the chart's top layer.
+@Component({
+  selector: 'app-top-only',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [MiraTopLayerContent],
+  providers: [
+    { provide: MiraChartLayer, useExisting: forwardRef(() => TopOnly) },
+  ],
+  template: `
+    <ng-template miraTopLayerContent>
+      <svg:circle class="app-top-only" r="2" />
+    </ng-template>
+  `,
+})
+class TopOnly extends MiraChartLayer {}
+
+// A series that draws as `Raised` does, with classes from its `dataKey`.
+@Component({
+  selector: 'app-raised-series',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [MiraLayerContent, MiraTopLayerContent],
+  providers: [
+    { provide: MiraChartLayer, useExisting: forwardRef(() => RaisedSeries) },
+    { provide: MiraSeries, useExisting: forwardRef(() => RaisedSeries) },
+  ],
+  template: `
+    <ng-template miraLayerContent>
+      <svg:rect [attr.class]="dataKey() + '-under'" width="5" height="5" />
+    </ng-template>
+    <ng-template miraTopLayerContent>
+      <svg:circle [attr.class]="dataKey() + '-over'" r="2" />
+    </ng-template>
+  `,
+})
+class RaisedSeries extends MiraSeries {
+  override readonly color: Signal<string> = signal('#10b981')
+}
+
+// A layer whose top layer template is in an @if, on while `shown` is.
+@Component({
+  selector: 'app-toggled-top',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [MiraTopLayerContent],
+  providers: [
+    { provide: MiraChartLayer, useExisting: forwardRef(() => ToggledTop) },
+  ],
+  template: `
+    @if (shown()) {
+      <ng-template miraTopLayerContent>
+        <svg:circle class="app-toggled-top" r="2" />
+      </ng-template>
+    }
+  `,
+})
+class ToggledTop extends MiraChartLayer {
+  readonly shown = input(true)
+}
+
+// Layers that count the runs of their templates, as the ones above do: one
+// reads the plot in its place and the datum under the pointer in the top
+// layer, the other only the plot, in the top layer.
+@Component({
+  selector: 'app-split-reader',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [MiraLayerContent, MiraTopLayerContent],
+  providers: [
+    { provide: MiraChartLayer, useExisting: forwardRef(() => SplitReader) },
+  ],
+  template: `
+    <ng-template miraLayerContent>
+      <svg:g
+        [attr.data-left]="chart.plot().left"
+        [attr.data-run]="count('under')"
+      />
+    </ng-template>
+    <ng-template miraTopLayerContent>
+      <svg:g
+        [attr.data-index]="chart.activeIndex()"
+        [attr.data-run]="count('over')"
+      />
+    </ng-template>
+  `,
+})
+class SplitReader extends MiraChartLayer {
+  readonly runs = { under: 0, over: 0 }
+
+  protected readonly chart = inject(MiraCartesianContext)
+
+  protected count(template: 'under' | 'over'): null {
+    this.runs[template]++
+
+    return null
+  }
+}
+
+@Component({
+  selector: 'app-top-plot-reader',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [MiraTopLayerContent],
+  providers: [
+    { provide: MiraChartLayer, useExisting: forwardRef(() => TopPlotReader) },
+  ],
+  template: `
+    <ng-template miraTopLayerContent>
+      <svg:g [attr.data-left]="chart.plot().left" [attr.data-run]="count()" />
+    </ng-template>
+  `,
+})
+class TopPlotReader extends MiraChartLayer {
+  runs = 0
+
+  protected readonly chart = inject(MiraCartesianContext)
+
+  protected count(): null {
+    this.runs++
+
+    return null
+  }
+}
+
 // The class of what each layer draws, in the order of the svg: the chart
-// draws each layer in a <g> of its own.
+// draws each layer in a <g> of its own, and what it draws in the top layer,
+// if anything, in another. A <g> with nothing in it is left out, such as a
+// line's in the top layer while no datum is under the pointer.
 function drawn(svg: SVGSVGElement): Array<string | null> {
-  return Array.from(
-    svg.children,
-    (outlet) => outlet.firstElementChild?.getAttribute('class') ?? null,
+  return Array.from(svg.children).flatMap((outlet) => {
+    const shape = outlet.firstElementChild
+
+    return shape ? [shape.getAttribute('class')] : []
+  })
+}
+
+// The class of each shape that the selector finds, in the order of the svg.
+function classesOf(svg: SVGSVGElement, selector: string): Array<string | null> {
+  return Array.from(svg.querySelectorAll(selector), (shape) =>
+    shape.getAttribute('class'),
   )
 }
 
@@ -651,6 +813,169 @@ describe('MiraChartLayer', () => {
 
       expect(lines(rendered.svg).length).toBe(1)
       expect(plot.runs).toBe(runs)
+    })
+  })
+
+  // What a layer draws from its <ng-template miraTopLayerContent>.
+  describe('in the top layer', () => {
+    it('is drawn over every layer, the ones written after it too, in the order the layers are written', async () => {
+      const { svg } = await renderChart(
+        `
+          <mira-line-chart [data]="day" [width]="400" [height]="200">
+            <app-raised name="a" />
+            <mira-line dataKey="solar" />
+            <app-raised name="b" />
+          </mira-line-chart>
+        `,
+        { day },
+        [Raised],
+      )
+
+      expect(drawn(svg)).toEqual([
+        'a-under',
+        'mira-line',
+        'b-under',
+        'a-over',
+        'b-over',
+      ])
+      expect(svg.querySelector('.app-helper')).toBeNull()
+    })
+
+    it('takes a <g> of the svg only for a layer that draws there', async () => {
+      const { svg } = await renderChart(
+        `
+          <mira-line-chart [data]="day" [width]="400" [height]="200">
+            <mira-cartesian-grid />
+            <mira-x-axis />
+            <app-raised name="a" />
+          </mira-line-chart>
+        `,
+        { day },
+        [Raised],
+      )
+
+      // One for each of the three layers, and one for what the last one
+      // draws in the top layer.
+      expect(svg.children.length).toBe(4)
+    })
+
+    it('is drawn for a layer that draws nothing in its place', async () => {
+      const { svg } = await renderChart(
+        `
+          <mira-line-chart [data]="day" [width]="400" [height]="200">
+            <app-top-only />
+            <mira-line dataKey="solar" />
+          </mira-line-chart>
+        `,
+        { day },
+        [TopOnly],
+      )
+
+      expect(classesOf(svg, '.mira-line, .app-top-only')).toEqual([
+        'mira-line',
+        'app-top-only',
+      ])
+    })
+
+    it('is not drawn while its layer is a hidden series, and drawn in its place once shown', async () => {
+      const hidden = signal(true)
+      const rendered = await renderChart(
+        `
+          <mira-line-chart [data]="day" [width]="400" [height]="200">
+            <app-raised-series dataKey="solar" [hidden]="hidden()" />
+            <app-raised-series dataKey="usage" />
+          </mira-line-chart>
+        `,
+        { day, hidden },
+        [RaisedSeries],
+      )
+
+      expect(drawn(rendered.svg)).toEqual(['usage-under', 'usage-over'])
+
+      hidden.set(false)
+      await rendered.fixture.whenStable()
+
+      expect(drawn(rendered.svg)).toEqual([
+        'solar-under',
+        'usage-under',
+        'solar-over',
+        'usage-over',
+      ])
+    })
+
+    it('is drawn while an @if around its template is on', async () => {
+      const shown = signal(true)
+      const rendered = await renderChart(
+        `
+          <mira-line-chart [data]="day" [width]="400" [height]="200">
+            <app-toggled-top [shown]="shown()" />
+            <mira-line dataKey="solar" />
+          </mira-line-chart>
+        `,
+        { day, shown },
+        [ToggledTop],
+      )
+      const shapes = (): Array<string | null> =>
+        classesOf(rendered.svg, '.mira-line, .app-toggled-top')
+
+      expect(shapes()).toEqual(['mira-line', 'app-toggled-top'])
+
+      shown.set(false)
+      await rendered.fixture.whenStable()
+
+      expect(shapes()).toEqual(['mira-line'])
+
+      shown.set(true)
+      await rendered.fixture.whenStable()
+
+      expect(shapes()).toEqual(['mira-line', 'app-toggled-top'])
+    })
+
+    // Each template is drawn in a view of its own, as a layer is: what the
+    // layer draws in its place doesn't run again for what its top layer
+    // template reads, nor does another layer's top layer template.
+    describe('change detection', () => {
+      const template = `
+        <mira-line-chart [data]="day" [width]="400" [height]="200">
+          <mira-line dataKey="usage" [hidden]="usageHidden()" />
+          <app-split-reader />
+          <app-top-plot-reader />
+          <mira-line dataKey="solar" />
+        </mira-line-chart>
+      `
+
+      function render(usageHidden = signal(false)): Promise<RenderedChart> {
+        return renderChart(template, { day, usageHidden }, [
+          SplitReader,
+          TopPlotReader,
+        ])
+      }
+
+      it('runs only the templates that read the datum under the pointer again for a new one', async () => {
+        const rendered = await render()
+        const split = layer(rendered, SplitReader)
+        const topPlot = layer(rendered, TopPlotReader)
+        const before = { ...split.runs, topPlot: topPlot.runs }
+
+        await pointAt(rendered, 195, 50)
+
+        expect(split.runs.under).toBe(before.under)
+        expect(split.runs.over).toBeGreaterThan(before.over)
+        expect(topPlot.runs).toBe(before.topPlot)
+      })
+
+      it("doesn't run a top layer template that reads only the plot again when a series before it hides", async () => {
+        const usageHidden = signal(false)
+        const rendered = await render(usageHidden)
+        const topPlot = layer(rendered, TopPlotReader)
+        const runs = topPlot.runs
+
+        usageHidden.set(true)
+        await rendered.fixture.whenStable()
+
+        expect(lines(rendered.svg).length).toBe(1)
+        expect(topPlot.runs).toBe(runs)
+      })
     })
   })
 })

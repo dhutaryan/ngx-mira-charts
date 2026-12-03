@@ -164,11 +164,7 @@ export function dispatchPointer(
   y: number,
   type: 'pointermove' | 'pointerdown' = 'pointermove',
 ): void {
-  const matrix = svg.getScreenCTM()
-
-  if (!matrix) throw new Error('The svg is not rendered.')
-
-  const client = new DOMPoint(x, y).matrixTransform(matrix)
+  const client = clientOf(svg, x, y)
   const target = document.elementFromPoint(client.x, client.y)
 
   if (!target) {
@@ -186,6 +182,43 @@ export function dispatchPointer(
       isPrimary: true,
     }),
   )
+}
+
+/**
+ * What the page shows on top at `(x, y)` in the svg's px: the element a
+ * click there would land on, or null off the page.
+ */
+export function shapeAt(
+  { svg }: RenderedChart,
+  x: number,
+  y: number,
+): Element | null {
+  const client = clientOf(svg, x, y)
+
+  return document.elementFromPoint(client.x, client.y)
+}
+
+/**
+ * Whether the svg paints `element` over `other`: it paints its shapes in the
+ * order they come in it, a later one over an earlier one, whatever lets the
+ * pointer through. Compare two shapes: a shape comes after a group around it
+ * too.
+ */
+export function paintsOver(element: Element, other: Element): boolean {
+  return (
+    (element.compareDocumentPosition(other) &
+      Node.DOCUMENT_POSITION_PRECEDING) !==
+    0
+  )
+}
+
+// A point of the svg, in its px, on the page.
+function clientOf(svg: SVGSVGElement, x: number, y: number): DOMPoint {
+  const matrix = svg.getScreenCTM()
+
+  if (!matrix) throw new Error('The svg is not rendered.')
+
+  return new DOMPoint(x, y).matrixTransform(matrix)
 }
 
 /** Takes the pointer off the svg, and waits for the chart to follow. */

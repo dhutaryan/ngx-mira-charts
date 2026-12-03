@@ -10,8 +10,13 @@ import {
   numberAttribute,
 } from '@angular/core'
 
+import { ActiveDot } from '../core/active-dot'
 import { MiraCartesianContext } from '../core/cartesian/cartesian-context'
-import { MiraChartLayer, MiraLayerContent } from '../core/chart-layer'
+import {
+  MiraChartLayer,
+  MiraLayerContent,
+  MiraTopLayerContent,
+} from '../core/chart-layer'
 import { type LegendIcon, MiraSeries } from '../core/series'
 import {
   type AreaPoint,
@@ -37,12 +42,13 @@ let gradients = 0
  * An area through the values under `dataKey`, a point per datum: a line
  * through them, on the same curves as `<mira-line>`, and the area between the
  * line and zero filled, down to zero from values above it and up from values
- * below it. A bigger dot, in a halo, marks the value under the pointer, and
- * with `dot`, a dot marks each value, as on a line. Where a datum has no
- * number under the key, the area breaks; a value alone between two gaps
- * shows only as its dot, with `dot`, and otherwise only under the pointer. It
- * goes in an area chart, or in a line chart, along with lines: write it
- * before a line it shouldn't cover.
+ * below it. A bigger dot, in a halo, marks the value under the pointer, drawn
+ * over every layer of the chart and letting the pointer through, and with
+ * `dot`, a dot marks each value, as on a line. Where a datum has no number
+ * under the key, the area breaks; a value alone between two gaps shows only
+ * as its dot, with `dot`, and otherwise only under the pointer. It goes in an
+ * area chart, or in a line chart, along with lines: write it before a line it
+ * shouldn't cover.
  *
  * With a `stackId`, the area is filled down to the area before it in the
  * stack, on its side of zero, rather than to zero, and where it has no value
@@ -62,7 +68,7 @@ let gradients = 0
 @Component({
   selector: 'mira-area',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MiraLayerContent],
+  imports: [ActiveDot, MiraLayerContent, MiraTopLayerContent],
   providers: [
     { provide: MiraChartLayer, useExisting: forwardRef(() => MiraArea) },
     { provide: MiraSeries, useExisting: forwardRef(() => MiraArea) },
@@ -112,37 +118,17 @@ let gradients = 0
             />
           }
         }
-        @if (activePoint(); as point) {
-          <svg:circle
-            class="mira-area-halo"
-            r="10"
-            [attr.cx]="point.x"
-            [attr.cy]="point.y"
-            [attr.fill]="stroke()"
-          />
-          <svg:circle
-            class="mira-area-active-dot"
-            r="6"
-            [attr.cx]="point.x"
-            [attr.cy]="point.y"
-            [attr.fill]="stroke()"
-          />
-        }
       </svg:g>
+    </ng-template>
+    <ng-template miraTopLayerContent>
+      @if (activePoint(); as point) {
+        <svg:g [miraActiveDot]="point" [color]="stroke()" />
+      }
     </ng-template>
   `,
   styles: `
     .mira-area-curve {
       fill: none;
-      stroke-width: 2;
-    }
-
-    .mira-area-halo {
-      fill-opacity: 0.25;
-    }
-
-    .mira-area-active-dot {
-      stroke: var(--_mira-background);
       stroke-width: 2;
     }
   `,

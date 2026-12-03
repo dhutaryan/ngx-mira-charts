@@ -286,6 +286,11 @@ export class App {
   protected readonly dayParts = DAY_PARTS
   /** #7: case 15's stack smooth, where it dips, or straight. */
   protected readonly smoothStack = signal(true)
+  /**
+   * #1: whether case 1's last year marks the value under the pointer too, or
+   * only usage does.
+   */
+  protected readonly lastYearDot = signal(false)
 
   protected readonly legendPlace = computed(
     () => LEGEND_PLACES[this.legendPlaceIndex()],

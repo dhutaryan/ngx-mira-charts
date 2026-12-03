@@ -17,9 +17,10 @@ import { pointPositions } from '../core/utils/scale'
 /**
  * A chart of lines over categories, a point per datum: areas go in it too, as
  * lines go in an area chart. What's in it comes as content, drawn in the
- * order it's written, so the first one ends up at the bottom. What it tells
- * the parts in it, `plot`, `yScale` and the rest, is described on
- * `MiraCartesianContext`, which parts of your own inject.
+ * order it's written, so the first one ends up at the bottom; the bigger dots
+ * on the values under the pointer go over it all. What it tells the parts in
+ * it, `plot`, `yScale` and the rest, is described on `MiraCartesianContext`,
+ * which parts of your own inject.
  *
  * @example
  * ```html

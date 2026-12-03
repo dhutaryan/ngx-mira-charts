@@ -471,7 +471,9 @@
     <figure>
       <figcaption>
         13. Areas at fillOpacity 1, as stacks often are: hover, and each area
-        covers the top half of the line and the bigger dot of the one below (#1)
+        covers the top half of the line of the one below, but not that one's
+        bigger dot (#1). Around noon, where the grid gives next to nothing, the
+        grid's bigger dot sits on solar's
       </figcaption>
       <mira-area-chart [data]="day" [height]="220">
         <mira-cartesian-grid strokeDasharray="3 3" />
@@ -556,6 +558,75 @@
         <mira-tooltip />
         <mira-legend toggleable />
       </mira-area-chart>
+    </figure>
+  </div>
+
+  <h2>Bigger dots on top (#1)</h2>
+  <p>
+    The bigger dot on the value under the pointer is drawn over every layer,
+    whatever is written after its series.
+  </p>
+
+  <button type="button" (click)="lastYearDot.set(!lastYearDot())">
+    case 1, last year's bigger dot: {{ lastYearDot() ? 'on' : 'off' }}
+  </button>
+
+  <div class="stacks">
+    <figure>
+      <figcaption>
+        1. Usage, and last year written after it, close all year. Off, usage's
+        bigger dot stays whole over last year's line and dot. On, last year's
+        bigger dot is the later one, so it's on top where the two meet, and its
+        halo tints usage's
+      </figcaption>
+      <mira-line-chart [data]="energy" [height]="220">
+        <mira-cartesian-grid strokeDasharray="3 3" />
+        <mira-cursor />
+        <mira-x-axis dataKey="month" />
+        <mira-y-axis />
+        <mira-line dataKey="usage" stroke="#3b82f6" />
+        <mira-line
+          dataKey="lastYear"
+          name="last year"
+          stroke="#6b7280"
+          [activeDot]="lastYearDot()"
+        />
+        <mira-tooltip />
+        <mira-legend toggleable />
+      </mira-line-chart>
+    </figure>
+
+    <figure>
+      <figcaption>
+        2. A dashed average, a layer of the playground's own, written after the
+        line: hover Mar or Jul, where usage is at its average
+      </figcaption>
+      <mira-line-chart [data]="energy" [height]="220">
+        <mira-cartesian-grid strokeDasharray="3 3" />
+        <mira-cursor />
+        <mira-x-axis dataKey="month" />
+        <mira-y-axis />
+        <mira-line dataKey="usage" stroke="#3b82f6" />
+        <app-average-line dataKey="usage" />
+        <mira-tooltip />
+      </mira-line-chart>
+    </figure>
+
+    <figure>
+      <figcaption>
+        3. The grid's line, and solar's area written after it at fillOpacity
+        0.6: hover 08 to 16, where the grid's dot is in solar's fill
+      </figcaption>
+      <mira-line-chart [data]="day" [height]="220">
+        <mira-cartesian-grid strokeDasharray="3 3" />
+        <mira-cursor />
+        <mira-x-axis dataKey="hour" />
+        <mira-y-axis />
+        <mira-line dataKey="grid" stroke="#3b82f6" />
+        <mira-area dataKey="solar" stroke="#d97706" [fillOpacity]="0.6" />
+        <mira-tooltip />
+        <mira-legend toggleable />
+      </mira-line-chart>
     </figure>
   </div>
 

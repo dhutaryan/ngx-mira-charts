@@ -4,6 +4,7 @@ import {
   type RenderedChart,
   leave,
   pointAt,
+  paintsOver,
   renderChart,
 } from '../../spec-helpers/chart'
 import {
@@ -540,7 +541,7 @@ describe('MiraArea', () => {
 
       await pointAt(rendered, 200, 100)
 
-      expect(centers(rendered.svg, 'mira-area-active-dot')).toEqual([
+      expect(centers(rendered.svg, 'mira-active-dot')).toEqual([
         at(rendered, 1, 87),
       ])
     })
@@ -615,7 +616,7 @@ describe('MiraArea', () => {
   })
 
   describe('under the pointer', () => {
-    it('marks the value with a bigger dot, over a halo of its stroke', async () => {
+    it('marks the value with a dot bigger than its own, in its stroke, whatever its fill', async () => {
       const rendered = await render(
         '<mira-area dataKey="solar" stroke="#d97706" fill="#fde68a" dot />',
       )
@@ -623,80 +624,33 @@ describe('MiraArea', () => {
       await pointAt(rendered, 200, 100)
 
       const [dot] = circlesOf(rendered.svg, 'mira-area-dot')
-      const [active] = circlesOf(rendered.svg, 'mira-area-active-dot')
-      const [halo] = circlesOf(rendered.svg, 'mira-area-halo')
+      const [active] = circlesOf(rendered.svg, 'mira-active-dot')
       const radius = (circle: SVGCircleElement): number =>
         Number(circle.getAttribute('r'))
 
-      expect(centers(rendered.svg, 'mira-area-active-dot')).toEqual([
-        at(rendered, 1, 87),
-      ])
-      expect(centers(rendered.svg, 'mira-area-halo')).toEqual([
+      expect(centers(rendered.svg, 'mira-active-dot')).toEqual([
         at(rendered, 1, 87),
       ])
       expect(radius(active)).toBeGreaterThan(radius(dot))
-      expect(radius(halo)).toBeGreaterThan(radius(active))
-      // The dot is drawn over the halo, so its ring isn't tinted.
-      expect(halo.nextElementSibling).toBe(active)
       expect(active.getAttribute('fill')).toBe('#d97706')
-      expect(halo.getAttribute('fill')).toBe('#d97706')
-      expect(getComputedStyle(halo).fillOpacity).toBe('0.25')
     })
 
-    it('draws the bigger dot over its line and its dots', async () => {
+    it('draws the bigger dot over its area, its line and its dots', async () => {
       const rendered = await render('<mira-area dataKey="solar" dot />')
 
       await pointAt(rendered, 200, 100)
 
-      const dots = circlesOf(rendered.svg, 'mira-area-dot')
-      const [halo] = circlesOf(rendered.svg, 'mira-area-halo')
+      const [active] = circlesOf(rendered.svg, 'mira-active-dot')
+      const shapes = [
+        fillOf(rendered.svg) as Element,
+        curveOf(rendered.svg) as Element,
+        ...circlesOf(rendered.svg, 'mira-area-dot'),
+      ]
 
-      expect(halo.previousElementSibling).toBe(dots[dots.length - 1])
+      expect(shapes.length).toBe(5)
+      expect(shapes.every((shape) => paintsOver(active, shape))).toBeTrue()
+      expect(shapes.some((shape) => paintsOver(shape, active))).toBeFalse()
     })
-
-    it('rings the bigger dot in --mira-background', async () => {
-      const rendered = await render(
-        '<mira-area dataKey="solar" />',
-        day,
-        '--mira-background: rgb(1, 2, 3)',
-      )
-
-      await pointAt(rendered, 200, 100)
-
-      const [active] = circlesOf(rendered.svg, 'mira-area-active-dot')
-      const style = getComputedStyle(active)
-
-      expect(style.stroke).toBe('rgb(1, 2, 3)')
-      expect(style.strokeWidth).toBe('2px')
-    })
-
-    for (const scheme of ['light', 'dark']) {
-      it(`rings the bigger dot in the page's own background without it, ${scheme}`, async () => {
-        // What the browser paints a page in that scheme with.
-        const page = document.createElement('div')
-
-        page.style.cssText = `color-scheme: ${scheme}; background-color: Canvas`
-        document.body.append(page)
-
-        try {
-          const rendered = await render(
-            '<mira-area dataKey="solar" />',
-            day,
-            `color-scheme: ${scheme}`,
-          )
-
-          await pointAt(rendered, 200, 100)
-
-          const [active] = circlesOf(rendered.svg, 'mira-area-active-dot')
-
-          expect(getComputedStyle(active).stroke).toBe(
-            getComputedStyle(page).backgroundColor,
-          )
-        } finally {
-          page.remove()
-        }
-      })
-    }
 
     it('marks nothing where the area has no value', async () => {
       const rendered = await render('<mira-area dataKey="solar" />', [
@@ -708,8 +662,8 @@ describe('MiraArea', () => {
       await pointAt(rendered, 200, 100)
 
       expect(rendered.chart.activeIndex()).toBe(1)
-      expect(circlesOf(rendered.svg, 'mira-area-active-dot')).toEqual([])
-      expect(circlesOf(rendered.svg, 'mira-area-halo')).toEqual([])
+      expect(circlesOf(rendered.svg, 'mira-active-dot')).toEqual([])
+      expect(circlesOf(rendered.svg, 'mira-active-dot-halo')).toEqual([])
     })
 
     it('marks nothing with activeDot="false", but still draws the dots', async () => {
@@ -720,8 +674,8 @@ describe('MiraArea', () => {
       await pointAt(rendered, 200, 100)
 
       expect(rendered.chart.activeIndex()).toBe(1)
-      expect(circlesOf(rendered.svg, 'mira-area-active-dot')).toEqual([])
-      expect(circlesOf(rendered.svg, 'mira-area-halo')).toEqual([])
+      expect(circlesOf(rendered.svg, 'mira-active-dot')).toEqual([])
+      expect(circlesOf(rendered.svg, 'mira-active-dot-halo')).toEqual([])
       expect(circlesOf(rendered.svg, 'mira-area-dot').length).toBe(3)
     })
 
@@ -734,8 +688,8 @@ describe('MiraArea', () => {
 
       await leave(rendered)
 
-      expect(circlesOf(rendered.svg, 'mira-area-active-dot')).toEqual([])
-      expect(circlesOf(rendered.svg, 'mira-area-halo')).toEqual([])
+      expect(circlesOf(rendered.svg, 'mira-active-dot')).toEqual([])
+      expect(circlesOf(rendered.svg, 'mira-active-dot-halo')).toEqual([])
     })
   })
 
@@ -849,9 +803,50 @@ describe('MiraArea', () => {
       await pointAt(rendered, 200, 100)
 
       expect(rendered.chart.activeIndex()).toBe(1)
-      expect(centers(rendered.svg, 'mira-area-active-dot')).toEqual([
+      expect(centers(rendered.svg, 'mira-active-dot')).toEqual([
         at(rendered, 1, 87),
       ])
+    })
+
+    it('draws its bigger dot and its halo over the area after it', async () => {
+      const rendered = await render(areas, [
+        { solar: 20, grid: 60 },
+        { solar: 40, grid: 40 },
+        { solar: 20, grid: 60 },
+      ])
+
+      await pointAt(rendered, 200, 150)
+
+      const solar = ['mira-active-dot-halo', 'mira-active-dot'].map((name) =>
+        rendered.svg.querySelector(`.${name}[fill="#d97706"]`),
+      )
+      // The grid's area, filled over solar's line, its line and its dots.
+      const grid = [
+        rendered.svg.querySelector('.mira-area-fill[fill="#3b82f6"]'),
+        rendered.svg.querySelector('.mira-area-curve[stroke="#3b82f6"]'),
+        ...rendered.svg.querySelectorAll('.mira-area-dot[fill="#3b82f6"]'),
+      ]
+
+      expect(solar.every((shape) => shape !== null)).toBeTrue()
+      expect(grid.every((shape) => shape !== null)).toBeTrue()
+      expect(grid.length).toBe(5)
+      // Each area marks its value in its own color.
+      expect(
+        Array.from(rendered.svg.querySelectorAll('.mira-active-dot'), (dot) =>
+          dot.getAttribute('fill'),
+        ),
+      ).toEqual(['#d97706', '#3b82f6'])
+
+      for (const mark of solar as Element[]) {
+        for (const shape of grid as Element[]) {
+          expect(paintsOver(mark, shape))
+            .withContext(`${mark.getAttribute('class')} over the grid`)
+            .toBeTrue()
+          expect(paintsOver(shape, mark))
+            .withContext(`the grid over ${mark.getAttribute('class')}`)
+            .toBeFalse()
+        }
+      }
     })
 
     it('draws nothing with no value at all', async () => {

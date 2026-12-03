@@ -12,7 +12,11 @@ export type {
 } from './lib/core/cartesian/cartesian-context'
 export { MiraCartesianContext } from './lib/core/cartesian/cartesian-context'
 export { MiraCartesianChart } from './lib/core/cartesian/cartesian-chart'
-export { MiraChartLayer, MiraLayerContent } from './lib/core/chart-layer'
+export {
+  MiraChartLayer,
+  MiraLayerContent,
+  MiraTopLayerContent,
+} from './lib/core/chart-layer'
 export type { LegendIcon } from './lib/core/series'
 export { MiraSeries } from './lib/core/series'
 export { MiraCartesianGrid } from './lib/core/cartesian/cartesian-grid'
