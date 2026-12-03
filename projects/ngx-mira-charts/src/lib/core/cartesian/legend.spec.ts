@@ -30,7 +30,8 @@ import { MiraSeries } from '../series'
   template: '<ng-template miraLayerContent />',
 })
 class Dots extends MiraSeries {
-  override readonly color: Signal<string> = signal('#10b981')
+  override readonly ownColor = signal('#10b981')
+  override readonly color: Signal<string> = this.ownColor
 }
 
 // The legend in the markup, the first one.
@@ -180,7 +181,7 @@ describe('MiraLegend', () => {
     ])
     expect(
       [circle, square, line].map(({ backgroundColor }) => backgroundColor),
-    ).toEqual(['rgb(16, 185, 129)', 'rgb(49, 130, 189)', 'rgb(49, 130, 189)'])
+    ).toEqual(['rgb(16, 185, 129)', 'rgb(37, 125, 224)', 'rgb(244, 114, 48)'])
     expect(circle.borderRadius).toBe('50%')
     expect(square.borderRadius).toBe('1.5px')
     expect([line.width, line.height]).toEqual(['12px', '2px'])
@@ -758,6 +759,27 @@ describe('MiraLegend', () => {
       expect(itemsOf(legendOf(rendered)).map(({ name }) => name)).toEqual([
         'Named',
       ])
+    })
+
+    it("takes the palette's colors from an element around it and the chart", async () => {
+      const rendered = await renderChart(
+        `
+          <div style="--mira-palette-color-1: rgb(1, 2, 3)">
+            <header>
+              <mira-legend [for]="chart" />
+            </header>
+            <mira-line-chart #chart [data]="day" [width]="400" [height]="200">
+              <mira-line dataKey="solar" />
+            </mira-line-chart>
+          </div>
+        `,
+        { day },
+      )
+
+      expect(styleOf(rendered.svg, 'path.mira-line-curve').stroke).toBe(
+        'rgb(1, 2, 3)',
+      )
+      expect(itemsOf(legendOf(rendered))[0].color).toBe('rgb(1, 2, 3)')
     })
 
     it('lists nothing without a chart to name', async () => {

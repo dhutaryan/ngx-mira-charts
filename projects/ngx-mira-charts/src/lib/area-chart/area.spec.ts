@@ -209,12 +209,44 @@ describe('MiraArea', () => {
     )
   })
 
-  it('draws in #3182bd by default, the area at 0.1', async () => {
+  it("draws in the palette's first color by default, the area at 0.1", async () => {
     const { svg } = await render()
 
-    expect(curveOf(svg)?.getAttribute('stroke')).toBe('#3182bd')
-    expect(fillOf(svg)?.getAttribute('fill')).toBe('#3182bd')
+    expect(curveOf(svg)?.getAttribute('stroke')).toBe(
+      'var(--_mira-palette-color-1)',
+    )
+    expect(fillOf(svg)?.getAttribute('fill')).toBe(
+      'var(--_mira-palette-color-1)',
+    )
+    expect(getComputedStyle(fillOf(svg) as Element).fill).toBe(
+      'rgb(37, 125, 224)',
+    )
     expect(fillOf(svg)?.getAttribute('fill-opacity')).toBe('0.1')
+  })
+
+  it("draws its dots, its bigger dot and its gradient in the palette's color too", async () => {
+    const rendered = await render('<mira-area dataKey="solar" dot gradient />')
+
+    await pointAt(rendered, 200, 100)
+
+    const fills = (name: string): Array<string | null> =>
+      circlesOf(rendered.svg, name).map((dot) => dot.getAttribute('fill'))
+
+    expect([
+      ...fills('mira-area-dot'),
+      ...fills('mira-active-dot'),
+      ...Array.from(rendered.svg.querySelectorAll('stop'), (stop) =>
+        stop.getAttribute('stop-color'),
+      ),
+    ]).toEqual(new Array(7).fill('var(--_mira-palette-color-1)'))
+  })
+
+  it('takes a color from the palette with an empty stroke', async () => {
+    const { svg } = await render('<mira-area dataKey="solar" stroke="" />')
+
+    expect(curveOf(svg)?.getAttribute('stroke')).toBe(
+      'var(--_mira-palette-color-1)',
+    )
   })
 
   it('fills in its stroke without a fill of its own, or with an empty one', async () => {
@@ -508,7 +540,9 @@ describe('MiraArea', () => {
       await rendered.fixture.whenStable()
 
       expect(rendered.svg.querySelector('linearGradient')).toBeNull()
-      expect(fillOf(rendered.svg)?.getAttribute('fill')).toBe('#3182bd')
+      expect(fillOf(rendered.svg)?.getAttribute('fill')).toBe(
+        'var(--_mira-palette-color-1)',
+      )
       expect(fillOf(rendered.svg)?.getAttribute('fill-opacity')).toBe('0.1')
     })
 

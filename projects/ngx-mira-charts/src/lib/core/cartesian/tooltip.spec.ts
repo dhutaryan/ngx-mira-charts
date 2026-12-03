@@ -149,6 +149,21 @@ describe('MiraTooltip', () => {
     })
   })
 
+  it('marks a series without a color of its own in the one the palette gives it', async () => {
+    const rendered = await render(`
+      <mira-line dataKey="solar" stroke="#d97706" />
+      <mira-line dataKey="usage" />
+      <mira-tooltip />
+    `)
+
+    await pointAt(rendered, 200, 50)
+
+    expect(contentOf(shown(rendered)).rows.map(({ color }) => color)).toEqual([
+      'rgb(217, 119, 6)',
+      'rgb(37, 125, 224)',
+    ])
+  })
+
   it('puts the label on a line of its own, over the rows', async () => {
     const rendered = await render()
 

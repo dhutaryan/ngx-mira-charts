@@ -28,7 +28,10 @@ export type LegendPosition = 'top' | 'right' | 'bottom' | 'left'
 export type LegendItem = {
   /** What the series is called: its `name`, or its `dataKey` without one. */
   readonly name: string
-  /** The series' color. */
+  /**
+   * The series' color: its own, or a `var()` of the palette's custom
+   * properties, so use it in CSS, as the legend's own icons do.
+   */
   readonly color: string
   /** The shape that marks the series: its `legendIcon`. */
   readonly icon: LegendIcon
@@ -142,8 +145,10 @@ const ROW_HEIGHT = 22
  * Anywhere else on the page, name the chart with `for`. There the legend sits
  * where the page puts it, as a block, and the chart leaves it no room; its
  * `position` only picks its layout, rows for the top or the bottom, a column
- * for a side. Its colors come from above it, as in a chart: set the custom
- * properties above both to change them alike.
+ * for a side. Its colors come from above it, as in a chart, the palette's
+ * too: set the custom properties on an element around both to change them
+ * alike. Set on the chart alone, they don't reach the legend, which shows the
+ * palette's own colors for its series.
  *
  * @example
  * ```html

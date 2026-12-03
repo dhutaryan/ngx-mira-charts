@@ -12,10 +12,11 @@ export type LegendIcon = 'circle' | 'line' | 'square'
  * `stackId`.
  *
  * A series extends this class, and provides itself under it as well as under
- * `MiraChartLayer`. It also implements `color`, the color it's drawn in. It
- * draws its values where the chart puts them, its own entry of
- * `MiraCartesianContext.spans`, so it stacks along with the rest when it's
- * given a `stackId`.
+ * `MiraChartLayer`. It also implements `ownColor`, the color it's given, if
+ * any, and `color`, the color it's drawn in: that one, or else its own entry
+ * of `MiraCartesianContext.palette`. It draws its values where the chart puts
+ * them, its own entry of `MiraCartesianContext.spans`, so it stacks along
+ * with the rest when it's given a `stackId`.
  */
 @Directive()
 export abstract class MiraSeries extends MiraChartLayer {
@@ -68,9 +69,21 @@ export abstract class MiraSeries extends MiraChartLayer {
   readonly legendIcon: LegendIcon = 'circle'
 
   /**
-   * The color the series is drawn in: a line's `stroke`, a bar's `fill`, and
-   * an area's `stroke`, the color of its line, whatever its `fill`. The
-   * tooltip marks the series' value with it, and the legend its name.
+   * The color the series is given, if it is: a line's `stroke`, a bar's
+   * `fill`, and an area's `stroke`, the color of its line. Without one, or
+   * with `''`, the series takes a color from the chart's palette; with one,
+   * it takes none from there, so the series after it go on from the color
+   * before.
+   */
+  abstract readonly ownColor: Signal<string | undefined>
+
+  /**
+   * The color the series is drawn in: its `ownColor`, or the one the chart's
+   * palette gives it. The tooltip marks the series' value with it, and the
+   * legend its name. A color from the palette is a `var()` of the palette's
+   * custom properties, which take their values in the chart, and in a legend
+   * out of it from an element around both: use it in CSS there, as the
+   * library's parts do, not in a script.
    */
   abstract readonly color: Signal<string>
 }

@@ -314,7 +314,8 @@ class TopOnly extends MiraChartLayer {}
   `,
 })
 class RaisedSeries extends MiraSeries {
-  override readonly color: Signal<string> = signal('#10b981')
+  override readonly ownColor = signal('#10b981')
+  override readonly color: Signal<string> = this.ownColor
 }
 
 // A layer whose top layer template is in an @if, on while `shown` is.

@@ -25,12 +25,12 @@ Composable SVG charts for Angular, built on signals. A chart is put together in 
 - 🏷️ A legend along any edge of the chart or anywhere on the page, which can hide or show a series on a click
 - 🧱 Layers of your own, drawn in the chart's svg by its plot area and scales
 - 📐 A chart fills its container and follows its size, or takes a fixed width and height
-- 🎨 Light and dark, with the colors as CSS custom properties
+- 🎨 Light and dark, and a palette for the series, with the colors as CSS custom properties
 - 🖥️ Server rendering, at a set size until the browser can measure the chart
 
 ## Not here (yet)
 
-Pie charts, stacks that add up to 100%, horizontal bars, a palette of series colors, animations and keyboard access to the data. The plan is in the [issues](https://github.com/dhutaryan/ngx-mira-charts/issues).
+Pie charts, stacks that add up to 100%, horizontal bars, animations and keyboard access to the data. The plan is in the [issues](https://github.com/dhutaryan/ngx-mira-charts/issues).
 
 ## Installation
 
@@ -95,7 +95,7 @@ export class SolarChart {
 }
 ```
 
-Parts are drawn in the order they're written, so the grid goes first and the lines over it, and the bigger dot that marks the value under the pointer over all the lines; the tooltip is laid over the svg, wherever it's written. For a bar chart, write `<mira-bar-chart>` instead, and a `<mira-bar>` for each series, with its color as `fill` (import `MiraBarChart` and `MiraBar`):
+Parts are drawn in the order they're written, so the grid goes first and the lines over it, and the bigger dot that marks the value under the pointer over all the lines; the tooltip is laid over the svg, wherever it's written. For a bar chart, write `<mira-bar-chart>` instead, and a `<mira-bar>` for each series, with its color as `fill`, or without one for a color from the palette (import `MiraBarChart` and `MiraBar`):
 
 ```html
 <mira-bar-chart [data]="day" ariaLabel="Solar output and usage, kW">

@@ -105,7 +105,7 @@ let gradients = 0
         <svg:path
           class="mira-area-curve"
           [attr.d]="line()"
-          [attr.stroke]="stroke()"
+          [attr.stroke]="color()"
         />
         @if (dot()) {
           @for (point of dots(); track point.index) {
@@ -114,7 +114,7 @@ let gradients = 0
               r="4"
               [attr.cx]="point.x"
               [attr.cy]="point.y"
-              [attr.fill]="stroke()"
+              [attr.fill]="color()"
             />
           }
         }
@@ -122,7 +122,7 @@ let gradients = 0
     </ng-template>
     <ng-template miraTopLayerContent>
       @if (activePoint(); as point) {
-        <svg:g [miraActiveDot]="point" [color]="stroke()" />
+        <svg:g [miraActiveDot]="point" [color]="color()" />
       }
     </ng-template>
   `,
@@ -136,12 +136,13 @@ let gradients = 0
 export class MiraArea extends MiraSeries {
   /**
    * The color of the area's line, through its values, of its dots, and of the
-   * area itself unless `fill` sets another: `#3182bd` by default.
+   * area itself unless `fill` sets another. Unset, the area takes one from the
+   * chart's palette.
    */
-  readonly stroke = input('#3182bd')
+  readonly stroke = input<string>()
 
   /**
-   * The area's color, the `stroke`'s unless set. Any svg paint goes, such as
+   * The area's color, its line's unless set. Any svg paint goes, such as
    * `url(#sunset)` for a gradient or a pattern of your own, in an svg on the
    * page; `fillOpacity` still applies over it, so set that to 1 to keep a
    * gradient's own opacities.
@@ -180,16 +181,22 @@ export class MiraArea extends MiraSeries {
    * Whether the area fades out toward zero: from where its line is farthest
    * from zero at a value of its own, at `fillOpacity`, to nothing at zero, as
    * fast on either side of it, in a stack too. Off by default. It fades the
-   * area's color, its `fill` or its `stroke`, which has to be a color then:
-   * for a gradient of your own, set `fill` to it and leave this off.
+   * area's color, its `fill` or its line's, which has to be a color then: for
+   * a gradient of your own, set `fill` to it and leave this off.
    */
   readonly gradient = input(false, { transform: booleanAttribute })
 
+  /** The area's own color, its `stroke`, whatever its `fill`. */
+  override readonly ownColor: Signal<string | undefined> = this.stroke
+
   /**
-   * The color of the area's line, for the tooltip and the legend. Set it with
-   * `stroke`.
+   * The color of the area's line: its `stroke`, or the one the palette gives
+   * it.
    */
-  override readonly color: Signal<string> = this.stroke
+  override readonly color: Signal<string> = computed(
+    () => this.stroke() || (this.#chart.palette().get(this) ?? ''),
+  )
+
   /** A square marks the area in the legend. */
   override readonly legendIcon: LegendIcon = 'square'
 
@@ -203,7 +210,7 @@ export class MiraArea extends MiraSeries {
     areaPath(this.#points(), this.curve()),
   )
 
-  protected readonly fillColor = computed(() => this.fill() || this.stroke())
+  protected readonly fillColor = computed(() => this.fill() || this.color())
 
   // What the area is painted with: its color, or its gradient.
   protected readonly paint = computed(() =>
