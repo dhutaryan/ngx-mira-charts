@@ -9,19 +9,27 @@ import {
   input,
 } from '@angular/core'
 
+import { ActiveDot } from '../core/active-dot'
 import { MiraCartesianContext } from '../core/cartesian/cartesian-context'
-import { MiraChartLayer, MiraLayerContent } from '../core/chart-layer'
+import {
+  MiraChartLayer,
+  MiraLayerContent,
+  MiraTopLayerContent,
+} from '../core/chart-layer'
 import { type LegendIcon, MiraSeries } from '../core/series'
 import { type LineCurve, type Point, linePath } from '../core/utils/path'
 
 /**
  * A line through the values under `dataKey`, a point per datum, with a dot on
- * each value and a bigger one, in a halo, on the value under the pointer.
- * Where a datum has no number under the key, the line breaks; a value alone
- * between two gaps shows only as its dot. With a `stackId`, it's drawn on the
- * series before it in the stack, on its side of zero: each point at its value
- * added to theirs. Where it has no value, it still breaks, and counts as zero
- * for the series after it.
+ * each value and a bigger one, in a halo, on the value under the pointer. The
+ * bigger dot is drawn in the chart's top layer, over every layer: only what
+ * the layers written after the line draw there, such as their bigger dots,
+ * goes over it. It lets the pointer through, to what's under it. Where a
+ * datum has no number under the key, the line breaks; a value alone between
+ * two gaps shows only as its dot. With a `stackId`, it's drawn on the series
+ * before it in the stack, on its side of zero: each point at its value added
+ * to theirs. Where it has no value, it still breaks, and counts as zero for
+ * the series after it.
  *
  * @example
  * ```html
@@ -31,7 +39,7 @@ import { type LineCurve, type Point, linePath } from '../core/utils/path'
 @Component({
   selector: 'mira-line',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MiraLayerContent],
+  imports: [ActiveDot, MiraLayerContent, MiraTopLayerContent],
   providers: [
     { provide: MiraChartLayer, useExisting: forwardRef(() => MiraLine) },
     { provide: MiraSeries, useExisting: forwardRef(() => MiraLine) },
@@ -55,37 +63,17 @@ import { type LineCurve, type Point, linePath } from '../core/utils/path'
             />
           }
         }
-        @if (activePoint(); as point) {
-          <svg:circle
-            class="mira-line-halo"
-            r="10"
-            [attr.cx]="point.x"
-            [attr.cy]="point.y"
-            [attr.fill]="stroke()"
-          />
-          <svg:circle
-            class="mira-line-active-dot"
-            r="6"
-            [attr.cx]="point.x"
-            [attr.cy]="point.y"
-            [attr.fill]="stroke()"
-          />
-        }
       </svg:g>
+    </ng-template>
+    <ng-template miraTopLayerContent>
+      @if (activePoint(); as point) {
+        <svg:g [miraActiveDot]="point" [color]="stroke()" />
+      }
     </ng-template>
   `,
   styles: `
     .mira-line-curve {
       fill: none;
-      stroke-width: 2;
-    }
-
-    .mira-line-halo {
-      fill-opacity: 0.25;
-    }
-
-    .mira-line-active-dot {
-      stroke: var(--_mira-background);
       stroke-width: 2;
     }
   `,

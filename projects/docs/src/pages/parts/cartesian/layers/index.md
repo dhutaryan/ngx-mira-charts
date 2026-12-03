@@ -7,7 +7,7 @@ A layer of your own draws in the chart's svg, among the library's parts: a line 
 Three things make a component a layer:
 
 1. It extends `MiraChartLayer`, and provides itself under it.
-2. What it draws is an `<ng-template miraLayerContent>` in its template, as `svg:` elements. Import `MiraLayerContent`: without it, the template goes unnoticed, and the layer draws nothing.
+2. What it draws is an `<ng-template miraLayerContent>` in its template, as `svg:` elements. Import `MiraLayerContent`: without it, the template goes unnoticed, and the layer draws nothing in its place.
 3. It injects `MiraCartesianContext`, for where to draw: the plot area, the scales, the x of each datum, the data, and the datum under the pointer.
 
 Here's the smallest one, a line across the plot at a value:
@@ -87,6 +87,18 @@ A bar chart has a band per datum, as wide as `xBandwidth()` and centered on the 
 {{ NgDocActions.demo("LayerBandDemo") }}
 
 In a line or an area chart, where each datum is a point, the layer finds no bands and draws nothing.
+
+## Over every layer
+
+The chart draws its layers in the order they're written, and then, over them all, its top layer: what each layer puts in an `<ng-template miraTopLayerContent>`, in the same order. The bigger dot a line or an area puts on its value under the pointer is drawn there, over the lines and the fills of the series written after it. A layer of yours can draw there too, with its `<ng-template miraLayerContent>` or without one: import `MiraTopLayerContent`.
+
+Here a target written before the usage line draws its dashed line under it, and its label in the top layer, at its right end, over the usage line where it crosses the target:
+
+{{ NgDocActions.demo("LayerTopDemo") }}
+
+In the top layer, the order is still the one the layers are written in: what a layer draws there goes over the bigger dots of the series written before it, and under those of the series written after it. Only HTML laid over the svg, such as the tooltip, goes over the whole top layer.
+
+Like any shape in the svg, what you draw in the top layer takes the pointer from the shapes under it. The chart follows the pointer either way, as it listens on its svg, but a shape of yours under it that takes clicks or drags wouldn't get them: give what you draw there `pointer-events: none`, as the label here has, and the bigger dots too.
 
 ## HTML of your own
 

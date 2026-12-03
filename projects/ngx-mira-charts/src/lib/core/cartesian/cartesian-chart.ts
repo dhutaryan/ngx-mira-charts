@@ -36,9 +36,15 @@ import { MiraYAxis } from './y-axis'
 /**
  * The template of every chart with an x and a y axis: an svg with the
  * chart's layers in it, less the hidden series, in the order they're
- * written, each in an outlet of its own; and over the svg, the chart's
- * content itself, for what it shows in HTML, such as the tooltip and the
- * legend. A chart that takes it imports `LayerOutlet`.
+ * written, each in an outlet of its own, and over them the chart's top
+ * layer, what the same layers draw there, in the same order; and over the
+ * svg, the chart's content itself, for what it shows in HTML, such as the
+ * tooltip and the legend. A chart that takes it imports `LayerOutlet`.
+ *
+ * The top layer loops over the same layers, with an `@if` for each, not over
+ * a list of the ones that draw there: a list like that, often one series, is
+ * replaced whole when the series is swapped, which Angular warns of in dev
+ * mode (NG0956).
  *
  * @internal
  */
@@ -54,6 +60,11 @@ export const CARTESIAN_CHART_TEMPLATE = `
     >
       @for (layer of drawnLayers(); track layer) {
         <svg:g [miraLayerOutlet]="layer.template()" />
+      }
+      @for (layer of drawnLayers(); track layer) {
+        @if (layer.topLayerTemplate(); as template) {
+          <svg:g [miraLayerOutlet]="template" />
+        }
       }
     </svg>
     <div class="mira-chart-overlay">
