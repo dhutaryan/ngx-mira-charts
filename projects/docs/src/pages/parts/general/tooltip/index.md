@@ -28,7 +28,7 @@ Write a template inside the tooltip, an `<ng-template miraTooltipContent>`, and 
 
 The template's context is typed, so a misspelt field fails the build under `strictTemplates`, which new Angular projects turn on:
 
-- `let-items`: a `TooltipItem` for each visible series with a value at the datum, with its `name`, `dataKey`, `color` and `value`;
+- `let-items`: a `TooltipItem` for each visible series with a value at the datum, with its `name`, `dataKey`, `color` and `value`. A `color` from the [palette](/theming#series-colors) is a `var()`: use it in CSS;
 - `let-label="label"`: the datum's label along x;
 - `let-datum="datum"` and `let-index="index"`: the datum itself, and its index in the data. The datum is typed as any row: read a field of yours as `$any(datum).solar`, or in a method that knows your row's type.
 

@@ -30,10 +30,10 @@ It's deliberately focused: a few kinds of chart, drawn in SVG. If you need many 
 - 🏷️ A [legend](/parts/general/legend) along any edge of the chart or anywhere on the page, which can hide or show a series on a click
 - 🧱 [Layers of your own](/parts/cartesian/layers): draw in the chart's svg, by its plot area and scales
 - 📐 [Sizing](/sizing): a chart fills its container and follows its size, or takes a fixed width and height
-- 🎨 [Theming](/theming): light and dark, with the colors as CSS custom properties
+- 🎨 [Theming](/theming): light and dark, and a palette for the series, with the colors as CSS custom properties
 - 🖥️ [Server rendering](/sizing#before-its-measured): a chart draws at a set size until the browser can measure it
 
-Not here yet: pie charts, stacks that add up to 100%, horizontal bars, a palette of series colors, animations and keyboard access to the data. The plan is in the [issues](https://github.com/dhutaryan/ngx-mira-charts/issues).
+Not here yet: pie charts, stacks that add up to 100%, horizontal bars, animations and keyboard access to the data. The plan is in the [issues](https://github.com/dhutaryan/ngx-mira-charts/issues).
 
 ## A quick taste
 
@@ -94,7 +94,7 @@ export class SolarChart {
 
 Parts are drawn in the order they're written, so the grid goes first and the lines over it, and the bigger dot that marks the value under the pointer over all the lines; the tooltip is laid over the svg, wherever it's written.
 
-A bar chart takes the same parts. Write `<mira-bar-chart>` instead, and a `<mira-bar>` for each series, with its color as `fill` (import `MiraBarChart` and `MiraBar`):
+A bar chart takes the same parts. Write `<mira-bar-chart>` instead, and a `<mira-bar>` for each series, with its color as `fill`, or without one for a color from the palette (import `MiraBarChart` and `MiraBar`):
 
 ```html
 <mira-bar-chart [data]="day" ariaLabel="Solar output and usage, kW">

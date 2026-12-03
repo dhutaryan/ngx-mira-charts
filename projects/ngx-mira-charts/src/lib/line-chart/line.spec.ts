@@ -156,10 +156,21 @@ describe('MiraLine', () => {
     )
   })
 
-  it('draws in #3182bd by default', async () => {
-    const { svg } = await render()
+  it("draws in the palette's first color by default: the line, its dots and its bigger dot", async () => {
+    const rendered = await render()
 
-    expect(curveOf(svg)?.getAttribute('stroke')).toBe('#3182bd')
+    await pointAt(rendered, 200, 100)
+
+    const curve = curveOf(rendered.svg) as Element
+    const fills = (name: string): Array<string | null> =>
+      circlesOf(rendered.svg, name).map((dot) => dot.getAttribute('fill'))
+
+    expect([
+      curve.getAttribute('stroke'),
+      ...fills('mira-line-dot'),
+      ...fills('mira-active-dot'),
+    ]).toEqual(new Array(5).fill('var(--_mira-palette-color-1)'))
+    expect(getComputedStyle(curve).stroke).toBe('rgb(37, 125, 224)')
   })
 
   it('draws a stroke 2px wide, and fills nothing', async () => {

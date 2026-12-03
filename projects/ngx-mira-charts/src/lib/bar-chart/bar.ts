@@ -50,7 +50,7 @@ type Slot = {
   ],
   template: `
     <ng-template miraLayerContent>
-      <svg:g class="mira-bar" [attr.fill]="fill()">
+      <svg:g class="mira-bar" [attr.fill]="color()">
         @for (bar of bars(); track bar.index) {
           <svg:rect
             [attr.x]="bar.x"
@@ -64,10 +64,18 @@ type Slot = {
   `,
 })
 export class MiraBar extends MiraSeries {
-  /** The color of the bars, `#3182bd` by default. */
-  readonly fill = input('#3182bd')
-  /** The bars' color, for the tooltip and the legend. Set it with `fill`. */
-  override readonly color: Signal<string> = this.fill
+  /**
+   * The color of the bars. Unset, they take one from the chart's palette.
+   */
+  readonly fill = input<string>()
+  /** The bars' own color, their `fill`. */
+  override readonly ownColor: Signal<string | undefined> = this.fill
+
+  /** The bars' color: their `fill`, or the one the palette gives them. */
+  override readonly color: Signal<string> = computed(
+    () => this.fill() || (this.#chart.palette().get(this) ?? ''),
+  )
+
   /** A square marks the bars in the legend. */
   override readonly legendIcon: LegendIcon = 'square'
 

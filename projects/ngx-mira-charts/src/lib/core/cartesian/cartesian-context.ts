@@ -105,6 +105,18 @@ export abstract class MiraCartesianContext {
   >
 
   /**
+   * The color the chart's palette gives each series without a color of its
+   * own (`MiraSeries.ownColor`), hidden ones too, as a CSS value:
+   * `var(--_mira-palette-color-1)` and on, the palette's custom properties.
+   * The series take its colors in the order they're written, and each keeps
+   * its color while it's in the chart: a series that's removed leaves its
+   * color to the next one that comes, and one that comes back is a new one,
+   * which takes the first color no series has. A series with a color of its
+   * own has no entry.
+   */
+  abstract readonly palette: Signal<ReadonlyMap<MiraSeries, string>>
+
+  /**
    * The size the chart draws at, in px: its `width` and `height`, or its
    * container's. A side the container doesn't give it, as on the server, in
    * the first frame, while it's hidden or in a container without a height, is

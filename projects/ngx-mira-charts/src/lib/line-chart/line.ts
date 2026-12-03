@@ -50,7 +50,7 @@ import { type LineCurve, type Point, linePath } from '../core/utils/path'
         <svg:path
           class="mira-line-curve"
           [attr.d]="path()"
-          [attr.stroke]="stroke()"
+          [attr.stroke]="color()"
         />
         @if (dot()) {
           @for (point of dots(); track $index) {
@@ -59,7 +59,7 @@ import { type LineCurve, type Point, linePath } from '../core/utils/path'
               r="4"
               [attr.cx]="point.x"
               [attr.cy]="point.y"
-              [attr.fill]="stroke()"
+              [attr.fill]="color()"
             />
           }
         }
@@ -67,7 +67,7 @@ import { type LineCurve, type Point, linePath } from '../core/utils/path'
     </ng-template>
     <ng-template miraTopLayerContent>
       @if (activePoint(); as point) {
-        <svg:g [miraActiveDot]="point" [color]="stroke()" />
+        <svg:g [miraActiveDot]="point" [color]="color()" />
       }
     </ng-template>
   `,
@@ -79,8 +79,11 @@ import { type LineCurve, type Point, linePath } from '../core/utils/path'
   `,
 })
 export class MiraLine extends MiraSeries {
-  /** The color of the line and of its dots, `#3182bd` by default. */
-  readonly stroke = input('#3182bd')
+  /**
+   * The color of the line and of its dots. Unset, the line takes one from
+   * the chart's palette.
+   */
+  readonly stroke = input<string>()
   /** How the line goes from one value to the next, `'linear'` by default. */
   readonly curve = input<LineCurve>('linear')
   /** Whether to mark each value with a dot. On by default. */
@@ -92,8 +95,14 @@ export class MiraLine extends MiraSeries {
    */
   readonly activeDot = input(true, { transform: booleanAttribute })
 
-  /** The line's color, for the tooltip and the legend. Set it with `stroke`. */
-  override readonly color: Signal<string> = this.stroke
+  /** The line's own color, its `stroke`. */
+  override readonly ownColor: Signal<string | undefined> = this.stroke
+
+  /** The line's color: its `stroke`, or the one the palette gives it. */
+  override readonly color: Signal<string> = computed(
+    () => this.stroke() || (this.#chart.palette().get(this) ?? ''),
+  )
+
   /** A stretch of line marks the line in the legend. */
   override readonly legendIcon: LegendIcon = 'line'
 

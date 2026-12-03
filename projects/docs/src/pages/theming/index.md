@@ -3,13 +3,14 @@ A chart takes its colors from CSS custom properties, which you set anywhere abov
 - `--mira-axis-color`: the axes' lines and labels, and a hidden series' item in the legend;
 - `--mira-grid-color`: the grid, and the tooltip's border;
 - `--mira-cursor-color`: the cursor, which is a line or, in a bar chart, a band in this color at 25% opacity;
-- `--mira-background`: what's behind the chart, for the ring around the dot under the pointer, and the tooltip's box.
+- `--mira-background`: what's behind the chart, for the ring around the dot under the pointer, and the tooltip's box;
+- `--mira-palette-color-1` to `--mira-palette-color-8`: the colors of the series, as [Series colors](/theming#series-colors) says.
 
 The [tooltip](/parts/general/tooltip#colors-and-size) takes the chart's `color` for its text. Its box and border can have colors of their own, apart from the chart's: `--mira-tooltip-background` and `--mira-tooltip-border-color`. The [legend](/parts/general/legend#colors-and-size) takes the `color` around it for its text, and can gray a hidden series' item apart from the axes: `--mira-legend-inactive-color`.
 
 The text of the tooltip and of the legend is `--mira-font-size`, `0.75rem` by default, so it follows the font size a reader sets in the browser. An app whose root font isn't 16px, as with `html { font-size: 62.5% }`, sets it once to suit.
 
-A series has a color of its own: `stroke` on a `<mira-line>`, and `fill` on a `<mira-bar>`. Here a chart sits on a dark blue card, with all four properties set to suit it, and `color` too, for the tooltip's text.
+A series takes a color from the [palette](/theming#series-colors), unless it has one of its own: `stroke` on a `<mira-line>` or a `<mira-area>`, and `fill` on a `<mira-bar>`. Here a chart sits on a dark blue card, with the axis, grid, cursor and background colors set to suit it, and `color` too, for the tooltip's text.
 
 {{ NgDocActions.demo("ThemingCardDemo") }}
 
@@ -30,6 +31,38 @@ If your app switches to its dark theme with a class rather than with `color-sche
   color-scheme: light dark;
 }
 ```
+
+## Series colors
+
+A series without a color of its own takes one from the palette: eight colors, given to the series in the order they're written, each with a step of its own for the dark. Next to each other, in this order, they stay apart for readers who can't tell red from green too. Here none of the bars has a `fill`:
+
+{{ NgDocActions.demo("ThemingPaletteDemo") }}
+
+Each series keeps its color while it's in the chart. A hidden series keeps it too, and has it again once it's shown; meanwhile its item in the legend is gray. A series that's taken out, as the button takes cooking out, leaves its color to the next one that comes, and one that comes back is a new one: it takes the first color no series has, which for cooking here is its own again, as no series came in between. A series with a color of its own takes none from the palette, so the series after it go on from the color before.
+
+The palette's colors are CSS custom properties too, `--mira-palette-color-1` to `--mira-palette-color-8`. Set your own, with a step for the dark through `light-dark()` where a color needs one. Browsers without `light-dark()` can't read such a value, and draw no color at all: for them, set the plain light color first, and the `light-dark()` one under `@supports (color: light-dark(#000, #fff))`, as the theme does.
+
+```css
+:root {
+  --mira-palette-color-1: light-dark(#1d4ed8, #60a5fa);
+  --mira-palette-color-2: light-dark(#c2410c, #fb923c);
+}
+```
+
+Past the eighth, a series takes `--mira-palette-color-9` and on where they're set, and the palette's colors from the first again where they aren't. These four go on from the eight, checked along with them:
+
+```css
+:root {
+  --mira-palette-color-9: #0891b2;
+  --mira-palette-color-10: light-dark(#9f1239, #e11d48);
+  --mira-palette-color-11: light-dark(#6b21a8, #9333ea);
+  --mira-palette-color-12: light-dark(#92400e, #b45309);
+}
+```
+
+Set them on an element around the chart and any legend out of it, as `:root` is: set on the chart alone, they don't reach a [legend out of the chart](/parts/general/legend#a-legend-out-of-the-chart). In a template of your own, a color from the palette comes as a `var()`, the `color` of a `LegendItem` or a `TooltipItem`, which takes its value in the chart and in its legend: use it in CSS there, as the legend's icons and the tooltip's swatches do.
+
+Four of the light colors, the orange, the aqua, the yellow and the pink, stand at less than 3:1 against white, so a thin line in one of them is faint on a white page: where a series has to stand out, give it a color of your own.
 
 ## The background
 

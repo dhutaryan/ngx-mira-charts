@@ -24,6 +24,17 @@
   }
 }
 
+// #11: four colors of the app's own, past the palette's eight: cyan, which
+// holds on both, and crimson, purple and brown, each with a step for the
+// dark. Checked along with the eight for readers who can't tell red from
+// green.
+.palette-app-colors {
+  --mira-palette-color-9: #0891b2;
+  --mira-palette-color-10: light-dark(#9f1239, #e11d48);
+  --mira-palette-color-11: light-dark(#6b21a8, #9333ea);
+  --mira-palette-color-12: light-dark(#92400e, #b45309);
+}
+
 // #30: a box to drag narrower by its corner. Resizing needs an overflow other
 // than visible: a scrollbar shows the charts that don't fit.
 .sizing {

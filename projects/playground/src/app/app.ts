@@ -211,6 +211,33 @@ const DAY_PARTS = [
   { hour: '22', fromSolar: 0, fromGrid: 0.9 },
 ]
 
+// #11: the series of a busy chart, none with a color of its own. The first
+// four are drawn from the start; solar and wind come and go; the last seven
+// take the chart past the palette's eight.
+const PALETTE_BASE = ['usage', 'grid', 'battery'] as const
+const PALETTE_MORE = [
+  'heat',
+  'car',
+  'pool',
+  'garden',
+  'office',
+  'kitchen',
+  'garage',
+] as const
+
+// A value for each of them over half a year, in kWh, apart enough to tell.
+const PALETTE_DATA = ['Jan', 'Mar', 'May', 'Jul', 'Sep', 'Nov'].map(
+  (month, row) => ({
+    month,
+    ...Object.fromEntries(
+      ['solar', ...PALETTE_BASE, 'wind', ...PALETTE_MORE].map((key, series) => [
+        key,
+        Math.round(120 + 60 * Math.sin(row * 0.9 + series * 1.3) + series * 25),
+      ]),
+    ),
+  }),
+)
+
 // About the spread of the sample, below zero as well as above.
 function randomValue(): number {
   return Math.round(Math.random() * 14_000) - 4_000
@@ -291,6 +318,25 @@ export class App {
    * only usage does.
    */
   protected readonly lastYearDot = signal(false)
+  /** #11: whether solar, the first series, is in the charts. */
+  protected readonly paletteSolar = signal(true)
+  /** #11: whether wind is in the charts, after battery. */
+  protected readonly paletteWind = signal(false)
+  /** #11: usage in a gray of its own, or in a color from the palette. */
+  protected readonly paletteGray = signal(false)
+  /** #11: seven more series, past the palette's eight. */
+  protected readonly paletteMore = signal(false)
+  /** #11: the app's colors 9 to 12, or the palette's from the first again. */
+  protected readonly paletteAppColors = signal(false)
+  protected readonly paletteData = PALETTE_DATA
+
+  /** #11: the series of the palette's charts, in the order they're written. */
+  protected readonly paletteKeys = computed(() => [
+    ...(this.paletteSolar() ? ['solar'] : []),
+    ...PALETTE_BASE,
+    ...(this.paletteWind() ? ['wind'] : []),
+    ...(this.paletteMore() ? PALETTE_MORE : []),
+  ])
 
   protected readonly legendPlace = computed(
     () => LEGEND_PLACES[this.legendPlaceIndex()],

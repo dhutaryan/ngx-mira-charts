@@ -630,6 +630,73 @@
     </figure>
   </div>
 
+  <h2>Palette (#11)</h2>
+  <p>
+    No series here has a color of its own: each takes one from the palette, in
+    the order they're written, and keeps it while it's in the chart, hidden too.
+    One that's removed leaves its color to the next one that comes. Try the
+    theme button at the top too.
+  </p>
+
+  <button type="button" (click)="paletteSolar.set(!paletteSolar())">
+    solar: {{ paletteSolar() ? 'in' : 'removed' }}
+  </button>
+  <button type="button" (click)="paletteWind.set(!paletteWind())">
+    wind: {{ paletteWind() ? 'in' : 'removed' }}
+  </button>
+  <button type="button" (click)="paletteGray.set(!paletteGray())">
+    usage: {{ paletteGray() ? 'gray, its own' : 'from the palette' }}
+  </button>
+  <button type="button" (click)="paletteMore.set(!paletteMore())">
+    seven more series: {{ paletteMore() ? 'in' : 'removed' }}
+  </button>
+  <button type="button" (click)="paletteAppColors.set(!paletteAppColors())">
+    colors 9 to 12:
+    {{ paletteAppColors() ? "the app's" : 'from the first again' }}
+  </button>
+
+  <div class="stacks" [class.palette-app-colors]="paletteAppColors()">
+    <figure>
+      <figcaption>
+        1. Lines, with a legend that hides a series on a click
+      </figcaption>
+      <mira-line-chart [data]="paletteData" [height]="260">
+        <mira-cartesian-grid strokeDasharray="3 3" />
+        <mira-cursor />
+        <mira-x-axis dataKey="month" />
+        <mira-y-axis />
+        @for (key of paletteKeys(); track key) {
+          <mira-line
+            [dataKey]="key"
+            [stroke]="key === 'usage' && paletteGray() ? '#6b7280' : undefined"
+          />
+        }
+        <mira-tooltip />
+        <mira-legend toggleable />
+      </mira-line-chart>
+    </figure>
+
+    <figure>
+      <figcaption>
+        2. The same series as bars, in a chart of their own
+      </figcaption>
+      <mira-bar-chart [data]="paletteData" [height]="260">
+        <mira-cartesian-grid strokeDasharray="3 3" />
+        <mira-cursor />
+        <mira-x-axis dataKey="month" />
+        <mira-y-axis />
+        @for (key of paletteKeys(); track key) {
+          <mira-bar
+            [dataKey]="key"
+            [fill]="key === 'usage' && paletteGray() ? '#6b7280' : undefined"
+          />
+        }
+        <mira-tooltip />
+        <mira-legend toggleable />
+      </mira-bar-chart>
+    </figure>
+  </div>
+
   <h2>Grid and flex (#30)</h2>
   <p>
     Drag the box's corner: every chart follows it, narrower as well as wider, in

@@ -429,17 +429,24 @@ describe('MiraBar', () => {
     })
   })
 
-  it('fills its bars with #3182bd by default, or with its fill', async () => {
+  it("fills its bars with its fill, or else with the palette's first color free", async () => {
+    // usage's fill takes no color from the palette, so solar gets its first;
+    // an empty fill is none.
     const rendered = await render(`
-      <mira-bar dataKey="solar" />
       <mira-bar dataKey="usage" fill="#3b82f6" />
+      <mira-bar dataKey="solar" />
+      <mira-bar dataKey="solar" fill="" />
     `)
 
     expect(
       Array.from(rendered.svg.querySelectorAll('g.mira-bar'), (group) =>
         group.getAttribute('fill'),
       ),
-    ).toEqual(['#3182bd', '#3b82f6'])
+    ).toEqual([
+      '#3b82f6',
+      'var(--_mira-palette-color-1)',
+      'var(--_mira-palette-color-2)',
+    ])
   })
 
   it('draws again as the data changes', async () => {

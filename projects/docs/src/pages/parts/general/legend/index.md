@@ -39,7 +39,7 @@ The legend's text takes the `color` around it. Two CSS custom properties, set an
 
 Write a template inside the legend, an `<ng-template miraLegendItemContent>`, and it shows in each item instead of the icon and the name. The item stays the legend's: in a toggleable legend, the click and the keys stay the same, and screen readers still hear a toggle button, pressed while its series shows. A hidden series' item takes the gray, which your template can keep, or set a look of its own from `item.hidden`. Import `MiraLegendItemContent` along with `MiraLegend`: without it, the template goes unnoticed, and the legend shows its own items.
 
-The template's context is typed: `let-item` is a `LegendItem`, with the series' `name`, `color`, `icon` and `hidden`.
+The template's context is typed: `let-item` is a `LegendItem`, with the series' `name`, `color`, `icon` and `hidden`. A `color` from the [palette](/theming#series-colors) is a `var()`: use it in CSS, as here.
 
 Screen readers read the template's text out, as the button's name in a toggleable legend, so:
 
@@ -60,7 +60,7 @@ To put the legend somewhere else on the page, in a header say, give the chart a 
 <mira-line-chart #chart [data]="day">…</mira-line-chart>
 ```
 
-There the legend is a block of the page, where you write it, and the chart leaves it no room. Its `position` only picks its layout: rows for `'top'` and `'bottom'`, a column for `'left'` and `'right'`. Its colors come from above it, as in a chart.
+There the legend is a block of the page, where you write it, and the chart leaves it no room. Its `position` only picks its layout: rows for `'top'` and `'bottom'`, a column for `'left'` and `'right'`. Its colors come from above it, as in a chart, the [palette's](/theming#series-colors) too: set them on an element around both, or the legend shows the palette's own colors where the chart shows yours.
 
 Out of the chart, nothing tells screen readers which chart the list belongs to: wrap it in a group with a name, `<div role="group" aria-label="…">`, as here.
 

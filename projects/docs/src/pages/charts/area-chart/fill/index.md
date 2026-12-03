@@ -1,4 +1,4 @@
-An area is filled in its `stroke`'s color, at an opacity of 0.1 by default: a wash that keeps the grid, and the areas behind it, in sight. `fill` gives the area a color of its own, and `fillOpacity` sets how opaque it is, from 0 to 1. The area's line, and its dots with `dot`, keep the `stroke`, and so does its mark in the tooltip and the legend.
+An area is filled in its line's color, its `stroke` or one from the [palette](/theming#series-colors), at an opacity of 0.1 by default: a wash that keeps the grid, and the areas behind it, in sight. `fill` paints the area in another color than its line, and `fillOpacity` sets how opaque it is, from 0 to 1. The area's line, and its dots with `dot`, keep the line's color, and so does its mark in the tooltip and the legend: an area with a `fill` but no `stroke` still takes its line's color from the palette.
 
 ## Gradient
 

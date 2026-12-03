@@ -6,6 +6,7 @@ import {
   pointAt,
   renderChart,
 } from '../../../spec-helpers/chart'
+import type { MiraCartesianContext } from './cartesian-context'
 
 // The base of every chart with an x and a y axis, through the line chart.
 
@@ -514,6 +515,347 @@ describe('MiraCartesianChart', () => {
         end: 120,
       })
       expect(tickValues(chart.yTicks())).toEqual([0, 20, 40, 60, 80, 100, 120])
+    })
+  })
+
+  describe('palette', () => {
+    const data = [
+      { a: 1, b: 2, c: 3, d: 4 },
+      { a: 2, b: 3, c: 4, d: 5 },
+    ]
+
+    // Ten keys, and two data with a value under each, for many series.
+    const keys = Array.from({ length: 10 }, (_, index) => `k${index + 1}`)
+    const many = [1, 2].map((value) =>
+      Object.fromEntries(keys.map((key) => [key, value])),
+    )
+
+    // The palette's color of each series, in the order they're written:
+    // undefined for one it gives none.
+    function paletteOf(chart: MiraCartesianContext): Array<string | undefined> {
+      return chart.series().map((series) => chart.palette().get(series))
+    }
+
+    // The color each line is drawn in, as the page paints it.
+    function strokesOf(svg: SVGSVGElement): string[] {
+      return Array.from(
+        svg.querySelectorAll('path.mira-line-curve'),
+        (path) => getComputedStyle(path).stroke,
+      )
+    }
+
+    // The theme's colors of the palette at these places, from 1.
+    function own(...slots: number[]): string[] {
+      return slots.map((slot) => `var(--_mira-palette-color-${slot})`)
+    }
+
+    it('gives the series its colors in the order they are written, and they draw in them', async () => {
+      const { chart } = await renderChart(
+        `
+          <mira-line-chart [data]="data" [width]="400" [height]="200">
+            <mira-line dataKey="a" />
+            <mira-line dataKey="b" />
+            <mira-area dataKey="c" />
+          </mira-line-chart>
+        `,
+        { data },
+      )
+
+      expect(paletteOf(chart)).toEqual(own(1, 2, 3))
+      expect(chart.series().map((series) => series.color())).toEqual(
+        own(1, 2, 3),
+      )
+    })
+
+    for (const [scheme, colors] of [
+      [
+        'light',
+        [
+          'rgb(37, 125, 224)',
+          'rgb(244, 114, 48)',
+          'rgb(0, 184, 148)',
+          'rgb(242, 166, 0)',
+          'rgb(238, 127, 172)',
+          'rgb(0, 138, 23)',
+          'rgb(106, 76, 226)',
+          'rgb(236, 70, 71)',
+        ],
+      ],
+      [
+        'dark',
+        [
+          'rgb(51, 140, 237)',
+          'rgb(231, 102, 36)',
+          'rgb(0, 168, 136)',
+          'rgb(210, 142, 5)',
+          'rgb(226, 77, 139)',
+          'rgb(10, 172, 35)',
+          'rgb(152, 135, 239)',
+          'rgb(235, 98, 99)',
+        ],
+      ],
+    ] as const) {
+      it(`draws eight series in its eight colors, on a ${scheme} page`, async () => {
+        const { svg } = await renderChart(
+          `
+            <div [style]="style">
+              <mira-line-chart [data]="many" [width]="400" [height]="200">
+                @for (key of keys; track key) {
+                  <mira-line [dataKey]="key" />
+                }
+              </mira-line-chart>
+            </div>
+          `,
+          { many, keys: keys.slice(0, 8), style: `color-scheme: ${scheme}` },
+        )
+
+        expect(strokesOf(svg)).toEqual([...colors])
+      })
+    }
+
+    it("takes an app's eight colors in place of its own", async () => {
+      // rgb(1, 1, 1) for the first, rgb(2, 2, 2) for the second, and on.
+      const grays = keys.slice(0, 8).map((_, index) => {
+        const value = index + 1
+
+        return `rgb(${value}, ${value}, ${value})`
+      })
+      const { svg } = await renderChart(
+        `
+          <div [style]="style">
+            <mira-line-chart [data]="many" [width]="400" [height]="200">
+              @for (key of keys; track key) {
+                <mira-line [dataKey]="key" />
+              }
+            </mira-line-chart>
+          </div>
+        `,
+        {
+          many,
+          keys: keys.slice(0, 8),
+          style: grays
+            .map((gray, index) => `--mira-palette-color-${index + 1}: ${gray}`)
+            .join('; '),
+        },
+      )
+
+      expect(strokesOf(svg)).toEqual(grays)
+    })
+
+    it('takes --mira-palette-color-9 and on past the eighth series, and its colors from the first again where they are unset', async () => {
+      const { chart, svg } = await renderChart(
+        `
+          <div style="--mira-palette-color-9: rgb(1, 2, 3)">
+            <mira-line-chart [data]="many" [width]="400" [height]="200">
+              @for (key of keys; track key) {
+                <mira-line [dataKey]="key" />
+              }
+            </mira-line-chart>
+          </div>
+        `,
+        { many, keys },
+      )
+
+      expect(paletteOf(chart).slice(7)).toEqual([
+        'var(--_mira-palette-color-8)',
+        'var(--mira-palette-color-9, var(--_mira-palette-color-1))',
+        'var(--mira-palette-color-10, var(--_mira-palette-color-2))',
+      ])
+      expect(strokesOf(svg).slice(7)).toEqual([
+        'rgb(236, 70, 71)',
+        'rgb(1, 2, 3)',
+        'rgb(244, 114, 48)',
+      ])
+    })
+
+    it('gives a series with a color of its own none, and goes on from the series before it', async () => {
+      const { chart } = await renderChart(
+        `
+          <mira-line-chart [data]="data" [width]="400" [height]="200">
+            <mira-line dataKey="a" stroke="#6b7280" />
+            <mira-line dataKey="b" />
+            <mira-area dataKey="c" stroke="#d97706" />
+            <mira-area dataKey="d" fill="#fde68a" />
+            <mira-line dataKey="a" stroke="" />
+          </mira-line-chart>
+        `,
+        { data },
+      )
+
+      // An area's own color is its line's: one with a fill only takes a
+      // color for its line; and an empty color is none.
+      expect(paletteOf(chart)).toEqual([
+        undefined,
+        ...own(1),
+        undefined,
+        ...own(2, 3),
+      ])
+      expect(chart.series().map((series) => series.color())).toEqual([
+        '#6b7280',
+        ...own(1),
+        '#d97706',
+        ...own(2, 3),
+      ])
+    })
+
+    it('keeps the colors as a series is hidden', async () => {
+      const bHidden = signal(false)
+      const rendered = await renderChart(
+        `
+          <mira-line-chart [data]="data" [width]="400" [height]="200">
+            <mira-line dataKey="a" />
+            <mira-line dataKey="b" [hidden]="bHidden()" />
+            <mira-line dataKey="c" />
+          </mira-line-chart>
+        `,
+        { data, bHidden },
+      )
+
+      bHidden.set(true)
+      await rendered.fixture.whenStable()
+
+      expect(paletteOf(rendered.chart)).toEqual(own(1, 2, 3))
+      expect(strokesOf(rendered.svg)).toEqual([
+        'rgb(37, 125, 224)',
+        'rgb(0, 184, 148)',
+      ])
+    })
+
+    it('keeps the colors as a series is removed, and gives the next one to come the first color no series has', async () => {
+      const withB = signal(true)
+      const withD = signal(false)
+      const rendered = await renderChart(
+        `
+          <mira-line-chart [data]="data" [width]="400" [height]="200">
+            <mira-line dataKey="a" />
+            @if (withB()) {
+              <mira-line dataKey="b" />
+            }
+            <mira-line dataKey="c" />
+            @if (withD()) {
+              <mira-line dataKey="d" />
+            }
+          </mira-line-chart>
+        `,
+        { data, withB, withD },
+      )
+
+      withB.set(false)
+      await rendered.fixture.whenStable()
+
+      expect(paletteOf(rendered.chart)).toEqual(own(1, 3))
+
+      withD.set(true)
+      await rendered.fixture.whenStable()
+
+      // d, written after c, takes the color b left.
+      expect(paletteOf(rendered.chart)).toEqual(own(1, 3, 2))
+
+      withB.set(true)
+      await rendered.fixture.whenStable()
+
+      // b, back, is a new series: it takes the first color none has.
+      expect(paletteOf(rendered.chart)).toEqual(own(1, 4, 3, 2))
+    })
+
+    it('goes on from the color before a series whose own color is bound, with a legend written before it', async () => {
+      // The legend reads the colors before a's stroke is bound.
+      const { chart } = await renderChart(
+        `
+          <mira-line-chart [data]="data" [width]="400" [height]="200">
+            @if (on) {
+              <mira-legend position="top" />
+            }
+            @if (on) {
+              <mira-line dataKey="a" [stroke]="gray" />
+            }
+            <mira-line dataKey="b" />
+          </mira-line-chart>
+        `,
+        { data, on: true, gray: '#6b7280' },
+      )
+
+      expect(paletteOf(chart)).toEqual([undefined, ...own(1)])
+    })
+
+    it('goes on from the color before a series whose own color is bound, with a legend out of the chart written before it', async () => {
+      const { chart, fixture } = await renderChart(
+        `
+          @if (on) {
+            <header><mira-legend [for]="chart" /></header>
+          }
+          <mira-line-chart #chart [data]="data" [width]="400" [height]="200">
+            <mira-line dataKey="d" />
+            @for (key of keys; track key) {
+              <mira-line
+                [dataKey]="key"
+                [stroke]="key === 'a' ? '#6b7280' : undefined"
+              />
+            }
+          </mira-line-chart>
+        `,
+        { data, on: true, keys: ['a', 'b', 'c'] },
+      )
+      const icons = Array.from(
+        (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>(
+          'header .mira-legend-icon',
+        ),
+        (icon) => icon.style.color,
+      )
+
+      expect(paletteOf(chart)).toEqual([...own(1), undefined, ...own(2, 3)])
+      expect(icons).toEqual([...own(1), 'rgb(107, 114, 128)', ...own(2, 3)])
+    })
+
+    it('goes on from the color before as a series with its own color comes along with one without', async () => {
+      const more = signal(false)
+      const rendered = await renderChart(
+        `
+          <mira-line-chart [data]="data" [width]="400" [height]="200">
+            @if (on) {
+              <mira-legend position="top" />
+            }
+            <mira-line dataKey="d" />
+            @if (more()) {
+              <mira-line dataKey="a" [stroke]="gray" />
+              <mira-line dataKey="b" />
+            }
+          </mira-line-chart>
+        `,
+        { data, on: true, more, gray: '#6b7280' },
+      )
+
+      more.set(true)
+      await rendered.fixture.whenStable()
+
+      expect(paletteOf(rendered.chart)).toEqual([
+        ...own(1),
+        undefined,
+        ...own(2),
+      ])
+    })
+
+    it('takes its color back from a series once it has one of its own, and gives it one again once it has none', async () => {
+      const stroke = signal<string | undefined>(undefined)
+      const rendered = await renderChart(
+        `
+          <mira-line-chart [data]="data" [width]="400" [height]="200">
+            <mira-line dataKey="a" [stroke]="stroke()" />
+            <mira-line dataKey="b" />
+          </mira-line-chart>
+        `,
+        { data, stroke },
+      )
+
+      stroke.set('#6b7280')
+      await rendered.fixture.whenStable()
+
+      expect(paletteOf(rendered.chart)).toEqual([undefined, ...own(2)])
+
+      stroke.set(undefined)
+      await rendered.fixture.whenStable()
+
+      expect(paletteOf(rendered.chart)).toEqual(own(1, 2))
     })
   })
 

@@ -75,6 +75,7 @@ Each value of `MiraCartesianContext` is a signal, and its places are in px withi
 - `xBandwidth?.()`: the width of each datum's band in a bar chart, and undefined in a line or an area chart;
 - `data()`, `series()` and `visibleSeries()`: the rows, the series, and the series that aren't hidden;
 - `spans()`: where each visible series' values sit along y, a map from each series of `visibleSeries()` to a `Span` per datum: its `value`, the `start` it rests on, zero or the end of the values before it in its stack, and its `end`, for `yScale()` to place. A span is null where a series alone has no value, and throughout for a series in a stack with no value at all; where a series in a stack has no value, its span has a null `value` and no height. A hidden series has no entry;
+- `palette()`: the color the [palette](/theming#series-colors) gives each series without a color of its own, a map from the series to a `var()`. Hidden series keep theirs; a series with a color of its own has no entry;
 - `active()`: the datum under the pointer, with its `index`, its row as `datum`, its `x` and its `label`, or null; `activeIndex()` is its index alone;
 - `pointer()`: where the pointer last moved over the svg, or null once it's left.
 

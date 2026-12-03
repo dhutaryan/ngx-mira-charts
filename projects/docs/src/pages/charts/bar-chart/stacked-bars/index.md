@@ -5,7 +5,7 @@ Give bars the same `stackId`, and they stand on each other in one place of the b
 <mira-bar dataKey="fromGrid" stackId="energy" fill="#3b82f6" />
 ```
 
-Here what a home used each month, in kWh, is split in two: the amber part came from its solar panels, and the blue part from the grid, so each bar is the month's usage. The tooltip shows each part's own value, not the sum. Give each bar of a stack a `fill` of its own: bars share one by default, and a stack of them would read as a single bar.
+Here what a home used each month, in kWh, is split in two: the amber part came from its solar panels, and the blue part from the grid, so each bar is the month's usage. The tooltip shows each part's own value, not the sum. Bars without a `fill` each take a different color from the [palette](/theming#series-colors), so the parts of a stack stay apart.
 
 {{ NgDocActions.demo("BarStackedDemo") }}
 

@@ -4,6 +4,7 @@ import {
   ElementRef,
   type Signal,
   afterNextRender,
+  afterRenderEffect,
   computed,
   contentChild,
   contentChildren,
@@ -11,14 +12,16 @@ import {
   input,
   numberAttribute,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core'
 
 import { MiraChartLayer } from '../chart-layer'
 import { MiraSeries } from '../series'
-import { CHART_THEME } from '../theme'
+import { CHART_THEME, paletteColor } from '../theme'
 import type { ChartDatum, ChartMargin, ChartSize } from '../types'
 import { valueAt } from '../utils/data'
+import { paletteSlots } from '../utils/palette'
 import type { Point } from '../utils/path'
 import { linearScale, linearTicks, nearestIndex } from '../utils/scale'
 import { type Span, stackSpans } from '../utils/stack'
@@ -142,12 +145,19 @@ const FALLBACK_SIZE: ChartSize = { width: 600, height: 300 }
  *   under the pointer, and the tooltip's box unless it has one of its own.
  *   `Canvas` by default, the browser's own background for the scheme: set it
  *   wherever what's behind the chart has another color, a card or the page
- *   itself.
+ *   itself;
+ * - `--mira-palette-color-1` to `--mira-palette-color-8`: the colors of the
+ *   series without one of their own, in the order they're written. A series
+ *   keeps its color while it's in the chart, hidden too, and one that's
+ *   removed leaves its color to the next one that comes. Past the eighth, a
+ *   series takes `--mira-palette-color-9` and on where they're set, and the
+ *   colors from the first again where they aren't.
  *
  * Unset, they suit the `color-scheme` the chart is in: light by default, dark
- * under `color-scheme: dark`, and the system's under `light dark`. A line's
- * own color is its `stroke`, a bar's its `fill`, and an area's its `stroke`
- * and `fill`.
+ * under `color-scheme: dark`, and the system's under `light dark`. A series'
+ * own color, a line's or an area's `stroke` and a bar's `fill`, goes before
+ * the palette, and takes no color from it; an area's `fill` only paints its
+ * area.
  */
 @Directive({
   host: {
@@ -309,6 +319,17 @@ export abstract class MiraCartesianChart implements MiraCartesianContext {
     return new Map(series.map((item, index) => [item, spans[index]]))
   })
 
+  // Each series' slot, as the color the theme or the app gives it.
+  readonly palette = computed<ReadonlyMap<MiraSeries, string>>(
+    () =>
+      new Map(
+        Array.from(this.#paletteSlots(), ([series, slot]) => [
+          series,
+          paletteColor(slot),
+        ]),
+      ),
+  )
+
   // The kind of chart's call.
   abstract readonly xPositions: Signal<readonly number[]>
 
@@ -341,6 +362,22 @@ export abstract class MiraCartesianChart implements MiraCartesianContext {
   // The pointer in the svg's own px, while it's over the svg.
   readonly #pointer = signal<Point | null>(null)
 
+  // The palette's slot of each series without a color of its own, hidden
+  // ones too. It goes on from the slots the chart last drew, so each series
+  // keeps its own while it's in the chart, and a read in the middle of a
+  // change leaves nothing behind: a legend written before a series reads the
+  // colors before the series' own color is bound. Read untracked: drawing the
+  // slots doesn't change them.
+  readonly #paletteSlots = computed(() =>
+    paletteSlots(
+      this.series().filter((series) => !series.ownColor()),
+      untracked(this.#drawnSlots),
+    ),
+  )
+
+  // The slots as the chart last drew them.
+  readonly #drawnSlots = signal<ReadonlyMap<MiraSeries, number>>(new Map())
+
   // The ends of the visible series' spans, and zero, rounded out to round
   // ticks. Their starts can't reach further: each is zero, or another end.
   readonly #yNice = computed(() => {
@@ -365,6 +402,11 @@ export abstract class MiraCartesianChart implements MiraCartesianContext {
   constructor() {
     const element = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement
     const destroyRef = inject(DestroyRef)
+
+    // Once drawn, the slots are what the next change goes on from. In the
+    // browser only, as every hook after a render: on the server, the series
+    // take the slots in the order they're written, as on a first render.
+    afterRenderEffect(() => this.#drawnSlots.set(this.#paletteSlots()))
 
     // In the browser only: on the server there's no layout to measure, and no
     // pointer.

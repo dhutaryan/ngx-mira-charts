@@ -32,7 +32,10 @@ export type TooltipItem = {
   readonly dataKey: string
   /** The value, as it is in the data. */
   readonly value: number
-  /** The series' color. */
+  /**
+   * The series' color: its own, or a `var()` of the palette's custom
+   * properties, so use it in CSS, as the tooltip's own swatches do.
+   */
   readonly color: string
 }
 
