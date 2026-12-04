@@ -9,7 +9,9 @@ import {
 } from '@angular/core'
 
 import { MiraCartesianContext } from '../core/cartesian/cartesian-context'
+import { injectMovingPoints } from '../core/cartesian/inject-moving-points'
 import { MiraChartLayer, MiraLayerContent } from '../core/chart-layer'
+import { EnterOnce } from '../core/enter-once'
 import { type LegendIcon, MiraSeries } from '../core/series'
 
 // The room the bars leave on each side of their band, as a share of the band.
@@ -24,6 +26,15 @@ type Slot = {
   readonly width: number
 }
 
+// A datum's bar, in px within the chart's svg: its left edge, the y where its
+// value ends, the y it rests on, and its width.
+type BarPoint = {
+  readonly x: number
+  readonly y: number
+  readonly base: number
+  readonly width: number
+}
+
 /**
  * A series of bars: a bar for each datum of the chart's data, from zero to
  * the datum's value under `dataKey`, up for a value above zero and down for
@@ -34,6 +45,14 @@ type Slot = {
  * datum with no number under the key has no bar. It goes in a chart with a
  * band per datum, such as `<mira-bar-chart>`.
  *
+ * As it comes into the chart, on the first render, as its series is added or
+ * shown again, and as its datum comes or gets a value after none, a bar
+ * grows out of zero: the bars of a stack that come together grow as one,
+ * and a series that comes alone into a stack rises out of zero across the
+ * bars under it. A bar whose value goes leaves at once. As the values
+ * change, the bars move to their new places, narrower or wider as the bars
+ * beside them are shown or hidden. Neither with the chart's `animated` off.
+ *
  * @example
  * ```html
  * <mira-bar dataKey="solar" fill="#d97706" />
@@ -43,16 +62,21 @@ type Slot = {
 @Component({
   selector: 'mira-bar',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MiraLayerContent],
+  imports: [EnterOnce, MiraLayerContent],
   providers: [
     { provide: MiraChartLayer, useExisting: forwardRef(() => MiraBar) },
     { provide: MiraSeries, useExisting: forwardRef(() => MiraBar) },
   ],
   template: `
     <ng-template miraLayerContent>
-      <svg:g class="mira-bar" [attr.fill]="color()">
+      <svg:g
+        class="mira-bar"
+        [attr.fill]="color()"
+        [style.--_mira-bar-zero]="zero() + 'px'"
+      >
         @for (bar of bars(); track bar.index) {
           <svg:rect
+            miraEnterOnce
             [attr.x]="bar.x"
             [attr.y]="bar.y"
             [attr.width]="bar.width"
@@ -61,6 +85,24 @@ type Slot = {
         }
       </svg:g>
     </ng-template>
+  `,
+  styles: `
+    /* A bar grows as it comes into the chart: on the first render, as its
+       series is added or shown again, and as its datum comes or gets a value.
+       It grows out of zero, as every bar does, up for a value above it and
+       down for one below; so a stack grows as one, each bar on the one
+       before it. */
+    rect.mira-entering {
+      transform-box: view-box;
+      transform-origin: 0 var(--_mira-bar-zero);
+      animation: mira-bar-grow var(--_mira-animation-duration) ease-in-out;
+    }
+
+    @keyframes mira-bar-grow {
+      from {
+        transform: scaleY(0);
+      }
+    }
   `,
 })
 export class MiraBar extends MiraSeries {
@@ -79,31 +121,24 @@ export class MiraBar extends MiraSeries {
   /** A square marks the bars in the legend. */
   override readonly legendIcon: LegendIcon = 'square'
 
-  // A rect per datum with a value: at the bar's place in the datum's band,
-  // and from where the value rests to where it ends, whichever way that goes.
-  protected readonly bars = computed(() => {
-    const spans = this.#chart.spans().get(this) ?? []
-    const xs = this.#chart.xPositions()
-    const y = this.#chart.yScale()
-    const { offset, width } = this.#slot()
-    // The bar's left edge, from the middle of its band.
-    const fromMiddle = offset - this.#bandwidth() / 2
+  // A rect per datum with a value, as drawn now: from where the value rests
+  // to where it ends, whichever way that goes.
+  protected readonly bars = computed(() =>
+    this.#drawn().flatMap((bar, index) =>
+      bar === null
+        ? []
+        : {
+            index,
+            x: bar.x,
+            y: Math.min(bar.base, bar.y),
+            width: bar.width,
+            height: Math.abs(bar.y - bar.base),
+          },
+    ),
+  )
 
-    return spans.flatMap((span, index) => {
-      if (span === null || span.value === null) return []
-
-      const start = y(span.start)
-      const end = y(span.end)
-
-      return {
-        index,
-        x: xs[index] + fromMiddle,
-        y: Math.min(start, end),
-        width,
-        height: Math.abs(end - start),
-      }
-    })
-  })
+  // The y of zero, which the bars grow out of.
+  protected readonly zero = computed(() => this.#chart.yScale()(0))
 
   // The nearest chart: a bar in a line chart throws, even with a bar chart
   // further out.
@@ -128,6 +163,32 @@ export class MiraBar extends MiraSeries {
       this.#bandwidth(),
     )
   })
+
+  // A bar per datum, at its place in the datum's band, from where its value
+  // rests to where it ends; or null where the datum has no value.
+  readonly #points = computed<ReadonlyArray<BarPoint | null>>(() => {
+    const spans = this.#chart.spans().get(this) ?? []
+    const xs = this.#chart.xPositions()
+    const y = this.#chart.yScale()
+    const { offset, width } = this.#slot()
+    // The bar's left edge, from the middle of its band.
+    const fromMiddle = offset - this.#bandwidth() / 2
+
+    return spans.map((span, index) =>
+      span === null || span.value === null
+        ? null
+        : {
+            x: xs[index] + fromMiddle,
+            y: y(span.end),
+            base: y(span.start),
+            width,
+          },
+    )
+  })
+
+  // The bars as drawn now: on their way to `#points` while the chart moves
+  // the series.
+  readonly #drawn = injectMovingPoints(this.#points)
 }
 
 // Outside the class on purpose: a class that names itself in its own body

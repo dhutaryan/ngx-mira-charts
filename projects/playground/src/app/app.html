@@ -697,6 +697,119 @@
     </figure>
   </div>
 
+  <h2>Animations (#17)</h2>
+  <p>
+    The lines draw in along their paths as the chart first renders, through
+    their dots, which show at once, and again as a series is shown in the
+    legend. They move to their new values as the data changes, as a series is
+    hidden or shown, and as solar and wind stack or part. Nothing moves as the
+    chart resizes, or with animations off. Point at a day while they move: the
+    bigger dot stays on its line. The charts at the top move their lines too;
+    the average line jumps, as a layer of the app's own.
+  </p>
+
+  <button type="button" (click)="redrawAnimations()">draw in again</button>
+  <button type="button" (click)="randomizeDays()">new values</button>
+  <button type="button" (click)="addDay()">a day more</button>
+  <button type="button" (click)="removeDay()">a day less</button>
+  <button type="button" (click)="animationGap.set(!animationGap())">
+    solar on day 3: {{ animationGap() ? 'missing' : 'there' }}
+  </button>
+  <button type="button" (click)="animationStacked.set(!animationStacked())">
+    solar and wind: {{ animationStacked() ? 'stacked' : 'apart' }}
+  </button>
+  <button type="button" (click)="animated.set(!animated())">
+    animated: {{ animated() ? 'on' : 'off' }}
+  </button>
+  <button type="button" (click)="animationSlow.set(!animationSlow())">
+    duration: {{ animationSlow() ? '3s' : 'default, 500ms' }}
+  </button>
+  <button type="button" (click)="animationNarrow.set(!animationNarrow())">
+    width: {{ animationNarrow() ? '60%' : 'full' }}
+  </button>
+
+  <div
+    [style.--mira-animation-duration]="animationSlow() ? '3s' : null"
+    [style.width]="animationNarrow() ? '60%' : null"
+  >
+    @if (animationShown()) {
+      <mira-line-chart
+        [data]="animationRows()"
+        [animated]="animated()"
+        [height]="280"
+      >
+        <mira-cartesian-grid strokeDasharray="3 3" />
+        <mira-cursor />
+        <mira-x-axis dataKey="day" />
+        <mira-y-axis />
+        <mira-line
+          dataKey="solar"
+          [stackId]="animationStacked() ? 'power' : ''"
+        />
+        <mira-line
+          dataKey="wind"
+          curve="monotone"
+          [stackId]="animationStacked() ? 'power' : ''"
+        />
+        <mira-line dataKey="grid" />
+        <mira-tooltip />
+        <mira-legend toggleable />
+      </mira-line-chart>
+    }
+
+    <p>
+      Areas: solar and wind stacked, grid as a line. They open from left to
+      right as the chart first renders, and as one is shown again in the legend.
+    </p>
+    @if (animationShown()) {
+      <mira-area-chart
+        [data]="animationRows()"
+        [animated]="animated()"
+        [height]="280"
+      >
+        <mira-cartesian-grid strokeDasharray="3 3" />
+        <mira-cursor />
+        <mira-x-axis dataKey="day" />
+        <mira-y-axis />
+        <mira-area dataKey="solar" stackId="power" />
+        <mira-area dataKey="wind" stackId="power" />
+        <mira-line dataKey="grid" />
+        <mira-tooltip />
+        <mira-legend toggleable />
+      </mira-area-chart>
+    }
+
+    <p>
+      Bars: solar and wind, stacked or apart with the button above, and grid
+      beside them. They grow out of zero as the chart first renders, as a day
+      comes or comes back, and as a series is shown again in the legend; the
+      others narrow or widen to make room.
+    </p>
+    @if (animationShown()) {
+      <mira-bar-chart
+        [data]="animationRows()"
+        [animated]="animated()"
+        [height]="280"
+      >
+        <mira-cartesian-grid strokeDasharray="3 3" />
+        <mira-cursor />
+        <mira-x-axis dataKey="day" />
+        <mira-y-axis />
+        <mira-bar
+          dataKey="solar"
+          [stackId]="animationStacked() ? 'power' : ''"
+        />
+        <mira-bar
+          dataKey="wind"
+          [stackId]="animationStacked() ? 'power' : ''"
+        />
+        <mira-bar dataKey="grid" />
+        <mira-tooltip />
+        <mira-legend toggleable />
+      </mira-bar-chart>
+    }
+  </div>
+
   <h2>Grid and flex (#30)</h2>
   <p>
     Drag the box's corner: every chart follows it, narrower as well as wider, in

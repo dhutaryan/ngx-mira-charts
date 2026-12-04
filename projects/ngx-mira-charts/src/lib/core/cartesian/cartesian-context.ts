@@ -167,6 +167,25 @@ export abstract class MiraCartesianContext {
   abstract readonly xBandwidth?: Signal<number>
 
   /**
+   * How far the series are on their way to where the chart's latest values
+   * put them, eased, from 0 to 1. A move starts as the `spans` change, the
+   * values and the series drawn: it's 0 until the move's first frame, with
+   * the series where they were drawn as the values changed, and 1 once
+   * they're there, `--mira-animation-duration` later. It's 1 between moves,
+   * and at once where the chart puts the series straight in place: on the
+   * first render, as it resizes or is laid out again, as when its legend
+   * takes its room or a margin or the ticks change, with the chart's
+   * `animated` off and on the server. With `--mira-animation-duration` at 0s
+   * or under reduced motion, it's 1 before the page is painted. A series
+   * coming into the chart, a line drawing in, an area opening or a bar
+   * growing, is an animation of its own, in CSS, and isn't counted here. A
+   * layer of your own that moves along with the series draws what it shows
+   * `animationProgress()` of the way from where it drew it as the values
+   * changed to where it goes now.
+   */
+  abstract readonly animationProgress: Signal<number>
+
+  /**
    * Where the pointer last moved over the svg, in its px, over the margins and
    * the axes too; null before it comes and once it's left. It's placed again
    * when the chart resizes under a pointer that stays put, but not when the

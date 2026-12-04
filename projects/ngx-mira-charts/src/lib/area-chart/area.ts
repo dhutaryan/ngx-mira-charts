@@ -12,11 +12,13 @@ import {
 
 import { ActiveDot } from '../core/active-dot'
 import { MiraCartesianContext } from '../core/cartesian/cartesian-context'
+import { injectMovingPoints } from '../core/cartesian/inject-moving-points'
 import {
   MiraChartLayer,
   MiraLayerContent,
   MiraTopLayerContent,
 } from '../core/chart-layer'
+import { EnterOnce } from '../core/enter-once'
 import { type LegendIcon, MiraSeries } from '../core/series'
 import {
   type AreaPoint,
@@ -60,6 +62,12 @@ let gradients = 0
  * of a stack on one side of zero: one that crosses it moves to the other
  * side's stack there, and leaves a hole between the two values.
  *
+ * As it comes into the chart, on the first render, as it's added or shown
+ * again, and as its first values come after none, the area and its line
+ * open from left to right, its dots shown at once. As its values change, it
+ * moves to its new places, what it rests on too, so it stays on the area
+ * before it in its stack. Neither with the chart's `animated` off.
+ *
  * @example
  * ```html
  * <mira-area dataKey="solar" stroke="#d97706" />
@@ -68,7 +76,7 @@ let gradients = 0
 @Component({
   selector: 'mira-area',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ActiveDot, MiraLayerContent, MiraTopLayerContent],
+  imports: [ActiveDot, EnterOnce, MiraLayerContent, MiraTopLayerContent],
   providers: [
     { provide: MiraChartLayer, useExisting: forwardRef(() => MiraArea) },
     { provide: MiraSeries, useExisting: forwardRef(() => MiraArea) },
@@ -96,17 +104,19 @@ let gradients = 0
             </svg:linearGradient>
           </svg:defs>
         }
-        <svg:path
-          class="mira-area-fill"
-          [attr.d]="area()"
-          [attr.fill]="paint()"
-          [attr.fill-opacity]="opacity()"
-        />
-        <svg:path
-          class="mira-area-curve"
-          [attr.d]="line()"
-          [attr.stroke]="color()"
-        />
+        <svg:g class="mira-area-shape" [miraEnterOnce]="hasValues()">
+          <svg:path
+            class="mira-area-fill"
+            [attr.d]="area()"
+            [attr.fill]="paint()"
+            [attr.fill-opacity]="opacity()"
+          />
+          <svg:path
+            class="mira-area-curve"
+            [attr.d]="line()"
+            [attr.stroke]="color()"
+          />
+        </svg:g>
         @if (dot()) {
           @for (point of dots(); track point.index) {
             <svg:circle
@@ -130,6 +140,22 @@ let gradients = 0
     .mira-area-curve {
       fill: none;
       stroke-width: 2;
+    }
+
+    /* The area and its line open from left to right as the area comes into
+       the chart, past the line's width; its dots show at once. */
+    .mira-area-shape.mira-entering {
+      animation: mira-area-open var(--_mira-animation-duration) ease-in-out;
+    }
+
+    @keyframes mira-area-open {
+      from {
+        clip-path: inset(-10px calc(100% + 10px) -10px -10px);
+      }
+
+      to {
+        clip-path: inset(-10px);
+      }
     }
   `,
 })
@@ -202,12 +228,19 @@ export class MiraArea extends MiraSeries {
 
   protected readonly gradientId = `mira-area-gradient-${gradients++}`
 
+  // Whether the area has a value to show. It opens once it has: as it comes
+  // into the chart with values, or as its first values come after none, as
+  // from a request.
+  protected readonly hasValues = computed(() =>
+    this.#points().some((point) => point !== null && point.value !== null),
+  )
+
   protected readonly line = computed(() =>
-    linePath(this.#points(), this.curve()),
+    linePath(this.#drawn(), this.curve()),
   )
 
   protected readonly area = computed(() =>
-    areaPath(this.#points(), this.curve()),
+    areaPath(this.#drawn(), this.curve()),
   )
 
   protected readonly fillColor = computed(() => this.fill() || this.color())
@@ -228,8 +261,8 @@ export class MiraArea extends MiraSeries {
   // its middle, so the area fades as fast both ways. Where it thins to
   // nothing, in a stack, it reaches nowhere of its own.
   protected readonly fade = computed(() => {
-    const zero = this.#zero()
-    const reach = this.#points().reduce(
+    const [{ y: zero }] = this.#zero()
+    const reach = this.#drawn().reduce(
       (far, point) =>
         point === null || point.value === null
           ? far
@@ -243,7 +276,7 @@ export class MiraArea extends MiraSeries {
   // A dot per value, each with its datum's index, so its element stays with
   // its datum as the values around it come and go.
   protected readonly dots = computed(() =>
-    this.#points().flatMap((point, index) =>
+    this.#drawn().flatMap((point, index) =>
       point === null || point.value === null ? [] : [{ ...point, index }],
     ),
   )
@@ -256,7 +289,7 @@ export class MiraArea extends MiraSeries {
 
     if (index === null) return null
 
-    const point = this.#points()[index]
+    const point = this.#drawn()[index]
 
     return point && point.value !== null ? point : null
   })
@@ -281,8 +314,16 @@ export class MiraArea extends MiraSeries {
     )
   })
 
-  // The y of zero, which the gradient fades to: the y axis always takes it in.
-  readonly #zero = computed(() => this.#chart.yScale()(0))
+  // The points as drawn now: on their way to `#points` while the chart moves
+  // the series.
+  readonly #drawn = injectMovingPoints(this.#points)
+
+  // Where zero is drawn, which the gradient fades to: the y axis always takes
+  // it in. As a change takes it elsewhere, it moves there along with the
+  // series.
+  readonly #zero = injectMovingPoints(
+    computed(() => [{ x: 0, y: this.#chart.yScale()(0) }]),
+  )
 }
 
 // Takes `fillOpacity="0.4"` as well as `[fillOpacity]="0.4"`, and no value at

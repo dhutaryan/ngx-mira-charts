@@ -57,7 +57,9 @@ export type RenderedChart = {
  * runs without zone.js, which the workspace doesn't load, in a host that
  * imports every part of the library, and `imports`, such as a layer of your
  * own. The host carries `fields` for the markup to read: pass a signal for a
- * value the spec changes later, and read it as `data()`.
+ * value the spec changes later, and read it as `data()`. The host sets
+ * `--mira-animation-duration` to `0s`: a chart in it draws a change at once,
+ * unless the markup sets a duration of its own.
  *
  * Once per spec: TestBed takes no configuration after its first render.
  * Providers a spec needs, such as `LOCALE_ID`, go to
@@ -86,6 +88,11 @@ export async function renderChart(
   })
 
   const fixture = TestBed.createComponent(Host)
+
+  // No animations, so a spec sees a change drawn at once. A spec of them
+  // sets the duration on the chart, or on an element inside the host.
+  fixture.nativeElement.style.setProperty('--mira-animation-duration', '0s')
+
   // Its host element comes before what's in it, so the first match is the
   // chart itself.
   const element = fixture.debugElement.query(
@@ -134,6 +141,39 @@ export async function nextFrame({ fixture }: RenderedChart): Promise<void> {
     )
   })
   await fixture.whenStable()
+}
+
+/**
+ * Pauses the chart's move, the animation it plays as its series move to new
+ * places, `time` ms into it, or ends it with `'end'`, and waits for the
+ * chart to draw that frame. With its default easing, the series are half way
+ * at half the duration.
+ */
+export async function moveTo(
+  rendered: RenderedChart,
+  time: number | 'end',
+): Promise<void> {
+  const [animation] = chartElementOf(rendered).getAnimations()
+
+  if (!animation) throw new Error('The chart is not moving.')
+
+  if (time === 'end') {
+    animation.finish()
+  } else {
+    animation.pause()
+    animation.currentTime = time
+  }
+
+  await nextFrame(rendered)
+}
+
+/** The element of the chart itself, around its svg. */
+export function chartElementOf({ svg }: RenderedChart): HTMLElement {
+  const element = svg.closest('.mira-chart')?.parentElement
+
+  if (!element) throw new Error('The svg is not in a chart.')
+
+  return element
 }
 
 /**

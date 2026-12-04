@@ -27,10 +27,11 @@ Composable SVG charts for Angular, built on signals. A chart is put together in 
 - 📐 A chart fills its container and follows its size, or takes a fixed width and height
 - 🎨 Light and dark, and a palette for the series, with the colors as CSS custom properties
 - 🖥️ Server rendering, at a set size until the browser can measure the chart
+- 🎞️ Animations: lines draw in, areas open and bars grow as they come, and series move to their new values; off with one input, and nothing moves for readers who ask for reduced motion
 
 ## Not here (yet)
 
-Pie charts, stacks that add up to 100%, horizontal bars, animations and keyboard access to the data. The plan is in the [issues](https://github.com/dhutaryan/ngx-mira-charts/issues).
+Pie charts, stacks that add up to 100%, horizontal bars and keyboard access to the data. The plan is in the [issues](https://github.com/dhutaryan/ngx-mira-charts/issues).
 
 ## Installation
 

@@ -238,6 +238,28 @@ const PALETTE_DATA = ['Jan', 'Mar', 'May', 'Jul', 'Sep', 'Nov'].map(
   }),
 )
 
+// #17: a home's power over some days, in kW a day: what its solar panels and
+// its wind turbine gave, and what it took from the grid.
+type PowerDay = {
+  readonly day: string
+  readonly solar: number | null
+  readonly wind: number
+  readonly grid: number
+}
+
+// A day with values of its own, a decimal each.
+function randomDay(index: number): PowerDay {
+  const decimal = (max: number): number =>
+    Math.round(Math.random() * max * 10) / 10
+
+  return {
+    day: `Day ${index + 1}`,
+    solar: decimal(6),
+    wind: decimal(4),
+    grid: 1 + decimal(4),
+  }
+}
+
 // About the spread of the sample, below zero as well as above.
 function randomValue(): number {
   return Math.round(Math.random() * 14_000) - 4_000
@@ -329,6 +351,32 @@ export class App {
   /** #11: the app's colors 9 to 12, or the palette's from the first again. */
   protected readonly paletteAppColors = signal(false)
   protected readonly paletteData = PALETTE_DATA
+  /** #17: the days the chart of animations shows. */
+  protected readonly animationDays = signal<readonly PowerDay[]>(
+    Array.from({ length: 7 }, (_, index) => randomDay(index)),
+  )
+
+  /** #17: whether solar has no reading on the third day. */
+  protected readonly animationGap = signal(false)
+  /** #17: whether solar and wind stack. */
+  protected readonly animationStacked = signal(false)
+  /** #17: the chart's `animated`. */
+  protected readonly animated = signal(true)
+  /** #17: a move slow enough to watch, or the default. */
+  protected readonly animationSlow = signal(false)
+  /** #17: the chart in a narrower container, which it resizes to at once. */
+  protected readonly animationNarrow = signal(false)
+  /** #17: whether the charts are on the page; off for a frame to draw anew. */
+  protected readonly animationShown = signal(true)
+
+  /** #17: the days, less solar's third reading with the gap on. */
+  protected readonly animationRows = computed(() =>
+    this.animationGap()
+      ? this.animationDays().map((row, index) =>
+          index === 2 ? { ...row, solar: null } : row,
+        )
+      : this.animationDays(),
+  )
 
   /** #11: the series of the palette's charts, in the order they're written. */
   protected readonly paletteKeys = computed(() => [
@@ -384,6 +432,30 @@ export class App {
   protected randomize(): void {
     this.visits.update((rows) =>
       rows.map((row) => ({ ...row, uv: randomValue(), pv: randomValue() })),
+    )
+  }
+
+  /** #17: the chart drawn anew, as on a first render: its lines draw in. */
+  protected redrawAnimations(): void {
+    this.animationShown.set(false)
+    requestAnimationFrame(() => this.animationShown.set(true))
+  }
+
+  /** #17: new values for the same days. */
+  protected randomizeDays(): void {
+    this.animationDays.update((days) =>
+      days.map((_, index) => randomDay(index)),
+    )
+  }
+
+  /** #17: a day more at the end, or a day less, down to two. */
+  protected addDay(): void {
+    this.animationDays.update((days) => [...days, randomDay(days.length)])
+  }
+
+  protected removeDay(): void {
+    this.animationDays.update((days) =>
+      days.length > 2 ? days.slice(0, -1) : days,
     )
   }
 }

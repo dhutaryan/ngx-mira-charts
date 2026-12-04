@@ -8,6 +8,8 @@ A chart takes its colors from CSS custom properties, which you set anywhere abov
 
 The [tooltip](/parts/general/tooltip#colors-and-size) takes the chart's `color` for its text. Its box and border can have colors of their own, apart from the chart's: `--mira-tooltip-background` and `--mira-tooltip-border-color`. The [legend](/parts/general/legend#colors-and-size) takes the `color` around it for its text, and can gray a hidden series' item apart from the axes: `--mira-legend-inactive-color`.
 
+How long the animations take is `--mira-animation-duration`, on [Animations](/animations).
+
 The text of the tooltip and of the legend is `--mira-font-size`, `0.75rem` by default, so it follows the font size a reader sets in the browser. An app whose root font isn't 16px, as with `html { font-size: 62.5% }`, sets it once to suit.
 
 A series takes a color from the [palette](/theming#series-colors), unless it has one of its own: `stroke` on a `<mira-line>` or a `<mira-area>`, and `fill` on a `<mira-bar>`. Here a chart sits on a dark blue card, with the axis, grid, cursor and background colors set to suit it, and `color` too, for the tooltip's text.
