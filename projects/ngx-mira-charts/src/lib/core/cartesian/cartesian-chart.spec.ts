@@ -1,7 +1,11 @@
-import { signal } from '@angular/core'
+import { PLATFORM_ID, signal } from '@angular/core'
+import { TestBed } from '@angular/core/testing'
 
 import {
+  type RenderedChart,
+  chartElementOf,
   leave,
+  moveTo,
   nextFrame,
   pointAt,
   renderChart,
@@ -1066,6 +1070,389 @@ describe('MiraCartesianChart', () => {
       await nextFrame(rendered)
 
       expect(rendered.chart.pointer()).toBeNull()
+    })
+  })
+
+  describe('animation', () => {
+    // A line chart that moves its series for `duration`, set on the chart,
+    // which goes before the host's 0s.
+    async function render({ duration = '1000ms', animated = true } = {}) {
+      const data = signal<object[]>([{ solar: 10 }, { solar: 20 }])
+      const width = signal(400)
+      const margin = signal({})
+      const tickCount = signal(5)
+      const isAnimated = signal(animated)
+      const rendered = await renderChart(
+        `
+          <mira-line-chart
+            [data]="data()"
+            [width]="width()"
+            [height]="200"
+            [animated]="animated()"
+            [margin]="margin()"
+            [style.--mira-animation-duration]="duration"
+          >
+            <mira-y-axis [tickCount]="tickCount()" />
+            <mira-line dataKey="solar" />
+          </mira-line-chart>
+        `,
+        { data, width, margin, tickCount, animated: isAnimated, duration },
+      )
+
+      return {
+        ...rendered,
+        data,
+        width,
+        margin,
+        tickCount,
+        animated: isAnimated,
+      }
+    }
+
+    // The animations the chart plays on its element.
+    function animationsOf(rendered: RenderedChart): Animation[] {
+      return chartElementOf(rendered).getAnimations()
+    }
+
+    it('moves nothing on its first render', async () => {
+      const rendered = await render()
+
+      expect(rendered.chart.animationProgress()).toBe(1)
+      expect(animationsOf(rendered)).toEqual([])
+    })
+
+    it('starts a move at 0 as the data changes, and takes --mira-animation-duration to end it at 1', async () => {
+      const rendered = await render()
+
+      rendered.data.set([{ solar: 30 }, { solar: 5 }])
+      await rendered.fixture.whenStable()
+
+      expect(rendered.chart.animationProgress()).toBe(0)
+      expect(animationsOf(rendered).length).toBe(1)
+      expect(animationsOf(rendered)[0].effect?.getTiming().duration).toBe(1000)
+
+      await moveTo(rendered, 500)
+
+      expect(rendered.chart.animationProgress()).toBe(0.5)
+
+      await moveTo(rendered, 'end')
+
+      expect(rendered.chart.animationProgress()).toBe(1)
+      expect(animationsOf(rendered)).toEqual([])
+    })
+
+    it('draws the series where they go with its move paused at its very end', async () => {
+      const rendered = await render()
+
+      rendered.data.set([{ solar: 30 }, { solar: 5 }])
+      await rendered.fixture.whenStable()
+      await moveTo(rendered, 1000)
+
+      expect(rendered.chart.animationProgress()).toBe(1)
+    })
+
+    it('eases the move in and out: slow at its start and at its end', async () => {
+      const rendered = await render()
+
+      rendered.data.set([{ solar: 30 }, { solar: 5 }])
+      await rendered.fixture.whenStable()
+      await moveTo(rendered, 250)
+
+      expect(rendered.chart.animationProgress()).toBeCloseTo(0.1292, 4)
+
+      await moveTo(rendered, 750)
+
+      expect(rendered.chart.animationProgress()).toBeCloseTo(0.8708, 4)
+    })
+
+    it('takes a duration in seconds too', async () => {
+      const rendered = await render({ duration: '0.25s' })
+
+      rendered.data.set([{ solar: 30 }, { solar: 5 }])
+      await rendered.fixture.whenStable()
+
+      expect(animationsOf(rendered)[0].effect?.getTiming().duration).toBe(250)
+    })
+
+    it('takes 500ms where --mira-animation-duration is unset', async () => {
+      const rendered = await render({ duration: 'initial' })
+
+      rendered.data.set([{ solar: 30 }, { solar: 5 }])
+      await rendered.fixture.whenStable()
+
+      expect(animationsOf(rendered)[0].effect?.getTiming().duration).toBe(500)
+    })
+
+    it('starts a new move as the data changes in the middle of one, and ends the old one', async () => {
+      const rendered = await render()
+
+      rendered.data.set([{ solar: 30 }, { solar: 5 }])
+      await rendered.fixture.whenStable()
+      await moveTo(rendered, 500)
+      rendered.data.set([{ solar: 15 }, { solar: 25 }])
+      await rendered.fixture.whenStable()
+
+      expect(rendered.chart.animationProgress()).toBe(0)
+      expect(animationsOf(rendered).length).toBe(1)
+      expect(animationsOf(rendered)[0].playState).toBe('running')
+
+      // A frame past the new move's end, where the old one would draw again.
+      await moveTo(rendered, 'end')
+      await nextFrame(rendered)
+
+      expect(rendered.chart.animationProgress()).toBe(1)
+    })
+
+    it('asks for no frames once its move ends', async () => {
+      const rendered = await render()
+
+      rendered.data.set([{ solar: 30 }, { solar: 5 }])
+      await rendered.fixture.whenStable()
+      await moveTo(rendered, 'end')
+
+      const frames = spyOn(window, 'requestAnimationFrame').and.callThrough()
+
+      // A few frames' time, waited without asking for one.
+      await new Promise((resolve) => setTimeout(resolve, 100))
+
+      expect(frames).not.toHaveBeenCalled()
+    })
+
+    it('puts the series where they go, and asks for no frames after, as its move is cancelled from outside', async () => {
+      const rendered = await render()
+
+      rendered.data.set([{ solar: 30 }, { solar: 5 }])
+      await rendered.fixture.whenStable()
+      await nextFrame(rendered)
+
+      // As a page that stops all of its animations would.
+      animationsOf(rendered).forEach((animation) => animation.cancel())
+      await nextFrame(rendered)
+
+      expect(rendered.chart.animationProgress()).toBe(1)
+
+      const frames = spyOn(window, 'requestAnimationFrame').and.callThrough()
+
+      // A few frames' time, waited without asking for one.
+      await new Promise((resolve) => setTimeout(resolve, 100))
+
+      expect(frames).not.toHaveBeenCalled()
+    })
+
+    it('puts the series in place at once as the y axis asks for another count of ticks, in the middle of a move too', async () => {
+      const rendered = await render()
+
+      rendered.data.set([{ solar: 10 }, { solar: 23 }])
+      await rendered.fixture.whenStable()
+      await moveTo(rendered, 500)
+
+      const top = rendered.chart.yTicks().at(-1)?.value
+
+      // The y scale alone changes: the spans, the x positions and the size
+      // stay as they are.
+      rendered.tickCount.set(2)
+      await rendered.fixture.whenStable()
+
+      expect(rendered.chart.yTicks().at(-1)?.value).not.toBe(top)
+      expect(rendered.chart.animationProgress()).toBe(1)
+      expect(animationsOf(rendered)).toEqual([])
+    })
+
+    it('puts the series in place at once as its margin changes', async () => {
+      const rendered = await render()
+
+      rendered.margin.set({ top: 40 })
+      await rendered.fixture.whenStable()
+
+      expect(rendered.chart.animationProgress()).toBe(1)
+      expect(animationsOf(rendered)).toEqual([])
+    })
+
+    for (const position of ['bottom', 'right']) {
+      it(`moves nothing as its legend at the ${position} takes its room after the first render`, async () => {
+        const rendered = await renderChart(
+          `
+            <mira-line-chart
+              [data]="data"
+              [width]="400"
+              [height]="200"
+              style="--mira-animation-duration: 1000ms"
+            >
+              <mira-line dataKey="solar" />
+              <mira-legend position="${position}" />
+            </mira-line-chart>
+          `,
+          { data: [{ solar: 10 }, { solar: 20 }] },
+        )
+
+        await nextFrame(rendered)
+
+        expect(rendered.chart.animationProgress()).toBe(1)
+        expect(animationsOf(rendered)).toEqual([])
+      })
+    }
+
+    it('puts the series where they go at once as animated turns off in the middle of a move, and keeps them there as it turns on again', async () => {
+      const rendered = await render()
+
+      rendered.data.set([{ solar: 30 }, { solar: 5 }])
+      await rendered.fixture.whenStable()
+      await moveTo(rendered, 500)
+      rendered.animated.set(false)
+      await rendered.fixture.whenStable()
+
+      expect(rendered.chart.animationProgress()).toBe(1)
+      expect(animationsOf(rendered)).toEqual([])
+
+      rendered.animated.set(true)
+      await nextFrame(rendered)
+
+      expect(rendered.chart.animationProgress()).toBe(1)
+      expect(animationsOf(rendered)).toEqual([])
+    })
+
+    it('gives what its parts animate in CSS no time with animated off', async () => {
+      const rendered = await render({ animated: false })
+      const durationOf = (): string =>
+        getComputedStyle(chartElementOf(rendered))
+          .getPropertyValue('--_mira-animation-duration')
+          .trim()
+
+      expect(durationOf()).toBe('0s')
+
+      rendered.animated.set(true)
+      await rendered.fixture.whenStable()
+
+      expect(durationOf()).toBe('1000ms')
+    })
+
+    it('moves nothing with animated off', async () => {
+      const rendered = await render({ animated: false })
+
+      rendered.data.set([{ solar: 30 }, { solar: 5 }])
+      await rendered.fixture.whenStable()
+
+      expect(rendered.chart.animationProgress()).toBe(1)
+      expect(animationsOf(rendered)).toEqual([])
+    })
+
+    it('takes animated up as the data next changes, and starts no move as it turns', async () => {
+      const rendered = await render()
+
+      rendered.data.set([{ solar: 30 }, { solar: 5 }])
+      await rendered.fixture.whenStable()
+      await moveTo(rendered, 'end')
+      rendered.animated.set(false)
+      await rendered.fixture.whenStable()
+      rendered.animated.set(true)
+      await rendered.fixture.whenStable()
+
+      expect(animationsOf(rendered)).toEqual([])
+
+      rendered.animated.set(false)
+      await rendered.fixture.whenStable()
+      rendered.data.set([{ solar: 15 }, { solar: 25 }])
+      await rendered.fixture.whenStable()
+
+      expect(animationsOf(rendered)).toEqual([])
+    })
+
+    it('moves nothing with --mira-animation-duration at 0s', async () => {
+      const rendered = await render({ duration: '0s' })
+
+      rendered.data.set([{ solar: 30 }, { solar: 5 }])
+      await rendered.fixture.whenStable()
+
+      expect(rendered.chart.animationProgress()).toBe(1)
+      expect(animationsOf(rendered)).toEqual([])
+    })
+
+    it('takes the duration from the theme, which makes it 0s for a reader who asks for reduced motion', async () => {
+      const rendered = await render()
+
+      // The theme's own property, as its reduced-motion rule sets it.
+      chartElementOf(rendered).style.setProperty(
+        '--_mira-animation-duration',
+        '0s',
+      )
+      rendered.data.set([{ solar: 30 }, { solar: 5 }])
+      await rendered.fixture.whenStable()
+
+      expect(rendered.chart.animationProgress()).toBe(1)
+      expect(animationsOf(rendered)).toEqual([])
+    })
+
+    it('moves nothing on the server, where its progress stays 1', async () => {
+      TestBed.configureTestingModule({
+        providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
+      })
+
+      const rendered = await render()
+
+      rendered.data.set([{ solar: 30 }, { solar: 5 }])
+      await rendered.fixture.whenStable()
+
+      expect(rendered.chart.animationProgress()).toBe(1)
+      expect(animationsOf(rendered)).toEqual([])
+    })
+
+    it('moves nothing where the page has no animate(), as in a test DOM', async () => {
+      const rendered = await render()
+
+      Object.defineProperty(chartElementOf(rendered), 'animate', {
+        value: undefined,
+      })
+      rendered.data.set([{ solar: 30 }, { solar: 5 }])
+      await rendered.fixture.whenStable()
+
+      expect(rendered.chart.animationProgress()).toBe(1)
+    })
+
+    it('moves nothing as the data changes along with its size, as it may on its first frames', async () => {
+      const rendered = await render()
+
+      rendered.data.set([{ solar: 30 }, { solar: 5 }])
+      rendered.width.set(300)
+      await rendered.fixture.whenStable()
+
+      expect(rendered.chart.animationProgress()).toBe(1)
+      expect(animationsOf(rendered)).toEqual([])
+    })
+
+    it('moves nothing as it resizes, and moves again as the data next changes', async () => {
+      const rendered = await render()
+
+      rendered.width.set(300)
+      await rendered.fixture.whenStable()
+
+      expect(rendered.chart.animationProgress()).toBe(1)
+      expect(animationsOf(rendered)).toEqual([])
+
+      rendered.data.set([{ solar: 30 }, { solar: 5 }])
+      await rendered.fixture.whenStable()
+
+      expect(animationsOf(rendered).length).toBe(1)
+    })
+
+    it('ends its move as it goes, and asks for no frames after it', async () => {
+      const rendered = await render()
+
+      rendered.data.set([{ solar: 30 }, { solar: 5 }])
+      await rendered.fixture.whenStable()
+      await moveTo(rendered, 500)
+
+      const [animation] = animationsOf(rendered)
+
+      rendered.fixture.destroy()
+
+      // From after it's gone: the page asks for one as the chart goes. Then a
+      // few frames' time, waited without asking for one.
+      const frames = spyOn(window, 'requestAnimationFrame').and.callThrough()
+
+      await new Promise((resolve) => setTimeout(resolve, 100))
+
+      expect(animation.playState).toBe('idle')
+      expect(frames).not.toHaveBeenCalled()
     })
   })
 })

@@ -11,11 +11,13 @@ import {
 
 import { ActiveDot } from '../core/active-dot'
 import { MiraCartesianContext } from '../core/cartesian/cartesian-context'
+import { injectMovingPoints } from '../core/cartesian/inject-moving-points'
 import {
   MiraChartLayer,
   MiraLayerContent,
   MiraTopLayerContent,
 } from '../core/chart-layer'
+import { EnterOnce } from '../core/enter-once'
 import { type LegendIcon, MiraSeries } from '../core/series'
 import { type LineCurve, type Point, linePath } from '../core/utils/path'
 
@@ -29,7 +31,12 @@ import { type LineCurve, type Point, linePath } from '../core/utils/path'
  * two gaps shows only as its dot. With a `stackId`, it's drawn on the series
  * before it in the stack, on its side of zero: each point at its value added
  * to theirs. Where it has no value, it still breaks, and counts as zero for
- * the series after it.
+ * the series after it. As it comes into the chart, on the first render, as
+ * it's added or shown again, and as its first values come after none, the
+ * line draws in along its path, through its dots, which show at once. As
+ * its values change, the line and its dots move to their new places: each
+ * point from where it was drawn, by its datum's index. Neither with the
+ * chart's `animated` off.
  *
  * @example
  * ```html
@@ -39,7 +46,7 @@ import { type LineCurve, type Point, linePath } from '../core/utils/path'
 @Component({
   selector: 'mira-line',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ActiveDot, MiraLayerContent, MiraTopLayerContent],
+  imports: [ActiveDot, EnterOnce, MiraLayerContent, MiraTopLayerContent],
   providers: [
     { provide: MiraChartLayer, useExisting: forwardRef(() => MiraLine) },
     { provide: MiraSeries, useExisting: forwardRef(() => MiraLine) },
@@ -48,7 +55,10 @@ import { type LineCurve, type Point, linePath } from '../core/utils/path'
     <ng-template miraLayerContent>
       <svg:g class="mira-line">
         <svg:path
+          #drawing="miraEnterOnce"
           class="mira-line-curve"
+          [miraEnterOnce]="hasPoints()"
+          [attr.pathLength]="drawing.entered() ? null : 1"
           [attr.d]="path()"
           [attr.stroke]="color()"
         />
@@ -75,6 +85,27 @@ import { type LineCurve, type Point, linePath } from '../core/utils/path'
     .mira-line-curve {
       fill: none;
       stroke-width: 2;
+    }
+
+    /* The line draws in along its path as it comes into the chart: on the
+       chart's first render, and as it's added or shown again. Its length
+       counts as 1 meanwhile, so one dash covers it all, and moving the dash on
+       draws it in; then it's in px again, as a dash of the app's takes it.
+       Each of its stretches between the gaps draws in from its own start. */
+    .mira-line-curve.mira-entering {
+      animation: mira-line-draw var(--_mira-animation-duration) ease-in-out;
+    }
+
+    @keyframes mira-line-draw {
+      from {
+        stroke-dasharray: 1;
+        stroke-dashoffset: 1;
+      }
+
+      to {
+        stroke-dasharray: 1;
+        stroke-dashoffset: 0;
+      }
     }
   `,
 })
@@ -107,11 +138,18 @@ export class MiraLine extends MiraSeries {
   override readonly legendIcon: LegendIcon = 'line'
 
   protected readonly path = computed(() =>
-    linePath(this.#points(), this.curve()),
+    linePath(this.#drawn(), this.curve()),
+  )
+
+  // Whether the line has a point to draw. It draws in once it has: as it
+  // comes into the chart with values, or as its first values come after
+  // none, as from a request.
+  protected readonly hasPoints = computed(() =>
+    this.#points().some((point) => point !== null),
   )
 
   protected readonly dots = computed(() =>
-    this.#points().filter((point) => point !== null),
+    this.#drawn().filter((point) => point !== null),
   )
 
   // The point under the pointer, if the line has a value there.
@@ -122,7 +160,7 @@ export class MiraLine extends MiraSeries {
 
     if (index === null) return null
 
-    return this.#points()[index] ?? null
+    return this.#drawn()[index] ?? null
   })
 
   readonly #chart = inject(MiraCartesianContext)
@@ -139,4 +177,8 @@ export class MiraLine extends MiraSeries {
         : { x: xs[index], y: y(span.end) },
     )
   })
+
+  // The points as drawn now: on their way to `#points` while the chart moves
+  // the series.
+  readonly #drawn = injectMovingPoints(this.#points)
 }

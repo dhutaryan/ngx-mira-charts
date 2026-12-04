@@ -1,6 +1,12 @@
 import { signal } from '@angular/core'
 
-import { type RenderedChart, renderChart } from '../../spec-helpers/chart'
+import {
+  type RenderedChart,
+  moveTo,
+  nextFrame,
+  renderChart,
+} from '../../spec-helpers/chart'
+import { pointsBetween } from '../core/utils/tween'
 import type { MiraBarChart } from './bar-chart'
 
 type Rect = { x: number; y: number; width: number; height: number }
@@ -505,6 +511,399 @@ describe('MiraBar', () => {
 
     expect(rects().length).toBe(3)
     expect(rects()[2]).toBe(last)
+  })
+
+  describe('as the chart moves them', () => {
+    // solar, and usage beside it or in the stack `stack` with it, in a 400 by
+    // 200 bar chart that moves them for a second.
+    async function renderMoving(data: object[], stack = '') {
+      const rows = signal<object[]>(data)
+      const usageHidden = signal(false)
+      const rendered = await renderChart(
+        `
+          <mira-bar-chart
+            [data]="rows()"
+            [width]="400"
+            [height]="200"
+            style="--mira-animation-duration: 1000ms"
+          >
+            <mira-bar dataKey="solar" [stackId]="stack" />
+            <mira-bar
+              dataKey="usage"
+              [stackId]="stack"
+              [hidden]="usageHidden()"
+            />
+          </mira-bar-chart>
+        `,
+        { rows, usageHidden, stack },
+      )
+
+      return { ...rendered, rows, usageHidden }
+    }
+
+    type BarPoint = { x: number; y: number; base: number; width: number }
+
+    // The rects of bars as points: their left edge, the y a value ends at,
+    // the y it rests on, and their width.
+    function pointsOf(series: Rect[], below = false): BarPoint[] {
+      return series.map(({ x, y, width, height }) => ({
+        x,
+        y: below ? y + height : y,
+        base: below ? y : y + height,
+        width,
+      }))
+    }
+
+    // The rects such points draw.
+    function rectsOf(points: ReadonlyArray<BarPoint | null>): Rect[] {
+      return points.flatMap((point) =>
+        point === null
+          ? []
+          : rect(
+              point.x,
+              Math.min(point.y, point.base),
+              point.width,
+              Math.abs(point.y - point.base),
+            ),
+      )
+    }
+
+    it('move from where they were drawn to their new places', async () => {
+      const rendered = await renderMoving([{ solar: 10 }, { solar: 50 }])
+      const [from] = bars(rendered.svg)
+
+      rendered.rows.set([{ solar: 40 }, { solar: 20 }])
+      await rendered.fixture.whenStable()
+      await moveTo(rendered, 'end')
+
+      const [to] = bars(rendered.svg)
+
+      rendered.rows.set([{ solar: 10 }, { solar: 50 }])
+      await rendered.fixture.whenStable()
+      await moveTo(rendered, 'end')
+      rendered.rows.set([{ solar: 40 }, { solar: 20 }])
+      await rendered.fixture.whenStable()
+      await moveTo(rendered, 500)
+
+      expect(bars(rendered.svg)[0]).toEqual(
+        rectsOf(pointsBetween(pointsOf(from), pointsOf(to), 0.5)),
+      )
+    })
+
+    it('widen as the bars beside them are hidden, and move over', async () => {
+      const rendered = await renderMoving([
+        { solar: 10, usage: 30 },
+        { solar: 50, usage: 20 },
+      ])
+      const [beside] = bars(rendered.svg)
+
+      rendered.usageHidden.set(true)
+      await rendered.fixture.whenStable()
+      await moveTo(rendered, 'end')
+
+      const [alone] = bars(rendered.svg)
+
+      expect(alone[0].width).toBeGreaterThan(beside[0].width)
+
+      rendered.usageHidden.set(false)
+      await rendered.fixture.whenStable()
+      await moveTo(rendered, 'end')
+      rendered.usageHidden.set(true)
+      await rendered.fixture.whenStable()
+      await moveTo(rendered, 500)
+
+      expect(bars(rendered.svg)[0]).toEqual(
+        rectsOf(pointsBetween(pointsOf(beside), pointsOf(alone), 0.5)),
+      )
+    })
+
+    it('rest on the bars before them in their stack all the way, as both move', async () => {
+      const rendered = await renderMoving(
+        [
+          { solar: 10, usage: 10 },
+          { solar: 20, usage: 10 },
+        ],
+        'power',
+      )
+
+      rendered.rows.set([
+        { solar: 30, usage: 20 },
+        { solar: 10, usage: 10 },
+      ])
+      await rendered.fixture.whenStable()
+      await moveTo(rendered, 500)
+
+      const [solar, usage] = bars(rendered.svg)
+
+      // Each upper bar's foot is where the bar under it ends.
+      expect(usage.map(({ y, height }) => round(y + height))).toEqual(
+        solar.map(({ y }) => y),
+      )
+    })
+  })
+
+  describe('as they come into the chart', () => {
+    // solar, and usage below zero in its first month, in a 400 by 200 bar
+    // chart whose animations take a second.
+    async function renderGrowing({ animated = true } = {}) {
+      const rows = signal<object[]>([
+        { solar: 10, usage: -5 },
+        { solar: 30, usage: 20 },
+      ])
+      const usageHidden = signal(false)
+      const isAnimated = signal(animated)
+      const duration = signal('1000ms')
+      const rendered = await renderChart(
+        `
+          <mira-bar-chart
+            [data]="rows()"
+            [width]="400"
+            [height]="200"
+            [animated]="animated()"
+            [style.--mira-animation-duration]="duration()"
+          >
+            <mira-bar dataKey="solar" />
+            <mira-bar dataKey="usage" [hidden]="usageHidden()" />
+          </mira-bar-chart>
+        `,
+        { rows, usageHidden, animated: isAnimated, duration },
+      )
+
+      return {
+        ...rendered,
+        rows,
+        usageHidden,
+        animated: isAnimated,
+        duration,
+      }
+    }
+
+    // The rects of each series, as elements.
+    function rectsIn(svg: SVGSVGElement): SVGRectElement[][] {
+      return Array.from(svg.querySelectorAll('g.mira-bar'), (group) =>
+        Array.from(group.querySelectorAll('rect')),
+      )
+    }
+
+    // What a rect plays in CSS, its growing, while it's under way.
+    function growingOf(element: Element): Animation[] {
+      return element.getAnimations()
+    }
+
+    // Where the page paints a rect, its growing included, in the svg's px.
+    function painted(
+      rendered: RenderedChart,
+      element: Element,
+    ): { top: number; bottom: number } {
+      const svg = rendered.svg.getBoundingClientRect()
+      const box = element.getBoundingClientRect()
+
+      return { top: box.top - svg.top, bottom: box.bottom - svg.top }
+    }
+
+    // Every growing rect paused at `time`.
+    function pauseGrowing(rendered: RenderedChart, time: number): void {
+      for (const animation of rectsIn(rendered.svg).flat().flatMap(growingOf)) {
+        animation.pause()
+        animation.currentTime = time
+      }
+    }
+
+    // Every bar grown, which it has given up by the next frame.
+    async function grown(rendered: RenderedChart): Promise<void> {
+      for (const element of rectsIn(rendered.svg).flat()) {
+        growingOf(element).forEach((animation) => animation.finish())
+      }
+
+      await nextFrame(rendered)
+    }
+
+    it("grow from where they rest on the chart's first render, over --mira-animation-duration", async () => {
+      const rendered = await renderGrowing()
+      const [[bar]] = rectsIn(rendered.svg)
+      const [growing] = growingOf(bar)
+
+      expect(growing.effect?.getTiming().duration).toBe(1000)
+
+      // Half its height at half the duration, up out of zero.
+      pauseGrowing(rendered, 500)
+
+      const zero = rendered.chart.yScale()(0)
+      const height = Number(bar.getAttribute('height'))
+
+      expect(getComputedStyle(bar).transform).toBe('matrix(1, 0, 0, 0.5, 0, 0)')
+      expect(painted(rendered, bar).bottom).toBeCloseTo(zero, 3)
+      expect(painted(rendered, bar).top).toBeCloseTo(zero - height / 2, 3)
+
+      // Eased in and out: about an eighth of its height at a quarter.
+      pauseGrowing(rendered, 250)
+
+      expect(new DOMMatrix(getComputedStyle(bar).transform).d).toBeCloseTo(
+        0.1292,
+        3,
+      )
+
+      await grown(rendered)
+
+      expect(getComputedStyle(bar).transform).toBe('none')
+      expect(growingOf(bar)).toEqual([])
+    })
+
+    it('grow down out of zero for values below it', async () => {
+      const rendered = await renderGrowing()
+      const [, [below]] = rectsIn(rendered.svg)
+
+      pauseGrowing(rendered, 500)
+
+      const zero = rendered.chart.yScale()(0)
+      const height = Number(below.getAttribute('height'))
+
+      expect(painted(rendered, below).top).toBeCloseTo(zero, 3)
+      expect(painted(rendered, below).bottom).toBeCloseTo(zero + height / 2, 3)
+    })
+
+    it('grow as one stack, each bar on the one before it', async () => {
+      const rendered = await renderChart(
+        `
+          <mira-bar-chart
+            [data]="data"
+            [width]="400"
+            [height]="200"
+            style="--mira-animation-duration: 1000ms"
+          >
+            <mira-bar dataKey="solar" stackId="power" />
+            <mira-bar dataKey="wind" stackId="power" />
+          </mira-bar-chart>
+        `,
+        { data: [{ solar: 10, wind: 20 }] },
+      )
+      const [[solar], [wind]] = rectsIn(rendered.svg)
+
+      pauseGrowing(rendered, 250)
+
+      expect(painted(rendered, wind).bottom).toBeCloseTo(
+        painted(rendered, solar).top,
+        3,
+      )
+    })
+
+    it('keep growing, frame after frame, until they have grown', async () => {
+      const rendered = await renderGrowing()
+
+      await nextFrame(rendered)
+      await nextFrame(rendered)
+
+      expect(rectsIn(rendered.svg).flat().map(growingOf).flat().length).toBe(4)
+    })
+
+    it('grow no more as the duration grows after they have grown', async () => {
+      const rendered = await renderGrowing()
+
+      await grown(rendered)
+      rendered.duration.set('3000ms')
+      await nextFrame(rendered)
+
+      expect(rectsIn(rendered.svg).flat().map(growingOf).flat()).toEqual([])
+    })
+
+    it('grow as a datum comes, the bars that were there staying grown', async () => {
+      const rendered = await renderGrowing()
+
+      await grown(rendered)
+      rendered.rows.set([
+        { solar: 10, usage: -5 },
+        { solar: 30, usage: 20 },
+        { solar: 15, usage: 25 },
+      ])
+      await rendered.fixture.whenStable()
+
+      const [solar] = rectsIn(rendered.svg)
+
+      expect(solar.map((element) => growingOf(element).length)).toEqual([
+        0, 0, 1,
+      ])
+    })
+
+    it('grow again as a datum comes back after it had gone', async () => {
+      const rendered = await renderGrowing()
+
+      await grown(rendered)
+      rendered.rows.set([{ solar: 10, usage: -5 }])
+      await rendered.fixture.whenStable()
+      rendered.rows.set([
+        { solar: 10, usage: -5 },
+        { solar: 30, usage: 20 },
+      ])
+      await rendered.fixture.whenStable()
+
+      const [solar] = rectsIn(rendered.svg)
+
+      expect(solar.map((element) => growingOf(element).length)).toEqual([0, 1])
+    })
+
+    it('grow again as a value comes back at a datum', async () => {
+      const rendered = await renderGrowing()
+
+      await grown(rendered)
+      rendered.rows.set([
+        { solar: null, usage: -5 },
+        { solar: 30, usage: 20 },
+      ])
+      await rendered.fixture.whenStable()
+      rendered.rows.set([
+        { solar: 10, usage: -5 },
+        { solar: 30, usage: 20 },
+      ])
+      await rendered.fixture.whenStable()
+
+      const [solar] = rectsIn(rendered.svg)
+
+      expect(solar.map((element) => growingOf(element).length)).toEqual([1, 0])
+    })
+
+    it('grow again as the data comes back after it was cleared', async () => {
+      const rendered = await renderGrowing()
+
+      await grown(rendered)
+      rendered.rows.set([])
+      await rendered.fixture.whenStable()
+      rendered.rows.set([
+        { solar: 10, usage: -5 },
+        { solar: 30, usage: 20 },
+      ])
+      await rendered.fixture.whenStable()
+
+      expect(rectsIn(rendered.svg).flat().map(growingOf).flat().length).toBe(4)
+    })
+
+    it('grow again as their series is shown again', async () => {
+      const rendered = await renderGrowing()
+
+      await grown(rendered)
+      rendered.usageHidden.set(true)
+      await rendered.fixture.whenStable()
+      rendered.usageHidden.set(false)
+      await rendered.fixture.whenStable()
+
+      const [solar, usage] = rectsIn(rendered.svg)
+
+      expect(usage.map((element) => growingOf(element).length)).toEqual([1, 1])
+      expect(solar.map((element) => growingOf(element).length)).toEqual([0, 0])
+    })
+
+    it("grow at once with the chart's animated off", async () => {
+      const rendered = await renderGrowing({ animated: false })
+      const bars = rectsIn(rendered.svg).flat()
+
+      expect(bars.map(growingOf).flat()).toEqual([])
+
+      // Their growing, which takes no time, has ended by the next frame.
+      await nextFrame(rendered)
+
+      expect(
+        bars.filter((bar) => bar.classList.contains('mira-entering')),
+      ).toEqual([])
+    })
   })
 
   it('throws in a chart without bands, such as a line chart', async () => {

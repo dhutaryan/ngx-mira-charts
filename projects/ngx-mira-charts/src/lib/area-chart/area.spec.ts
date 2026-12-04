@@ -3,6 +3,8 @@ import { signal } from '@angular/core'
 import {
   type RenderedChart,
   leave,
+  moveTo,
+  nextFrame,
   pointAt,
   paintsOver,
   renderChart,
@@ -13,6 +15,7 @@ import {
   areaPath,
   linePath,
 } from '../core/utils/path'
+import { pointsBetween } from '../core/utils/tween'
 
 function fillOf(svg: SVGSVGElement): SVGPathElement | null {
   return svg.querySelector('path.mira-area-fill')
@@ -20,6 +23,13 @@ function fillOf(svg: SVGSVGElement): SVGPathElement | null {
 
 function curveOf(svg: SVGSVGElement): SVGPathElement | null {
   return svg.querySelector('path.mira-area-curve')
+}
+
+// The paths of the areas' fills, in the order of the svg.
+function fillsOf(svg: SVGSVGElement): Array<string | null> {
+  return Array.from(svg.querySelectorAll('path.mira-area-fill'), (path) =>
+    path.getAttribute('d'),
+  )
 }
 
 // The circles of a class, in the order of the svg.
@@ -595,7 +605,11 @@ describe('MiraArea', () => {
         '#d97706',
         '#d97706',
       ])
-      expect(curveOf(rendered.svg)?.nextElementSibling).toBe(dots[0])
+
+      const curve = curveOf(rendered.svg) as Element
+
+      expect(dots.every((dot) => paintsOver(dot, curve))).toBeTrue()
+      expect(dots.some((dot) => paintsOver(curve, dot))).toBeFalse()
     })
 
     it('keeps each dot with its datum, as values change places, come along or go missing', async () => {
@@ -932,6 +946,405 @@ describe('MiraArea', () => {
         2 * zero - far,
         6,
       )
+    })
+  })
+
+  describe('as the chart moves it', () => {
+    // solar, and usage after it, both in the stack `stack` or on zero, in a
+    // 400 by 200 area chart that moves them for a second.
+    async function renderMoving(data: object[], stack = '', solar = '') {
+      const rows = signal<object[]>(data)
+      const rendered = await renderChart(
+        `
+          <mira-area-chart
+            [data]="rows()"
+            [width]="400"
+            [height]="200"
+            style="--mira-animation-duration: 1000ms"
+          >
+            <mira-area dataKey="solar" [stackId]="stack" ${solar} />
+            <mira-area dataKey="usage" [stackId]="stack" />
+          </mira-area-chart>
+        `,
+        { rows, stack },
+      )
+
+      return { ...rendered, rows }
+    }
+
+    // An area's points as the chart places them now: each value, over the
+    // value it rests on.
+    function placed(
+      { chart }: RenderedChart,
+      ends: readonly number[],
+      starts: readonly number[],
+    ): AreaPoint[] {
+      const y = chart.yScale()
+
+      return ends.map((end, index) => ({
+        x: chart.xPositions()[index],
+        y: y(end),
+        base: y(starts[index]),
+      }))
+    }
+
+    function curvesOf(svg: SVGSVGElement): Array<string | null> {
+      return Array.from(svg.querySelectorAll('path.mira-area-curve'), (path) =>
+        path.getAttribute('d'),
+      )
+    }
+
+    it('moves its area and its line from where they were drawn to their new places', async () => {
+      const rendered = await renderMoving([
+        { solar: 10 },
+        { solar: 30 },
+        { solar: 20 },
+      ])
+      const from = placed(rendered, [10, 30, 20], [0, 0, 0])
+
+      rendered.rows.set([{ solar: 30 }, { solar: 10 }, { solar: 40 }])
+      await rendered.fixture.whenStable()
+      await moveTo(rendered, 500)
+
+      const half = pointsBetween(
+        from,
+        placed(rendered, [30, 10, 40], [0, 0, 0]),
+        0.5,
+      )
+
+      expect(fillsOf(rendered.svg)[0]).toBe(areaPath(half, 'linear'))
+      expect(curvesOf(rendered.svg)[0]).toBe(linePath(half, 'linear'))
+    })
+
+    it('moves its dots, its bigger dot and its gradient along with it', async () => {
+      const rendered = await renderMoving(
+        [{ solar: 10 }, { solar: 30 }, { solar: 20 }],
+        '',
+        'dot gradient',
+      )
+      const from = placed(rendered, [10, 30, 20], [0, 0, 0])
+
+      rendered.rows.set([{ solar: 30 }, { solar: 10 }, { solar: 40 }])
+      await rendered.fixture.whenStable()
+      await pointAt(rendered, rendered.chart.xPositions()[1], 100)
+      await moveTo(rendered, 500)
+
+      const half = pointsBetween(
+        from,
+        placed(rendered, [30, 10, 40], [0, 0, 0]),
+        0.5,
+      ) as AreaPoint[]
+      const [active] = centers(rendered.svg, 'mira-active-dot')
+      const zero = rendered.chart.yScale()(0)
+      const reach = Math.max(...half.map((point) => Math.abs(point.y - zero)))
+      const gradient = rendered.svg.querySelector('linearGradient')
+
+      expect(centers(rendered.svg, 'mira-area-dot')).toEqual(
+        half.map(({ x, y }) => ({ x, y })),
+      )
+      expect(active).toEqual({ x: half[1].x, y: half[1].y })
+      expect(Number(gradient?.getAttribute('y1'))).toBe(zero - reach)
+      expect(Number(gradient?.getAttribute('y2'))).toBe(zero + reach)
+    })
+
+    it('fades its gradient to zero where it is drawn, as a change takes zero elsewhere', async () => {
+      const rendered = await renderMoving(
+        [{ solar: 10 }, { solar: 30 }],
+        '',
+        'gradient',
+      )
+      const from = placed(rendered, [10, 30], [0, 0])
+      const zeroFrom = rendered.chart.yScale()(0)
+
+      // A value below zero, which takes zero up the chart.
+      rendered.rows.set([{ solar: -30 }, { solar: 30 }])
+      await rendered.fixture.whenStable()
+      await moveTo(rendered, 500)
+
+      const half = pointsBetween(from, placed(rendered, [-30, 30], [0, 0]), 0.5)
+      const [{ y: zero }] = pointsBetween(
+        [{ x: 0, y: zeroFrom }],
+        [{ x: 0, y: rendered.chart.yScale()(0) }],
+        0.5,
+      )
+      const reach = Math.max(...half.map((point) => Math.abs(point.y - zero)))
+      const gradient = rendered.svg.querySelector('linearGradient')
+
+      // The area rests on zero on its way there, and the gradient's middle
+      // goes along with it.
+      expect(zero).not.toBe(zeroFrom)
+      expect(half.map((point) => point.base)).toEqual([zero, zero])
+      expect(Number(gradient?.getAttribute('y1'))).toBe(zero - reach)
+      expect(Number(gradient?.getAttribute('y2'))).toBe(zero + reach)
+    })
+
+    it('rests on the area before it in its stack all the way, as both move', async () => {
+      const rendered = await renderMoving(
+        [
+          { solar: 10, usage: 10 },
+          { solar: 20, usage: 10 },
+        ],
+        'power',
+      )
+      const solarFrom = placed(rendered, [10, 20], [0, 0])
+      const usageFrom = placed(rendered, [20, 30], [10, 20])
+
+      rendered.rows.set([
+        { solar: 20, usage: 20 },
+        { solar: 10, usage: 10 },
+      ])
+      await rendered.fixture.whenStable()
+      await moveTo(rendered, 500)
+
+      const solar = pointsBetween(
+        solarFrom,
+        placed(rendered, [20, 10], [0, 0]),
+        0.5,
+      )
+      const usage = pointsBetween(
+        usageFrom,
+        placed(rendered, [40, 20], [20, 10]),
+        0.5,
+      )
+
+      expect(usage.map((point) => point?.base)).toEqual(
+        solar.map((point) => point?.y),
+      )
+      expect(curvesOf(rendered.svg)[0]).toBe(linePath(solar, 'linear'))
+      expect(fillsOf(rendered.svg)[1]).toBe(areaPath(usage, 'linear'))
+    })
+  })
+
+  describe('as it comes into the chart', () => {
+    // solar, with its dots, and usage stacked on it, in a 400 by 200 area
+    // chart whose animations take a second. Its line of 50 keeps the y axis
+    // as it is while usage comes and goes.
+    async function renderEntering({ animated = true } = {}) {
+      const usageHidden = signal(false)
+      const isAnimated = signal(animated)
+      const duration = signal('1000ms')
+      const rendered = await renderChart(
+        `
+          <mira-area-chart
+            [data]="data"
+            [width]="400"
+            [height]="200"
+            [animated]="animated()"
+            [style.--mira-animation-duration]="duration()"
+          >
+            <mira-area dataKey="solar" stackId="power" dot />
+            <mira-area
+              dataKey="usage"
+              stackId="power"
+              [hidden]="usageHidden()"
+            />
+            <mira-line dataKey="cap" />
+          </mira-area-chart>
+        `,
+        {
+          data: [
+            { solar: 20, usage: 5, cap: 50 },
+            { solar: 30, usage: 10, cap: 50 },
+          ],
+          usageHidden,
+          animated: isAnimated,
+          duration,
+        },
+      )
+
+      return { ...rendered, usageHidden, animated: isAnimated, duration }
+    }
+
+    function shapesOf(svg: SVGSVGElement): SVGGElement[] {
+      return Array.from(svg.querySelectorAll('g.mira-area-shape'))
+    }
+
+    // What an area's shape plays in CSS, its opening, while it's under way.
+    function openingOf(svg: SVGSVGElement, index = 0): Animation[] {
+      return shapesOf(svg)[index]?.getAnimations() ?? []
+    }
+
+    // Both areas opened, which they've given up by the next frame.
+    async function opened(rendered: RenderedChart): Promise<void> {
+      for (const shape of shapesOf(rendered.svg)) {
+        shape.getAnimations().forEach((animation) => animation.finish())
+      }
+
+      await nextFrame(rendered)
+    }
+
+    it("opens from left to right on the chart's first render, over --mira-animation-duration", async () => {
+      const rendered = await renderEntering()
+      const [shape] = shapesOf(rendered.svg)
+      const [opening] = openingOf(rendered.svg)
+
+      expect(opening.effect?.getTiming().duration).toBe(1000)
+
+      // Eased in and out: about an eighth of the way open at a quarter of the
+      // duration.
+      opening.pause()
+      opening.currentTime = 250
+
+      const [, closed] =
+        /calc\(([\d.]+)%/.exec(getComputedStyle(shape).clipPath) ?? []
+
+      expect(100 - Number(closed)).toBeCloseTo(12.92, 1)
+
+      // Half way along, past the line's width above and below.
+      opening.currentTime = 500
+
+      expect(getComputedStyle(shape).clipPath).toBe(
+        'inset(-10px 50% -10px -10px)',
+      )
+      expect(getComputedStyle(shape).opacity).toBe('1')
+
+      await opened(rendered)
+
+      expect(getComputedStyle(shape).clipPath).toBe('none')
+      expect(openingOf(rendered.svg)).toEqual([])
+    })
+
+    it('shows its dots at once, as the area opens', async () => {
+      const rendered = await renderEntering()
+      const dots = circlesOf(rendered.svg, 'mira-area-dot')
+
+      expect(openingOf(rendered.svg).length).toBe(1)
+      expect(dots.length).toBe(2)
+      expect(dots.flatMap((dot) => dot.getAnimations())).toEqual([])
+    })
+
+    it('keeps opening, frame after frame, until it has opened', async () => {
+      const rendered = await renderEntering()
+
+      await nextFrame(rendered)
+      await nextFrame(rendered)
+
+      expect(openingOf(rendered.svg).length).toBe(1)
+    })
+
+    it('opens no more as the duration grows after it has opened', async () => {
+      const rendered = await renderEntering()
+
+      await opened(rendered)
+      rendered.duration.set('3000ms')
+      await nextFrame(rendered)
+
+      expect(openingOf(rendered.svg)).toEqual([])
+    })
+
+    it('opens as its first values come after none, as from a request', async () => {
+      const rows = signal<object[]>([])
+      const rendered = await renderChart(
+        `
+          <mira-area-chart
+            [data]="rows()"
+            [width]="400"
+            [height]="200"
+            style="--mira-animation-duration: 1000ms"
+          >
+            <mira-area dataKey="solar" />
+          </mira-area-chart>
+        `,
+        { rows },
+      )
+
+      await nextFrame(rendered)
+
+      expect(openingOf(rendered.svg)).toEqual([])
+
+      rows.set([{ solar: 10 }, { solar: 30 }])
+      await rendered.fixture.whenStable()
+
+      expect(openingOf(rendered.svg).length).toBe(1)
+    })
+
+    it('opens in its stack as its first values come, after it had none to show', async () => {
+      const rows = signal<object[]>([
+        { solar: 10, usage: null },
+        { solar: 20, usage: null },
+      ])
+      const rendered = await renderChart(
+        `
+          <mira-area-chart
+            [data]="rows()"
+            [width]="400"
+            [height]="200"
+            style="--mira-animation-duration: 1000ms"
+          >
+            <mira-area dataKey="solar" stackId="power" />
+            <mira-area dataKey="usage" stackId="power" />
+          </mira-area-chart>
+        `,
+        { rows },
+      )
+
+      await nextFrame(rendered)
+
+      expect(openingOf(rendered.svg, 1)).toEqual([])
+
+      rows.set([
+        { solar: 10, usage: 5 },
+        { solar: 20, usage: 5 },
+      ])
+      await rendered.fixture.whenStable()
+
+      expect(openingOf(rendered.svg, 1).length).toBe(1)
+    })
+
+    it("keeps opening as an animation of the app's own on its fill ends", async () => {
+      // A blink of the app's, ended long before the opening.
+      const style = document.createElement('style')
+
+      style.textContent = `
+        @keyframes app-blink { from { opacity: 0.5; } }
+        .mira-area-fill { animation: app-blink 10ms; }
+      `
+      document.head.append(style)
+
+      try {
+        const rendered = await renderEntering()
+
+        await new Promise((resolve) => setTimeout(resolve, 100))
+        await nextFrame(rendered)
+
+        expect(openingOf(rendered.svg).length).toBe(1)
+      } finally {
+        style.remove()
+      }
+    })
+
+    it("opens at once with the chart's animated off", async () => {
+      const rendered = await renderEntering({ animated: false })
+
+      expect(openingOf(rendered.svg)).toEqual([])
+
+      // Its opening, which takes no time, has ended by the next frame.
+      await nextFrame(rendered)
+
+      expect(shapesOf(rendered.svg)[0].classList).not.toContain('mira-entering')
+    })
+
+    it('opens anew as it is shown again, where it goes at once', async () => {
+      const rendered = await renderEntering()
+
+      await opened(rendered)
+      rendered.usageHidden.set(true)
+      await rendered.fixture.whenStable()
+      rendered.usageHidden.set(false)
+      await rendered.fixture.whenStable()
+
+      const y = rendered.chart.yScale()
+      const xs = rendered.chart.xPositions()
+      const to: AreaPoint[] = [
+        { x: xs[0], y: y(25), base: y(20) },
+        { x: xs[1], y: y(40), base: y(30) },
+      ]
+
+      expect(openingOf(rendered.svg, 1).length).toBe(1)
+
+      await moveTo(rendered, 0)
+
+      expect(fillsOf(rendered.svg)[1]).toBe(areaPath(to, 'linear'))
     })
   })
 

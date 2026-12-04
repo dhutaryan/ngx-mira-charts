@@ -1,15 +1,19 @@
+import { isPlatformBrowser } from '@angular/common'
 import {
   DestroyRef,
   Directive,
   ElementRef,
+  PLATFORM_ID,
   type Signal,
   afterNextRender,
   afterRenderEffect,
+  booleanAttribute,
   computed,
   contentChild,
   contentChildren,
   inject,
   input,
+  linkedSignal,
   numberAttribute,
   signal,
   untracked,
@@ -25,6 +29,7 @@ import { paletteSlots } from '../utils/palette'
 import type { Point } from '../utils/path'
 import { linearScale, linearTicks, nearestIndex } from '../utils/scale'
 import { type Span, stackSpans } from '../utils/stack'
+import { millisecondsOf } from '../utils/tween'
 import {
   type ActiveDatum,
   ChartLegend,
@@ -119,6 +124,14 @@ const DEFAULT_MARGIN: ChartMargin = { top: 10, right: 20, bottom: 10, left: 10 }
 // container that gives it no height or no width.
 const FALLBACK_SIZE: ChartSize = { width: 600, height: 300 }
 
+// How the series speed up and slow down as they move: gently at both ends.
+const EASING = 'ease-in-out'
+
+// A move of the series to where the chart's latest values put them: one
+// that takes the time the theme gives it, or one that puts them straight
+// there.
+type Move = { readonly timed: boolean }
+
 /**
  * What every chart with an x and a y axis has, whatever its series: data, a
  * size, a margin, the plot area they leave, a y scale that fits the values of
@@ -174,6 +187,9 @@ const FALLBACK_SIZE: ChartSize = { width: 600, height: 300 }
     // narrower. With a width, it counts, so a flex row of charts with a width
     // lays out by them.
     '[style.contain]': 'width() === undefined ? "inline-size" : null',
+    // With `animated` off, what its parts animate in CSS, such as a line
+    // drawing in, takes no time either.
+    '[style.--_mira-animation-duration]': 'animated() ? null : "0s"',
   },
 })
 export abstract class MiraCartesianChart implements MiraCartesianContext {
@@ -202,6 +218,21 @@ export abstract class MiraCartesianChart implements MiraCartesianContext {
   readonly margin = input<Partial<ChartMargin>>({})
   /** What the chart shows, for screen readers. */
   readonly ariaLabel = input<string>()
+
+  /**
+   * Whether the chart animates its series: on by default. As a series comes
+   * in, on the first render, as it's added or shown again, and as its first
+   * values come after none, a line draws in along its path, an area opens
+   * from left to right and a bar grows out of zero; and the series move to
+   * their new places as the data changes, a series is shown or hidden, or a
+   * stack forms or parts. They take `--mira-animation-duration`, a plain time
+   * such as `300ms` or `0.3s`, 500ms unless it's set; `0s` stops them too, as
+   * for every chart under an element that sets it. Turned off, it puts the
+   * series where they go at once, in the middle of a move too. Nothing moves
+   * as the chart resizes or is laid out again, or for a reader who asks for
+   * reduced motion.
+   */
+  readonly animated = input(true, { transform: booleanAttribute })
 
   // The members that implement `MiraCartesianContext` carry no docs of their
   // own: theirs are on the context, and an IDE shows them here too.
@@ -330,6 +361,18 @@ export abstract class MiraCartesianChart implements MiraCartesianContext {
       ),
   )
 
+  // The share of the current move the last frame drew, while it's that
+  // move's: a new one starts at 0 until its first frame.
+  readonly animationProgress = computed(() => {
+    const move = this.#move()
+
+    if (!move.timed) return 1
+
+    const frame = this.#frame()
+
+    return frame?.move === move ? frame.share : 0
+  })
+
   // The kind of chart's call.
   abstract readonly xPositions: Signal<readonly number[]>
 
@@ -398,15 +441,100 @@ export abstract class MiraCartesianChart implements MiraCartesianContext {
     return linearTicks([min, max], count)
   })
 
+  readonly #element = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement
+  readonly #browser = isPlatformBrowser(inject(PLATFORM_ID))
+
+  // The move the series make to where the chart's latest values put them. A
+  // new one starts whenever the spans, the x positions, the y scale or the
+  // size change: what each series works its points out from, so the series
+  // all start it as their points change. Only a change of the spans, the
+  // values and the series drawn, takes time, at the size the chart had.
+  // Anything else puts the series straight in place, along with the axes: the
+  // first render, another size, and the chart laid out again, as its legend
+  // takes its room after the first render, or a margin or the ticks change;
+  // and on the server, where nothing plays. `animated`, read last, makes a
+  // new move as it turns, which puts the series in place, since the spans
+  // stay as they were. How long a move takes is read as it plays.
+  readonly #move = linkedSignal({
+    source: () => ({
+      spans: this.spans(),
+      xPositions: this.xPositions(),
+      yScale: this.yScale(),
+      size: this.size(),
+    }),
+    computation: (source, previous): Move => ({
+      timed:
+        this.#browser &&
+        previous !== undefined &&
+        previous.source.spans !== source.spans &&
+        previous.source.size === source.size &&
+        this.animated(),
+    }),
+  })
+
+  // The share of a move the last frame drew, eased, and the move it's of;
+  // none before the first frame of the first move.
+  readonly #frame = signal<{
+    readonly move: Move
+    readonly share: number
+  } | null>(null)
+
   /** @internal */
   constructor() {
-    const element = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement
+    const element = this.#element
     const destroyRef = inject(DestroyRef)
 
     // Once drawn, the slots are what the next change goes on from. In the
     // browser only, as every hook after a render: on the server, the series
     // take the slots in the order they're written, as on a first render.
     afterRenderEffect(() => this.#drawnSlots.set(this.#paletteSlots()))
+
+    // Plays each move that takes time, after the render, where the page can
+    // be read: the theme's duration, then the browser's animation, on the
+    // chart's element, which keeps its time and eases it, while each frame
+    // hands the share done on to the series. A spec can find it with
+    // `getAnimations()`, and pause it.
+    afterRenderEffect((onCleanup) => {
+      const move = this.#move()
+
+      if (!move.timed) return
+
+      const duration = this.#duration()
+
+      // Done at once: Angular draws the series in place again, before the
+      // page is painted.
+      if (duration === 0) {
+        this.#frame.set({ move, share: 1 })
+
+        return
+      }
+
+      const animation = element.animate(null, { duration, easing: EASING })
+      let request = 0
+      const step = (): void => {
+        // Played to its end, or cancelled, as by a page that stops all of its
+        // animations: either way, the series go where it takes them.
+        const done =
+          animation.playState === 'finished' || animation.playState === 'idle'
+        // Past its end, as when paused there, a move has no progress left:
+        // it's done.
+        const share = done
+          ? 1
+          : (animation.effect?.getComputedTiming().progress ?? 1)
+
+        this.#frame.set({ move, share })
+
+        if (!done) request = requestAnimationFrame(step)
+      }
+
+      request = requestAnimationFrame(step)
+
+      // A new move, or the chart gone, ends this one where it is.
+      onCleanup(() => {
+        cancelAnimationFrame(request)
+        animation.cancel()
+      })
+    })
 
     // In the browser only: on the server there's no layout to measure, and no
     // pointer.
@@ -465,6 +593,19 @@ export abstract class MiraCartesianChart implements MiraCartesianContext {
     )
 
     return { x, y }
+  }
+
+  // How long a move takes, in ms: the theme's `--_mira-animation-duration`,
+  // which is 0s under reduced motion. None where the page can't animate, as
+  // in a test's jsdom, which has no `animate()`.
+  #duration(): number {
+    if (typeof this.#element.animate !== 'function') return 0
+
+    return millisecondsOf(
+      getComputedStyle(this.#element).getPropertyValue(
+        '--_mira-animation-duration',
+      ),
+    )
   }
 }
 

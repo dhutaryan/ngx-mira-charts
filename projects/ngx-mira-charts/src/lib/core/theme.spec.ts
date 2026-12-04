@@ -33,4 +33,24 @@ describe('CHART_THEME', () => {
       expect(fallbacks.get(name)).withContext(name).toBe(light)
     }
   })
+
+  it("takes how long the series move from the app's --mira-animation-duration, 500ms unless set", () => {
+    const [plain] = CHART_THEME.split('@supports')
+
+    expect(propertiesOf(plain).get('--_mira-animation-duration')).toBe(
+      'var(--mira-animation-duration, 500ms)',
+    )
+  })
+
+  // A browser can't be made to ask for reduced motion from a spec.
+  it('makes it 0s for a reader who asks for reduced motion, whatever the app sets', () => {
+    const [before, reduced] = CHART_THEME.split(
+      '@media (prefers-reduced-motion: reduce)',
+    )
+
+    expect(propertiesOf(reduced).get('--_mira-animation-duration')).toBe('0s')
+    // After every block that sets it, so it goes before them.
+    expect(propertiesOf(before).has('--_mira-animation-duration')).toBeTrue()
+    expect(reduced).not.toContain('@supports')
+  })
 })
