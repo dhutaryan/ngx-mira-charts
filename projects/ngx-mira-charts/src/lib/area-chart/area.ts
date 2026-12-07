@@ -12,20 +12,22 @@ import {
 
 import { ActiveDot } from '../core/active-dot'
 import { MiraCartesianContext } from '../core/cartesian/cartesian-context'
-import { injectMovingPoints } from '../core/cartesian/inject-moving-points'
 import {
   MiraChartLayer,
   MiraLayerContent,
   MiraTopLayerContent,
 } from '../core/chart-layer'
 import { EnterOnce } from '../core/enter-once'
+import { injectMoving } from '../core/inject-moving'
 import { type LegendIcon, MiraSeries } from '../core/series'
 import {
   type AreaPoint,
   type LineCurve,
+  type Point,
   areaPath,
   linePath,
 } from '../core/utils/path'
+import { pointsBetween, pointsStayPut } from '../core/utils/tween'
 
 // A point of the area, and whether a value of the series is there: in a
 // stack, the area thins to nothing where its series has none, with no dot.
@@ -316,13 +318,21 @@ export class MiraArea extends MiraSeries {
 
   // The points as drawn now: on their way to `#points` while the chart moves
   // the series.
-  readonly #drawn = injectMovingPoints(this.#points)
+  readonly #drawn = injectMoving(
+    this.#points,
+    this.#chart.animationProgress,
+    pointsBetween,
+    pointsStayPut,
+  )
 
   // Where zero is drawn, which the gradient fades to: the y axis always takes
   // it in. As a change takes it elsewhere, it moves there along with the
   // series.
-  readonly #zero = injectMovingPoints(
-    computed(() => [{ x: 0, y: this.#chart.yScale()(0) }]),
+  readonly #zero = injectMoving(
+    computed<readonly Point[]>(() => [{ x: 0, y: this.#chart.yScale()(0) }]),
+    this.#chart.animationProgress,
+    pointsBetween,
+    pointsStayPut,
   )
 }
 

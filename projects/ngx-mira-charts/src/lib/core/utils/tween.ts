@@ -1,4 +1,5 @@
 import type { Point } from './path'
+import type { SliceAngles } from './pie'
 
 /**
  * A point a series draws: where it is; for an area or a bar, `base`, the y
@@ -57,7 +58,7 @@ export function pointsBetween<T extends MovingPoint | null>(
  *
  * @internal
  */
-export function staysPut(
+export function pointsStayPut(
   from: ReadonlyArray<MovingPoint | null>,
   to: ReadonlyArray<MovingPoint | null>,
 ): boolean {
@@ -72,6 +73,64 @@ export function staysPut(
         start.base === end.base &&
         start.width === end.width)
     )
+  })
+}
+
+/**
+ * The slices of a pie `t` of the way from `from` to `to`, as `t` runs from 0
+ * to 1: each datum's slice goes, by its index, from its angles in `from` to
+ * its angles in `to`, its start and its end each on its own way. A slice
+ * with none in `from`, as a datum's whose name is shown again, opens out of
+ * no width where it would have been there: at the end of the slice before
+ * it in `from`, or at 12 o'clock before the first. A slice with none in
+ * `to`, as a hidden name's, closes up the same way, where it would be in
+ * `to`, to no width at 1. So the slices keep touching all the way, with no
+ * gap or overlap between them: each one starts where the one before it
+ * ends. A datum past the end of `to` has no slice, from the start.
+ *
+ * @internal
+ */
+export function anglesBetween(
+  from: ReadonlyArray<SliceAngles | null>,
+  to: ReadonlyArray<SliceAngles | null>,
+  t: number,
+): ReadonlyArray<SliceAngles | null> {
+  return to.map((end, index) => {
+    const start = from[index] ?? null
+
+    if (start === null && end === null) return null
+
+    const a = start ?? emptySliceAt(from, index)
+    const b = end ?? emptySliceAt(to, index)
+
+    return {
+      start: between(a.start, b.start, t),
+      end: between(a.end, b.end, t),
+    }
+  })
+}
+
+/**
+ * Whether slices going from `from` to `to` stay put, at their angles in `to`
+ * all the way: each datum of `to` has the same slice in both, or none in
+ * either. Unlike a point, a slice that opens or closes moves, as do the
+ * slices beside it; but slices that come where none were drawn stay put, as
+ * the pie comes in as a whole.
+ *
+ * @internal
+ */
+export function anglesStayPut(
+  from: ReadonlyArray<SliceAngles | null>,
+  to: ReadonlyArray<SliceAngles | null>,
+): boolean {
+  if (from.every((start) => start === null)) return true
+
+  return to.every((end, index) => {
+    const start = from[index] ?? null
+
+    return start === null || end === null
+      ? start === end
+      : start.start === end.start && start.end === end.end
   })
 }
 
@@ -92,6 +151,20 @@ export function millisecondsOf(time: string): number {
       : NaN
 
   return ms > 0 ? ms : 0
+}
+
+// A slice of no width where the datum at `index` would have one, with none
+// in `slices`: at the end of the last slice before it there, or at 12
+// o'clock before the first.
+function emptySliceAt(
+  slices: ReadonlyArray<SliceAngles | null>,
+  index: number,
+): SliceAngles {
+  const edge = slices
+    .slice(0, index)
+    .reduce((last, slice) => slice?.end ?? last, 0)
+
+  return { start: edge, end: edge }
 }
 
 // `t` of the way from `a` to `b`: exactly `a` at 0, and exactly `b` at 1,

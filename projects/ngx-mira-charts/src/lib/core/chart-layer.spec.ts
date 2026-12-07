@@ -16,9 +16,11 @@ import {
   type RenderedChart,
   pointAt,
   renderChart,
+  renderPieChart,
 } from '../../spec-helpers/chart'
 import { MiraCartesianChart } from './cartesian/cartesian-chart'
 import { MiraCartesianContext } from './cartesian/cartesian-context'
+import { MiraChart } from './chart'
 import {
   MiraChartLayer,
   MiraLayerContent,
@@ -114,7 +116,8 @@ class BandReader extends MiraChartLayer {
   readonly #chart = inject(MiraCartesianContext)
 }
 
-// A layer that asks for `MiraCartesianChart`, which no chart is provided as.
+// A layer that asks for `MiraCartesianChart` and `MiraChart`, which no chart
+// is provided as.
 @Component({
   selector: 'app-chart-class-reader',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -127,12 +130,17 @@ class BandReader extends MiraChartLayer {
   ],
   template: `
     <ng-template miraLayerContent>
-      <svg:g class="app-chart-class" [attr.data-found]="chart !== null" />
+      <svg:g
+        class="app-chart-class"
+        [attr.data-found]="chart !== null"
+        [attr.data-base-found]="base !== null"
+      />
     </ng-template>
   `,
 })
 class ChartClassReader extends MiraChartLayer {
   protected readonly chart = inject(MiraCartesianChart, { optional: true })
+  protected readonly base = inject(MiraChart, { optional: true })
 }
 
 // A layer with HTML of its own in a block, and a template of its own, before
@@ -676,9 +684,10 @@ describe('MiraChartLayer', () => {
       expect(svg.querySelector('rect.app-band')).toBeNull()
     })
 
-    for (const kind of ['line', 'area', 'bar'] as const) {
-      it(`isn't given MiraCartesianChart in a ${kind} chart`, async () => {
-        const { svg } = await renderChart(
+    for (const kind of ['line', 'area', 'bar', 'pie'] as const) {
+      it(`isn't given MiraCartesianChart or MiraChart in a ${kind} chart`, async () => {
+        const render = kind === 'pie' ? renderPieChart : renderChart
+        const { svg } = await render(
           `
             <mira-${kind}-chart [data]="day" [width]="400" [height]="200">
               <app-chart-class-reader />
@@ -688,9 +697,10 @@ describe('MiraChartLayer', () => {
           [ChartClassReader],
         )
 
-        expect(
-          svg.querySelector('.app-chart-class')?.getAttribute('data-found'),
-        ).toBe('false')
+        const found = svg.querySelector('.app-chart-class')
+
+        expect(found?.getAttribute('data-found')).toBe('false')
+        expect(found?.getAttribute('data-base-found')).toBe('false')
       })
     }
 

@@ -21,6 +21,8 @@ import {
   MiraLegendItemContent,
   MiraLine,
   MiraLineChart,
+  MiraPie,
+  MiraPieChart,
   MiraTooltip,
   MiraXAxis,
   MiraYAxis,
@@ -260,6 +262,62 @@ function randomDay(index: number): PowerDay {
   }
 }
 
+// #8: what a home's energy went to over a year, in kWh, and the year before.
+type EnergyUse = {
+  readonly use: string
+  readonly kwh: number | null
+  readonly lastYear: number | null
+}
+
+// The pie's data to go through: five uses; one alone, the whole pie; and
+// some with no value above zero, which get no slice.
+const ENERGY_USES: ReadonlyArray<{
+  readonly label: string
+  readonly data: readonly EnergyUse[]
+}> = [
+  {
+    label: 'five uses',
+    data: [
+      { use: 'Heating', kwh: 3200, lastYear: 3900 },
+      { use: 'Hot water', kwh: 1400, lastYear: 1500 },
+      { use: 'Car', kwh: 2100, lastYear: 600 },
+      { use: 'Cooking', kwh: 600, lastYear: 650 },
+      { use: 'Washing', kwh: 450, lastYear: 500 },
+    ],
+  },
+  {
+    label: 'one use',
+    data: [{ use: 'Heating', kwh: 3200, lastYear: 3900 }],
+  },
+  {
+    label: 'some with none',
+    data: [
+      { use: 'Heating', kwh: 3200, lastYear: 3900 },
+      { use: 'Hot water', kwh: 0, lastYear: 1500 },
+      { use: 'Car', kwh: null, lastYear: null },
+      { use: 'Cooking', kwh: -600, lastYear: 650 },
+      { use: 'Washing', kwh: 450, lastYear: 0 },
+    ],
+  },
+]
+
+// #8: the pie's hole to go through: none, a share of its room, or px.
+const PIE_HOLES: ReadonlyArray<{
+  readonly label: string
+  readonly radius: number | string | undefined
+}> = [
+  { label: 'none', radius: undefined },
+  { label: '60%', radius: '60%' },
+  { label: '40px', radius: 40 },
+]
+
+// #8: the names the pies hide to go through.
+const PIE_HIDDEN: ReadonlyArray<readonly string[]> = [
+  [],
+  ['Car'],
+  ['Car', 'Heating'],
+]
+
 // About the spread of the sample, below zero as well as above.
 function randomValue(): number {
   return Math.round(Math.random() * 14_000) - 4_000
@@ -278,6 +336,8 @@ function randomValue(): number {
     MiraLine,
     MiraBar,
     MiraArea,
+    MiraPieChart,
+    MiraPie,
     AverageLine,
     MiraTooltip,
     CardTooltip,
@@ -290,6 +350,49 @@ function randomValue(): number {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class App {
+  /** #8: which of the pie's data it shows. */
+  protected readonly energyUsesIndex = signal(0)
+
+  /** #8: the pie chart's data, and what it's called. */
+  protected readonly energyUses = computed(
+    () => ENERGY_USES[this.energyUsesIndex()],
+  )
+
+  /** #8: whether heating is in the pies' data: the other uses keep colors. */
+  protected readonly pieHeating = signal(true)
+
+  /** #8: whether the car's slices have a gray of their own. */
+  protected readonly pieCarGray = signal(false)
+
+  /** #8: the pies' data, heating in it or not, the car gray or not. */
+  protected readonly pieData = computed(() =>
+    this.energyUses()
+      .data.filter((row) => this.pieHeating() || row.use !== 'Heating')
+      .map((row) =>
+        this.pieCarGray() && row.use === 'Car'
+          ? { ...row, color: '#6b7280' }
+          : row,
+      ),
+  )
+
+  /** #8: which of the holes the first pie has. */
+  protected readonly pieHoleIndex = signal(0)
+
+  /** #8: the first pie's hole, and what it's called. */
+  protected readonly pieHole = computed(() => PIE_HOLES[this.pieHoleIndex()])
+
+  /** #8: the names the pies hide, bound both ways. */
+  protected readonly pieHidden = signal<string[]>([])
+
+  /** #8: whether the pies move their slices. */
+  protected readonly pieAnimated = signal(true)
+
+  /** #8: whether the pies' slices move slowly, to watch them. */
+  protected readonly pieSlow = signal(false)
+
+  /** #8: whether the pies are on the page: out and in again, they sweep in. */
+  protected readonly pieShown = signal(true)
+
   protected readonly visits = signal<readonly Visits[]>(SAMPLE)
   protected readonly showPv = signal(true)
   protected readonly dots = signal(true)
@@ -423,6 +526,30 @@ export class App {
           (AREA_OPACITIES.indexOf(opacity) + 1) % AREA_OPACITIES.length
         ],
     )
+  }
+
+  /** #8: the next of the pie's data. */
+  protected nextEnergyUses(): void {
+    this.energyUsesIndex.update((index) => (index + 1) % ENERGY_USES.length)
+  }
+
+  /** #8: the next of the pie's holes. */
+  protected nextPieHole(): void {
+    this.pieHoleIndex.update((index) => (index + 1) % PIE_HOLES.length)
+  }
+
+  /** #8: takes the pies off the page and puts them back, to come in again. */
+  protected replayPies(): void {
+    this.pieShown.set(false)
+    setTimeout(() => this.pieShown.set(true))
+  }
+
+  /** #8: the next names for the pies to hide. */
+  protected nextPieHidden(): void {
+    const shown = this.pieHidden().join()
+    const index = PIE_HIDDEN.findIndex((names) => names.join() === shown)
+
+    this.pieHidden.set([...PIE_HIDDEN[(index + 1) % PIE_HIDDEN.length]])
   }
 
   protected nextLegendPlace(): void {

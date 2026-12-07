@@ -2,7 +2,7 @@
 
 [![npm version](https://img.shields.io/npm/v/ngx-mira-charts.svg)](https://www.npmjs.com/package/ngx-mira-charts) [![license](https://img.shields.io/npm/l/ngx-mira-charts.svg)](https://github.com/dhutaryan/ngx-mira-charts/blob/main/LICENSE) [![docs](https://img.shields.io/badge/docs-ngx--mira--charts-blue)](https://dhutaryan.github.io/ngx-mira-charts/)
 
-Composable SVG charts for Angular, built on signals. A chart is put together in your template, from parts: the axes, the grid, the cursor, the tooltip, the legend, and a `<mira-line>` or a `<mira-bar>` for each series. Each part takes its settings as inputs, so there's no options object to fill in.
+Composable SVG charts for Angular, built on signals. A chart is put together in your template, from parts: the axes, the grid, the cursor, the tooltip, the legend, and a `<mira-line>` or a `<mira-bar>` for each series, or a `<mira-pie>` for each pie. Each part takes its settings as inputs, so there's no options object to fill in.
 
 > Early days: the versions are 0.x, and the API may change between them.
 
@@ -18,20 +18,21 @@ Composable SVG charts for Angular, built on signals. A chart is put together in 
 - 📈 Line charts: straight or smooth lines, with a dot on each value
 - 📊 Bar charts: one series, or several side by side
 - ⛰️ Area charts: filled to zero, with a gradient if you like, and lines among them
+- 🥧 Pie charts: a slice per datum, in a pie, a donut or rings
 - 🥞 Stacks: bars, areas or lines that share a `stackId` stand on each other, above zero and below
 - ↕️ Values below zero, and gaps where a value is missing
 - 🧭 Axes, a grid and a cursor at the datum under the pointer
-- 💬 A tooltip with each series' value there, or a box of your own
-- 🏷️ A legend along any edge of the chart or anywhere on the page, which can hide or show a series on a click
+- 💬 A tooltip with each series' value there, or each pie's in a pie chart, or a box of your own
+- 🏷️ A legend along any edge of the chart or anywhere on the page, which can hide or show a series, or a pie chart's name, on a click
 - 🧱 Layers of your own, drawn in the chart's svg by its plot area and scales
 - 📐 A chart fills its container and follows its size, or takes a fixed width and height
 - 🎨 Light and dark, and a palette for the series, with the colors as CSS custom properties
 - 🖥️ Server rendering, at a set size until the browser can measure the chart
-- 🎞️ Animations: lines draw in, areas open and bars grow as they come, and series move to their new values; off with one input, and nothing moves for readers who ask for reduced motion
+- 🎞️ Animations: lines draw in, areas open, bars grow and pies sweep in as they come, and series and slices move to their new values; off with one input, and nothing moves for readers who ask for reduced motion
 
 ## Not here (yet)
 
-Pie charts, stacks that add up to 100%, horizontal bars and keyboard access to the data. The plan is in the [issues](https://github.com/dhutaryan/ngx-mira-charts/issues).
+Stacks that add up to 100%, horizontal bars and keyboard access to the data. The plan is in the [issues](https://github.com/dhutaryan/ngx-mira-charts/issues).
 
 ## Installation
 

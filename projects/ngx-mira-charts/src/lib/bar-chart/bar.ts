@@ -9,10 +9,11 @@ import {
 } from '@angular/core'
 
 import { MiraCartesianContext } from '../core/cartesian/cartesian-context'
-import { injectMovingPoints } from '../core/cartesian/inject-moving-points'
 import { MiraChartLayer, MiraLayerContent } from '../core/chart-layer'
 import { EnterOnce } from '../core/enter-once'
+import { injectMoving } from '../core/inject-moving'
 import { type LegendIcon, MiraSeries } from '../core/series'
+import { pointsBetween, pointsStayPut } from '../core/utils/tween'
 
 // The room the bars leave on each side of their band, as a share of the band.
 const CATEGORY_GAP = 0.1
@@ -188,7 +189,12 @@ export class MiraBar extends MiraSeries {
 
   // The bars as drawn now: on their way to `#points` while the chart moves
   // the series.
-  readonly #drawn = injectMovingPoints(this.#points)
+  readonly #drawn = injectMoving(
+    this.#points,
+    this.#chart.animationProgress,
+    pointsBetween,
+    pointsStayPut,
+  )
 }
 
 // Outside the class on purpose: a class that names itself in its own body

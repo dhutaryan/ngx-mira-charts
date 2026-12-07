@@ -55,11 +55,12 @@ export class MiraTopLayerContent {}
  * provides itself under it,
  * `{ provide: MiraChartLayer, useExisting: forwardRef(() => Target) }`, and
  * put what it draws in an `<ng-template miraLayerContent>` in its template,
- * as `svg:` elements, importing `MiraLayerContent`. Inject
- * `MiraCartesianContext` for the plot area and the scales. The template runs
- * again when a signal it reads changes, or when your component is checked, as
- * on a new input: keep what it reads in signals, or call `markForCheck()`
- * when that changes.
+ * as `svg:` elements, importing `MiraLayerContent`. Inject the context of
+ * the chart it's in: `MiraCartesianContext` for the plot area and the scales
+ * of a chart with an x and a y axis, `MiraPieContext` for the center and the
+ * radius of a pie chart. The template runs again when a signal it reads
+ * changes, or when your component is checked, as on a new input: keep what it
+ * reads in signals, or call `markForCheck()` when that changes.
  *
  * @example
  * ```ts

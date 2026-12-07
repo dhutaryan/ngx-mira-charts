@@ -61,3 +61,13 @@
     flex: 1;
   }
 }
+
+// #8: the pie chart's edge.
+.pie-edge {
+  outline: 1px dashed #999;
+}
+
+// #8: a pie chart two columns wide, with room beside the pie.
+.pie-wide {
+  grid-column: span 2;
+}

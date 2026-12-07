@@ -1,5 +1,7 @@
 import {
+  type AbstractType,
   Component,
+  type DebugElement,
   type Type,
   provideZonelessChangeDetection,
 } from '@angular/core'
@@ -18,6 +20,9 @@ import {
   MiraLegendItemContent,
   MiraLine,
   MiraLineChart,
+  MiraPie,
+  MiraPieChart,
+  MiraPieContext,
   MiraTooltip,
   MiraTooltipContent,
   MiraXAxis,
@@ -36,40 +41,101 @@ const PARTS = [
   MiraLegendItemContent,
   MiraLine,
   MiraLineChart,
+  MiraPie,
+  MiraPieChart,
   MiraTooltip,
   MiraTooltipContent,
   MiraXAxis,
   MiraYAxis,
 ]
 
-/** Markup rendered with a chart in it, and the chart. */
-export type RenderedChart = {
+/** Markup rendered with a chart in it, and the chart's svg. */
+export type Rendered = {
   readonly fixture: ComponentFixture<unknown>
-  /** The first chart in the markup, as a part of your own injects it. */
-  readonly chart: MiraCartesianContext
-  /** That chart's svg. */
+  /** The svg of the first chart in the markup of the kind rendered. */
   readonly svg: SVGSVGElement
 }
 
+/** Markup rendered with a chart with an x and a y axis in it, and the chart. */
+export type RenderedChart = Rendered & {
+  /** The first such chart in the markup, as a part of your own injects it. */
+  readonly chart: MiraCartesianContext
+}
+
+/** Markup rendered with a pie chart in it, and the chart. */
+export type RenderedPieChart = Rendered & {
+  /** The first pie chart in the markup, as a part of your own injects it. */
+  readonly chart: MiraPieContext
+}
+
 /**
- * Renders `template`, markup with a chart in it as an app writes it, and
- * waits until the chart is drawn at its size, its container's included. It
- * runs without zone.js, which the workspace doesn't load, in a host that
- * imports every part of the library, and `imports`, such as a layer of your
- * own. The host carries `fields` for the markup to read: pass a signal for a
- * value the spec changes later, and read it as `data()`. The host sets
- * `--mira-animation-duration` to `0s`: a chart in it draws a change at once,
- * unless the markup sets a duration of its own.
+ * Renders `template`, markup with a chart with an x and a y axis in it as an
+ * app writes it, and waits until the chart is drawn at its size, its
+ * container's included. It runs without zone.js, which the workspace doesn't
+ * load, in a host that imports every part of the library, and `imports`,
+ * such as a layer of your own. The host carries `fields` for the markup to
+ * read: pass a signal for a value the spec changes later, and read it as
+ * `data()`. The host sets `--mira-animation-duration` to `0s`: a chart in it
+ * draws a change at once, unless the markup sets a duration of its own.
  *
  * Once per spec: TestBed takes no configuration after its first render.
  * Providers a spec needs, such as `LOCALE_ID`, go to
  * `TestBed.configureTestingModule()` before it.
  */
-export async function renderChart(
+export function renderChart(
   template: string,
   fields: object = {},
   imports: ReadonlyArray<Type<unknown>> = [],
 ): Promise<RenderedChart> {
+  return render(
+    template,
+    fields,
+    imports,
+    MiraCartesianChart,
+    MiraCartesianContext,
+  )
+}
+
+/**
+ * Renders `template`, markup with a pie chart in it, as `renderChart` does.
+ */
+export function renderPieChart(
+  template: string,
+  fields: object = {},
+  imports: ReadonlyArray<Type<unknown>> = [],
+): Promise<RenderedPieChart> {
+  return render(template, fields, imports, MiraPieChart, MiraPieContext)
+}
+
+// Renders the markup, finds the first chart of `kind` in it, and the context
+// it provides itself under, and waits until it's drawn at its size.
+async function render<C>(
+  template: string,
+  fields: object,
+  imports: ReadonlyArray<Type<unknown>>,
+  kind: AbstractType<unknown>,
+  context: AbstractType<C>,
+): Promise<Rendered & { readonly chart: C }> {
+  const { fixture, element } = createChart(template, fields, imports, kind)
+  const rendered = {
+    fixture,
+    chart: element.injector.get(context),
+    svg: element.nativeElement.querySelector('svg'),
+  }
+
+  await nextFrame(rendered)
+  scrollToTop(rendered)
+
+  return rendered
+}
+
+// Creates the markup's host, and finds the first chart of `kind` in it.
+function createChart(
+  template: string,
+  fields: object,
+  imports: ReadonlyArray<Type<unknown>>,
+  kind: AbstractType<unknown>,
+): { fixture: ComponentFixture<unknown>; element: DebugElement } {
   TestBed.configureTestingModule({
     providers: [provideZonelessChangeDetection()],
   })
@@ -96,20 +162,20 @@ export async function renderChart(
   // Its host element comes before what's in it, so the first match is the
   // chart itself.
   const element = fixture.debugElement.query(
-    (debug) => debug.componentInstance instanceof MiraCartesianChart,
+    (debug) => debug.componentInstance instanceof kind,
   )
 
-  if (!element) throw new Error('The markup has no chart in it.')
+  if (!element) throw new Error(`The markup has no ${kind.name} in it.`)
 
-  const rendered: RenderedChart = {
-    fixture,
-    chart: element.injector.get(MiraCartesianContext),
-    svg: element.nativeElement.querySelector('svg'),
-  }
+  return { fixture, element }
+}
 
-  await nextFrame(rendered)
-
-  return rendered
+// Scrolls the markup to the top of the view, which is about 400px tall. The
+// runner's report above it grows a row of dots every few dozen specs: late
+// in a run, it would push a chart off the bottom of the view, where nothing
+// gets the pointer.
+function scrollToTop({ fixture }: Rendered): void {
+  fixture.nativeElement.scrollIntoView()
 }
 
 /**
@@ -117,7 +183,7 @@ export async function renderChart(
  * chart takes its container's size from a ResizeObserver, which reports after
  * layout, and `whenStable()` doesn't wait for it.
  */
-export async function nextFrame({ fixture }: RenderedChart): Promise<void> {
+export async function nextFrame({ fixture }: Rendered): Promise<void> {
   // What's pending first, so the frame lays it out.
   await fixture.whenStable()
   // The observer reports in the frame, after its animation callbacks.
@@ -150,7 +216,7 @@ export async function nextFrame({ fixture }: RenderedChart): Promise<void> {
  * at half the duration.
  */
 export async function moveTo(
-  rendered: RenderedChart,
+  rendered: Rendered,
   time: number | 'end',
 ): Promise<void> {
   const [animation] = chartElementOf(rendered).getAnimations()
@@ -168,7 +234,7 @@ export async function moveTo(
 }
 
 /** The element of the chart itself, around its svg. */
-export function chartElementOf({ svg }: RenderedChart): HTMLElement {
+export function chartElementOf({ svg }: Rendered): HTMLElement {
   const element = svg.closest('.mira-chart')?.parentElement
 
   if (!element) throw new Error('The svg is not in a chart.')
@@ -184,7 +250,7 @@ export function chartElementOf({ svg }: RenderedChart): HTMLElement {
  * press does.
  */
 export async function pointAt(
-  rendered: RenderedChart,
+  rendered: Rendered,
   x: number,
   y: number,
   type: 'pointermove' | 'pointerdown' = 'pointermove',
@@ -199,7 +265,7 @@ export async function pointAt(
  * will be painted.
  */
 export function dispatchPointer(
-  { svg }: RenderedChart,
+  { svg }: Rendered,
   x: number,
   y: number,
   type: 'pointermove' | 'pointerdown' = 'pointermove',
@@ -229,7 +295,7 @@ export function dispatchPointer(
  * click there would land on, or null off the page.
  */
 export function shapeAt(
-  { svg }: RenderedChart,
+  { svg }: Rendered,
   x: number,
   y: number,
 ): Element | null {
@@ -261,8 +327,101 @@ function clientOf(svg: SVGSVGElement, x: number, y: number): DOMPoint {
   return new DOMPoint(x, y).matrixTransform(matrix)
 }
 
+/** The legend in the markup, the first one. */
+export function legendOf({ fixture }: Rendered): HTMLElement {
+  const legend = fixture.nativeElement.querySelector('mira-legend')
+
+  if (!legend) throw new Error('There is no legend.')
+
+  return legend
+}
+
+/**
+ * What each item of the legend shows: its name, its icon and the icon's
+ * color, and whether what it stands for is hidden.
+ */
+export function itemsOf(legend: HTMLElement): Array<{
+  name: string | undefined
+  icon: string | null | undefined
+  color: string
+  hidden: boolean
+}> {
+  return Array.from(legend.querySelectorAll('li'), (item) => {
+    const icon = item.querySelector('.mira-legend-icon')
+
+    return {
+      name: item.querySelector('.mira-legend-name')?.textContent?.trim(),
+      icon: icon?.getAttribute('data-icon'),
+      color: icon ? getComputedStyle(icon).color : '',
+      hidden: item.hasAttribute('data-hidden'),
+    }
+  })
+}
+
+/**
+ * Clicks the middle of `element`, as the browser would: the click goes to
+ * whatever is on top there, and bubbles.
+ */
+export function clickOn(element: Element): void {
+  const { left, top, width, height } = element.getBoundingClientRect()
+  const x = left + width / 2
+  const y = top + height / 2
+  const target = document.elementFromPoint(x, y)
+
+  if (!target) throw new Error(`(${x}, ${y}) is off the page.`)
+
+  target.dispatchEvent(
+    new MouseEvent('click', { bubbles: true, clientX: x, clientY: y }),
+  )
+}
+
+/**
+ * The room the tooltip's box leaves between itself and what it goes beside,
+ * the datum, the pointer or a pie, as tooltip.ts sets it.
+ */
+export const TOOLTIP_GAP = 12
+
+/** The tooltip's box, while it shows. */
+export function tooltipFrameOf({ fixture }: Rendered): HTMLElement | null {
+  return fixture.nativeElement.querySelector('.mira-tooltip-frame')
+}
+
+/** The tooltip's box, which has to show. */
+export function shownTooltip(rendered: Rendered): HTMLElement {
+  const frame = tooltipFrameOf(rendered)
+
+  if (!frame) throw new Error('The tooltip is not showing.')
+
+  return frame
+}
+
+/** Where the tooltip's box is, in the svg's px, and how big. */
+export function placeOf(frame: HTMLElement): {
+  left: number
+  top: number
+  width: number
+  height: number
+} {
+  return {
+    left: parseFloat(frame.style.left),
+    top: parseFloat(frame.style.top),
+    width: frame.offsetWidth,
+    height: frame.offsetHeight,
+  }
+}
+
+/**
+ * The point `distance` px from the middle of a pie chart 220px square, at
+ * `degrees` clockwise from 12 o'clock.
+ */
+export function aroundPie(degrees: number, distance: number): [number, number] {
+  const angle = (degrees * Math.PI) / 180
+
+  return [110 + distance * Math.sin(angle), 110 - distance * Math.cos(angle)]
+}
+
 /** Takes the pointer off the svg, and waits for the chart to follow. */
-export async function leave({ fixture, svg }: RenderedChart): Promise<void> {
+export async function leave({ fixture, svg }: Rendered): Promise<void> {
   svg.dispatchEvent(new PointerEvent('pointerleave'))
   await fixture.whenStable()
 }

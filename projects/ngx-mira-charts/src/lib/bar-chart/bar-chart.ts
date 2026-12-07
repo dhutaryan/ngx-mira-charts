@@ -5,13 +5,13 @@ import {
   forwardRef,
 } from '@angular/core'
 
-import {
-  CARTESIAN_CHART_STYLES,
-  CARTESIAN_CHART_TEMPLATE,
-  MiraCartesianChart,
-} from '../core/cartesian/cartesian-chart'
+import { MiraCartesianChart } from '../core/cartesian/cartesian-chart'
 import { MiraCartesianContext } from '../core/cartesian/cartesian-context'
+import { CartesianTooltipSource } from '../core/cartesian/cartesian-tooltip-source'
+import { CHART_STYLES, CHART_TEMPLATE } from '../core/chart'
 import { LayerOutlet } from '../core/layer-outlet'
+import { LegendSource } from '../core/legend-source'
+import { TooltipSource } from '../core/tooltip-source'
 import { bandPositions } from '../core/utils/scale'
 
 /**
@@ -40,9 +40,11 @@ import { bandPositions } from '../core/utils/scale'
       provide: MiraCartesianContext,
       useExisting: forwardRef(() => MiraBarChart),
     },
+    { provide: TooltipSource, useClass: CartesianTooltipSource },
+    { provide: LegendSource, useExisting: forwardRef(() => MiraBarChart) },
   ],
-  template: CARTESIAN_CHART_TEMPLATE,
-  styles: CARTESIAN_CHART_STYLES,
+  template: CHART_TEMPLATE,
+  styles: CHART_STYLES,
 })
 // Required, so the compiler checks the bands, which the context only may have.
 export class MiraBarChart

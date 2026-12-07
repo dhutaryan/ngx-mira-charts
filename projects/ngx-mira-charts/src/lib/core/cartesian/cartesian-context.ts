@@ -1,21 +1,9 @@
 import type { Signal } from '@angular/core'
 
 import type { MiraSeries } from '../series'
-import type { ChartDatum, ChartSize } from '../types'
+import type { ChartDatum, ChartSize, PlotArea } from '../types'
 import type { Point } from '../utils/path'
 import type { Span } from '../utils/stack'
-import type { LegendPosition } from './legend'
-
-/**
- * The rectangle the series are drawn in: the chart less its margin and the
- * room its axes and its legend take, in px within the chart's svg.
- */
-export type PlotArea = {
-  readonly left: number
-  readonly top: number
-  readonly width: number
-  readonly height: number
-}
 
 /** A tick on the y axis: its value, and its y in px within the chart's svg. */
 export type Tick = {
@@ -107,7 +95,9 @@ export abstract class MiraCartesianContext {
   /**
    * The color the chart's palette gives each series without a color of its
    * own (`MiraSeries.ownColor`), hidden ones too, as a CSS value:
-   * `var(--_mira-palette-color-1)` and on, the palette's custom properties.
+   * `var(--_mira-palette-color-1)` to `-8`, the palette's custom properties,
+   * and past the eighth `var(--mira-palette-color-9, …)` and on, with the
+   * first colors again where those aren't set.
    * The series take its colors in the order they're written, and each keeps
    * its color while it's in the chart: a series that's removed leaves its
    * color to the next one that comes, and one that comes back is a new one,
@@ -206,18 +196,4 @@ export abstract class MiraCartesianContext {
    * its label; null while there's none.
    */
   abstract readonly active: Signal<ActiveDatum | null>
-}
-
-/**
- * The legend as the chart sees it: the edge it sits along, and the room it
- * takes there. The legend provides itself under it, so the chart finds it
- * without importing it, and an app without a legend doesn't ship one.
- *
- * @internal
- */
-export abstract class ChartLegend {
-  /** The edge of the chart the legend sits along. */
-  abstract readonly position: Signal<LegendPosition>
-  /** The room it takes from the chart along that edge, in px. */
-  abstract readonly room: Signal<number>
 }

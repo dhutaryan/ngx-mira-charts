@@ -1,48 +1,22 @@
 import { LOCALE_ID, signal } from '@angular/core'
 import { TestBed } from '@angular/core/testing'
 
+import { MiraLineChart } from '../line-chart/line-chart'
+
 import {
   type RenderedChart,
+  TOOLTIP_GAP,
   dispatchPointer,
   leave,
   nextFrame,
+  placeOf,
   pointAt,
   renderChart,
+  shownTooltip,
   styleOf,
-} from '../../../spec-helpers/chart'
-
-// The room the box leaves between itself and the datum beside it, and
-// between itself and the pointer, as tooltip.ts sets it.
-const GAP = 12
-
-// The tooltip's box, while it shows.
-function frameOf({ fixture }: RenderedChart): HTMLElement | null {
-  return fixture.nativeElement.querySelector('.mira-tooltip-frame')
-}
-
-// The tooltip's box; it has to show.
-function shown(rendered: RenderedChart): HTMLElement {
-  const frame = frameOf(rendered)
-
-  if (!frame) throw new Error('The tooltip is not showing.')
-
-  return frame
-}
-
-// Where the box is, in the svg's px, and how big.
-function placeOf(frame: HTMLElement): {
-  left: number
-  top: number
-  width: number
-  height: number
-} {
-  return {
-    left: parseFloat(frame.style.left),
-    top: parseFloat(frame.style.top),
-    width: frame.offsetWidth,
-    height: frame.offsetHeight,
-  }
-}
+  tooltipFrameOf,
+} from '../../spec-helpers/chart'
+import { TooltipSource } from './tooltip-source'
 
 // The title of the tooltip's own box, and its rows: a swatch, a name and a
 // value each.
@@ -125,14 +99,39 @@ describe('MiraTooltip', () => {
     )
   }
 
+  // Each kind of chart gives the tooltip what it has under the pointer.
+  for (const kind of ['line', 'area', 'bar'] as const) {
+    it(`shows the values at the datum under the pointer in a ${kind} chart`, async () => {
+      const rendered = await renderChart(
+        `
+          <mira-${kind}-chart [data]="day" [width]="400" [height]="200">
+            <mira-x-axis dataKey="hour" [height]="0" />
+            <mira-${kind} dataKey="solar" name="Solar" />
+            <mira-tooltip />
+          </mira-${kind}-chart>
+        `,
+        { day },
+      )
+
+      await pointAt(rendered, 195, 100)
+
+      const { label, rows } = contentOf(shownTooltip(rendered))
+
+      expect([
+        label,
+        rows.map(({ name, value }) => `${name} ${value}`),
+      ]).toEqual(['12', ['Solar 87']])
+    })
+  }
+
   it('shows nothing while the pointer is off the plot', async () => {
     const rendered = await render()
 
-    expect(frameOf(rendered)).toBeNull()
+    expect(tooltipFrameOf(rendered)).toBeNull()
 
     await pointAt(rendered, 5, 100)
 
-    expect(frameOf(rendered)).toBeNull()
+    expect(tooltipFrameOf(rendered)).toBeNull()
   })
 
   it("shows the datum's label, then a row for each series in the order written", async () => {
@@ -140,7 +139,7 @@ describe('MiraTooltip', () => {
 
     await pointAt(rendered, 200, 50)
 
-    expect(contentOf(shown(rendered))).toEqual({
+    expect(contentOf(shownTooltip(rendered))).toEqual({
       label: '12',
       rows: [
         { color: 'rgb(217, 119, 6)', name: 'Solar', value: '87' },
@@ -158,10 +157,9 @@ describe('MiraTooltip', () => {
 
     await pointAt(rendered, 200, 50)
 
-    expect(contentOf(shown(rendered)).rows.map(({ color }) => color)).toEqual([
-      'rgb(217, 119, 6)',
-      'rgb(37, 125, 224)',
-    ])
+    expect(
+      contentOf(shownTooltip(rendered)).rows.map(({ color }) => color),
+    ).toEqual(['rgb(217, 119, 6)', 'rgb(37, 125, 224)'])
   })
 
   it('puts the label on a line of its own, over the rows', async () => {
@@ -169,7 +167,7 @@ describe('MiraTooltip', () => {
 
     await pointAt(rendered, 200, 50)
 
-    const frame = shown(rendered)
+    const frame = shownTooltip(rendered)
     const label = frame.querySelector('.mira-tooltip-label')
     const swatch = frame.querySelector('.mira-tooltip-swatch')
 
@@ -195,16 +193,15 @@ describe('MiraTooltip', () => {
 
     await pointAt(rendered, 200, 50)
 
-    expect(contentOf(shown(rendered)).rows.map(({ name }) => name)).toEqual([
-      'solar',
-      'wind',
-    ])
+    expect(
+      contentOf(shownTooltip(rendered)).rows.map(({ name }) => name),
+    ).toEqual(['solar', 'wind'])
 
     await pointAt(rendered, 370, 50)
 
-    expect(contentOf(shown(rendered)).rows.map(({ name }) => name)).toEqual([
-      'solar',
-    ])
+    expect(
+      contentOf(shownTooltip(rendered)).rows.map(({ name }) => name),
+    ).toEqual(['solar'])
   })
 
   it('keeps each row with its series, as a series before it is hidden, shown again or has no value', async () => {
@@ -230,7 +227,7 @@ describe('MiraTooltip', () => {
     // The cells of wind's row themselves: its swatch, its name and its value.
     const windRow = (): Element[] => {
       const cells = Array.from(
-        shown(rendered).querySelectorAll('.mira-tooltip > span'),
+        shownTooltip(rendered).querySelectorAll('.mira-tooltip > span'),
       )
       const name = cells.findIndex(
         (cell) => cell.textContent?.trim() === 'wind',
@@ -263,10 +260,9 @@ describe('MiraTooltip', () => {
 
     await pointAt(rendered, 370, 50)
 
-    expect(contentOf(shown(rendered)).rows.map(({ name }) => name)).toEqual([
-      'solar',
-      'wind',
-    ])
+    expect(
+      contentOf(shownTooltip(rendered)).rows.map(({ name }) => name),
+    ).toEqual(['solar', 'wind'])
     expect(same(windRow(), wind))
       .withContext('a series before it has no value at the datum')
       .toBeTrue()
@@ -286,7 +282,7 @@ describe('MiraTooltip', () => {
     await pointAt(rendered, 200, 50)
     await pointAt(rendered, 370, 50)
 
-    expect(contentOf(shown(rendered)).rows).toEqual([
+    expect(contentOf(shownTooltip(rendered)).rows).toEqual([
       { color: 'rgb(217, 119, 6)', name: 'solar', value: '40' },
       { color: 'rgb(217, 119, 6)', name: 'solar', value: '40' },
     ])
@@ -306,7 +302,7 @@ describe('MiraTooltip', () => {
     await pointAt(rendered, 200, 50)
 
     expect(rendered.chart.activeIndex()).toBe(1)
-    expect(frameOf(rendered)).toBeNull()
+    expect(tooltipFrameOf(rendered)).toBeNull()
   })
 
   it('goes once the pointer leaves', async () => {
@@ -315,7 +311,7 @@ describe('MiraTooltip', () => {
     await pointAt(rendered, 200, 50)
     await leave(rendered)
 
-    expect(frameOf(rendered)).toBeNull()
+    expect(tooltipFrameOf(rendered)).toBeNull()
   })
 
   it('writes three decimals at most, and three digits of their own below 1', async () => {
@@ -343,14 +339,9 @@ describe('MiraTooltip', () => {
 
     await pointAt(rendered, 195, 50)
 
-    expect(contentOf(shown(rendered)).rows.map(({ value }) => value)).toEqual([
-      '1,234.568',
-      '0.000412',
-      '-0.25',
-      '12.346',
-      '0',
-      '-1,234.568',
-    ])
+    expect(
+      contentOf(shownTooltip(rendered)).rows.map(({ value }) => value),
+    ).toEqual(['1,234.568', '0.000412', '-0.25', '12.346', '0', '-1,234.568'])
   })
 
   it("writes the values in the app's locale", async () => {
@@ -369,10 +360,9 @@ describe('MiraTooltip', () => {
 
     await pointAt(rendered, 195, 50)
 
-    expect(contentOf(shown(rendered)).rows.map(({ value }) => value)).toEqual([
-      '1.234,568',
-      '0,5',
-    ])
+    expect(
+      contentOf(shownTooltip(rendered)).rows.map(({ value }) => value),
+    ).toEqual(['1.234,568', '0,5'])
   })
 
   it('shows a template of your own in place of its box, with the items, the label, the datum and its index', async () => {
@@ -395,7 +385,7 @@ describe('MiraTooltip', () => {
 
     await pointAt(rendered, 200, 50)
 
-    const frame = shown(rendered)
+    const frame = shownTooltip(rendered)
 
     expect(frame.querySelector('.mira-tooltip')).toBeNull()
     expect(frame.querySelector('.mine')?.textContent?.trim()).toBe(
@@ -437,14 +427,14 @@ describe('MiraTooltip', () => {
 
       await pointAt(rendered, 11, 50)
 
-      const frame = shown(rendered)
+      const frame = shownTooltip(rendered)
       const place = placeOf(frame)
       const svg = rendered.svg.getBoundingClientRect()
       const box = frame.getBoundingClientRect()
 
       expect({ left: place.left, top: place.top }).toEqual({
-        left: 10 + GAP,
-        top: 50 + GAP,
+        left: 10 + TOOLTIP_GAP,
+        top: 50 + TOOLTIP_GAP,
       })
       // Placed from the svg's top left corner, in its px.
       expect(box.left - svg.left).toBeCloseTo(place.left, 1)
@@ -456,9 +446,9 @@ describe('MiraTooltip', () => {
 
       await pointAt(rendered, 379, 50)
 
-      const place = placeOf(shown(rendered))
+      const place = placeOf(shownTooltip(rendered))
 
-      expect(place.left).toBe(380 - GAP - place.width)
+      expect(place.left).toBe(380 - TOOLTIP_GAP - place.width)
     })
 
     it("goes above the pointer where it doesn't fit below it", async () => {
@@ -466,9 +456,9 @@ describe('MiraTooltip', () => {
 
       await pointAt(rendered, 195, 185)
 
-      const place = placeOf(shown(rendered))
+      const place = placeOf(shownTooltip(rendered))
 
-      expect(place.top).toBe(185 - GAP - place.height)
+      expect(place.top).toBe(185 - TOOLTIP_GAP - place.height)
     })
 
     it("goes past the edges of the datum's band, in a chart with bands", async () => {
@@ -486,13 +476,13 @@ describe('MiraTooltip', () => {
 
       await pointAt(rendered, 47, 50)
 
-      expect(placeOf(shown(rendered)).left).toBe(84 + GAP)
+      expect(placeOf(shownTooltip(rendered)).left).toBe(84 + TOOLTIP_GAP)
 
       await pointAt(rendered, 343, 50)
 
-      const place = placeOf(shown(rendered))
+      const place = placeOf(shownTooltip(rendered))
 
-      expect(place.left).toBe(306 - GAP - place.width)
+      expect(place.left).toBe(306 - TOOLTIP_GAP - place.width)
     })
 
     it('follows the pointer up and down, and stays put as it moves along the datum', async () => {
@@ -500,16 +490,37 @@ describe('MiraTooltip', () => {
 
       await pointAt(rendered, 195, 50)
 
-      const first = placeOf(shown(rendered))
+      const first = placeOf(shownTooltip(rendered))
 
       await pointAt(rendered, 195, 80)
 
-      expect(placeOf(shown(rendered)).top).toBe(80 + GAP)
+      expect(placeOf(shownTooltip(rendered)).top).toBe(80 + TOOLTIP_GAP)
 
       await pointAt(rendered, 200, 80)
 
-      expect(placeOf(shown(rendered)).left).toBe(first.left)
-      expect(placeOf(shown(rendered)).top).toBe(80 + GAP)
+      expect(placeOf(shownTooltip(rendered)).left).toBe(first.left)
+      expect(placeOf(shownTooltip(rendered)).top).toBe(80 + TOOLTIP_GAP)
+    })
+
+    // Where the box goes is worked out again only for a move up or down, or
+    // to another datum: a move along the datum re-runs nothing.
+    it('keeps what it goes beside as the pointer moves along the datum', async () => {
+      const rendered = await render()
+      const source = rendered.fixture.debugElement
+        .query((debug) => debug.componentInstance instanceof MiraLineChart)
+        .injector.get(TooltipSource)
+
+      await pointAt(rendered, 195, 50)
+
+      const anchor = source.anchor()
+
+      await pointAt(rendered, 200, 50)
+
+      expect(source.anchor()).toBe(anchor)
+
+      await pointAt(rendered, 200, 60)
+
+      expect(source.anchor()).not.toBe(anchor)
     })
 
     it('counts a box that fits exactly as fitting, on either side', async () => {
@@ -522,14 +533,14 @@ describe('MiraTooltip', () => {
       // 195 + 12 + 173 ends on the plot's right edge, at 380.
       await pointAt(rendered, 200, 50)
 
-      expect(placeOf(shown(rendered)).left).toBe(195 + GAP)
+      expect(placeOf(shownTooltip(rendered)).left).toBe(195 + TOOLTIP_GAP)
 
       // 380 - 12 - 358 starts on its left edge, at 10.
       width.set(358)
       await nextFrame(rendered)
       await pointAt(rendered, 379, 50)
 
-      expect(placeOf(shown(rendered)).left).toBe(10)
+      expect(placeOf(shownTooltip(rendered)).left).toBe(10)
     })
 
     it('is pressed onto the plot, over the datum, where it fits on neither side', async () => {
@@ -543,11 +554,11 @@ describe('MiraTooltip', () => {
 
       await pointAt(rendered, 70, 50)
 
-      const place = placeOf(shown(rendered))
+      const place = placeOf(shownTooltip(rendered))
 
       // Too wide for either side, not for the plot.
-      expect(place.width).toBeGreaterThan(130 - (70 + GAP))
-      expect(place.width).toBeGreaterThan(70 - GAP - 10)
+      expect(place.width).toBeGreaterThan(130 - (70 + TOOLTIP_GAP))
+      expect(place.width).toBeGreaterThan(70 - TOOLTIP_GAP - 10)
       expect(place.width).toBeLessThanOrEqual(120)
       expect(place.left).toBe(130 - place.width)
     })
@@ -562,7 +573,7 @@ describe('MiraTooltip', () => {
 
       await pointAt(rendered, 195, 60)
 
-      expect(placeOf(shown(rendered)).top).toBe(90 - 45)
+      expect(placeOf(shownTooltip(rendered)).top).toBe(90 - 45)
     })
 
     it('starts at the edge of a plot narrower than itself, and runs past it', async () => {
@@ -582,7 +593,7 @@ describe('MiraTooltip', () => {
 
       await pointAt(rendered, 70, 50)
 
-      const place = placeOf(shown(rendered))
+      const place = placeOf(shownTooltip(rendered))
 
       expect(place.left).toBe(10)
       // Past the edge of the chart: the box keeps the width of its names.
@@ -602,16 +613,16 @@ describe('MiraTooltip', () => {
       // One row at the middle datum; two, one of them longer, at the last.
       await pointAt(rendered, 200, 50)
 
-      const narrow = shown(rendered).offsetWidth
+      const narrow = shownTooltip(rendered).offsetWidth
 
       // No frame in between, so no ResizeObserver: a tick right away.
       dispatchPointer(rendered, 379, 50)
       TestBed.tick()
 
-      const place = placeOf(shown(rendered))
+      const place = placeOf(shownTooltip(rendered))
 
       expect(place.width).toBeGreaterThan(narrow)
-      expect(place.left).toBe(380 - GAP - place.width)
+      expect(place.left).toBe(380 - TOOLTIP_GAP - place.width)
     })
 
     it('is placed where it fits as a template of your own comes or goes, before the page is painted', async () => {
@@ -634,15 +645,15 @@ describe('MiraTooltip', () => {
 
       await pointAt(rendered, 379, 50)
 
-      expect(placeOf(shown(rendered)).left).toBe(380 - GAP - 50)
+      expect(placeOf(shownTooltip(rendered)).left).toBe(380 - TOOLTIP_GAP - 50)
 
       own.set(false)
       TestBed.tick()
 
-      const place = placeOf(shown(rendered))
+      const place = placeOf(shownTooltip(rendered))
 
       expect(place.width).not.toBe(50)
-      expect(place.left).toBe(380 - GAP - place.width)
+      expect(place.left).toBe(380 - TOOLTIP_GAP - place.width)
     })
 
     it('is placed again when a template of your own changes its width', async () => {
@@ -655,12 +666,12 @@ describe('MiraTooltip', () => {
       // The last datum: the box goes on its left, so its width moves it.
       await pointAt(rendered, 379, 50)
 
-      expect(placeOf(shown(rendered)).left).toBe(380 - GAP - 50)
+      expect(placeOf(shownTooltip(rendered)).left).toBe(380 - TOOLTIP_GAP - 50)
 
       width.set(100)
       await nextFrame(rendered)
 
-      expect(placeOf(shown(rendered)).left).toBe(380 - GAP - 100)
+      expect(placeOf(shownTooltip(rendered)).left).toBe(380 - TOOLTIP_GAP - 100)
     })
 
     it('is placed again when it grows taller only', async () => {
@@ -683,11 +694,11 @@ describe('MiraTooltip', () => {
 
       await pointAt(rendered, 11, 185)
 
-      expect(placeOf(shown(rendered)).top).toBe(185 - GAP - 20)
+      expect(placeOf(shownTooltip(rendered)).top).toBe(185 - TOOLTIP_GAP - 20)
 
       await pointAt(rendered, 379, 185)
 
-      expect(placeOf(shown(rendered)).top).toBe(185 - GAP - 40)
+      expect(placeOf(shownTooltip(rendered)).top).toBe(185 - TOOLTIP_GAP - 40)
     })
 
     it("stays in the chart's own stacking, under what the page lays over the chart after it", async () => {
@@ -714,7 +725,7 @@ describe('MiraTooltip', () => {
 
       await pointAt(rendered, 11, 30)
 
-      const box = shown(rendered).getBoundingClientRect()
+      const box = shownTooltip(rendered).getBoundingClientRect()
 
       expect(
         document
@@ -729,7 +740,7 @@ describe('MiraTooltip', () => {
       await pointAt(rendered, 11, 50)
 
       // A point under the box: the chart still tracks it.
-      const { left, top } = placeOf(shown(rendered))
+      const { left, top } = placeOf(shownTooltip(rendered))
 
       await pointAt(rendered, left + 5, top + 5)
 
@@ -753,7 +764,7 @@ describe('MiraTooltip', () => {
 
         await pointAt(rendered, 200, 50)
 
-        const box = styleOf(shown(rendered), '.mira-tooltip')
+        const box = styleOf(shownTooltip(rendered), '.mira-tooltip')
 
         expect(box.color).toBe('rgb(1, 2, 3)')
         expect(box.fontSize).toBe('15px')
@@ -767,7 +778,9 @@ describe('MiraTooltip', () => {
 
       await pointAt(rendered, 200, 50)
 
-      expect(styleOf(shown(rendered), '.mira-tooltip').fontSize).toBe('20px')
+      expect(styleOf(shownTooltip(rendered), '.mira-tooltip').fontSize).toBe(
+        '20px',
+      )
     })
 
     it("draws its box in the chart's background and its border in the grid's color by default", async () => {
@@ -779,7 +792,7 @@ describe('MiraTooltip', () => {
 
       await pointAt(rendered, 200, 50)
 
-      const box = styleOf(shown(rendered), '.mira-tooltip')
+      const box = styleOf(shownTooltip(rendered), '.mira-tooltip')
 
       expect(box.backgroundColor).toBe('rgb(1, 2, 3)')
       expect(box.borderTopColor).toBe('rgb(4, 5, 6)')
@@ -796,7 +809,7 @@ describe('MiraTooltip', () => {
 
       await pointAt(rendered, 200, 50)
 
-      const box = styleOf(shown(rendered), '.mira-tooltip')
+      const box = styleOf(shownTooltip(rendered), '.mira-tooltip')
 
       expect(box.backgroundColor).toBe('rgb(7, 8, 9)')
       expect(box.borderTopColor).toBe('rgb(10, 11, 12)')
@@ -822,7 +835,7 @@ describe('MiraTooltip', () => {
 
           await pointAt(rendered, 200, 50)
 
-          const box = styleOf(shown(rendered), '.mira-tooltip')
+          const box = styleOf(shownTooltip(rendered), '.mira-tooltip')
 
           expect(box.backgroundColor).toBe(
             getComputedStyle(page).backgroundColor,
@@ -847,7 +860,7 @@ describe('MiraTooltip', () => {
       await pointAt(rendered, 195, 50)
 
       const values = Array.from(
-        shown(rendered).querySelectorAll('.mira-tooltip-value'),
+        shownTooltip(rendered).querySelectorAll('.mira-tooltip-value'),
       )
       // Where each value's text ends: its cell spans the column either way.
       const [first, second] = values.map((value) => {
@@ -869,7 +882,7 @@ describe('MiraTooltip', () => {
 
       await pointAt(rendered, 200, 50)
 
-      const swatch = shown(rendered).querySelector(
+      const swatch = shownTooltip(rendered).querySelector(
         '.mira-tooltip-swatch',
       ) as HTMLElement
       const style = getComputedStyle(swatch)

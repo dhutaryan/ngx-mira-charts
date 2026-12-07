@@ -1,6 +1,99 @@
 <main [attr.dir]="rtl() ? 'rtl' : null" [style.--mira-font-size]="fontSize()">
   <h1>ngx-mira-charts · playground</h1>
 
+  <h2>Pie (#8)</h2>
+  <p>The dashed line is the chart's edge.</p>
+
+  <button type="button" (click)="nextEnergyUses()">
+    pie data: {{ energyUses().label }}
+  </button>
+  <button type="button" (click)="nextPieHole()">
+    hole: {{ pieHole().label }}
+  </button>
+  <button type="button" (click)="pieHeating.set(!pieHeating())">
+    heating: {{ pieHeating() ? 'in' : 'out' }}
+  </button>
+  <button type="button" (click)="pieCarGray.set(!pieCarGray())">
+    car: {{ pieCarGray() ? 'gray, its own' : 'from the palette' }}
+  </button>
+  <button type="button" (click)="nextPieHidden()">
+    hidden: {{ pieHidden().join(', ') || 'none' }}
+  </button>
+  <button type="button" (click)="pieAnimated.set(!pieAnimated())">
+    animated: {{ pieAnimated() ? 'on' : 'off' }}
+  </button>
+  <button type="button" (click)="pieSlow.set(!pieSlow())">
+    duration: {{ pieSlow() ? '3s' : 'default, 500ms' }}
+  </button>
+  <button type="button" (click)="replayPies()">replay: the pies come in</button>
+
+  @if (pieShown()) {
+    <div
+      class="stacks"
+      [style.--mira-animation-duration]="pieSlow() ? '3s' : null"
+    >
+      <figure>
+        <figcaption>1. What a home's energy went to over a year</figcaption>
+        <mira-pie-chart
+          class="pie-edge"
+          [data]="pieData()"
+          nameKey="use"
+          colorKey="color"
+          [(hiddenNames)]="pieHidden"
+          [animated]="pieAnimated()"
+          [height]="260"
+        >
+          <mira-pie
+            dataKey="kwh"
+            name="This year"
+            [innerRadius]="pieHole().radius"
+          />
+          <mira-tooltip />
+          <mira-legend toggleable />
+        </mira-pie-chart>
+      </figure>
+
+      <figure>
+        <figcaption>2. That year outside, the one before inside</figcaption>
+        <mira-pie-chart
+          class="pie-edge"
+          [data]="pieData()"
+          nameKey="use"
+          colorKey="color"
+          [(hiddenNames)]="pieHidden"
+          [animated]="pieAnimated()"
+          [height]="260"
+        >
+          <mira-pie dataKey="lastYear" name="Last year" outerRadius="55%" />
+          <mira-pie dataKey="kwh" name="This year" innerRadius="65%" />
+          <mira-tooltip />
+          <mira-legend position="right" toggleable />
+        </mira-pie-chart>
+      </figure>
+
+      <figure class="pie-wide">
+        <figcaption>
+          3. The same, wide: the tooltip goes beside the pie
+        </figcaption>
+        <mira-pie-chart
+          class="pie-edge"
+          [data]="pieData()"
+          nameKey="use"
+          colorKey="color"
+          [(hiddenNames)]="pieHidden"
+          [animated]="pieAnimated()"
+          [height]="260"
+        >
+          <mira-pie dataKey="kwh" name="This year" innerRadius="60%" />
+          <mira-tooltip />
+          <mira-legend position="top" toggleable />
+        </mira-pie-chart>
+      </figure>
+    </div>
+  }
+
+  <h2>Lines and bars</h2>
+
   <button type="button" (click)="randomize()">Randomize data</button>
   <button type="button" (click)="showPv.set(!showPv())">
     pv: {{ showPv() ? 'on' : 'off' }}

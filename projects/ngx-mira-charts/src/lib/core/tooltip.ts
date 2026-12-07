@@ -14,9 +14,8 @@ import {
   viewChild,
 } from '@angular/core'
 
-import type { ChartDatum } from '../types'
-import { numberAt } from '../utils/data'
-import { MiraCartesianContext } from './cartesian-context'
+import { TooltipSource } from './tooltip-source'
+import type { ChartDatum } from './types'
 
 // The room between the box and the datum beside it, and between the box and
 // the pointer, in px: it clears the halo around a line's active dot.
@@ -24,17 +23,24 @@ const GAP = 12
 
 type Size = { readonly width: number; readonly height: number }
 
-/** A series' value at the datum under the pointer. */
+/**
+ * A value at the datum under the pointer: a series', or in a pie chart a
+ * pie's.
+ */
 export type TooltipItem = {
-  /** What the series is called: its `name`, or its `dataKey` without one. */
+  /**
+   * What the series or the pie is called: its `name`, or its `dataKey`
+   * without one.
+   */
   readonly name: string
-  /** The key of the series' values. */
+  /** The key of its values. */
   readonly dataKey: string
   /** The value, as it is in the data. */
   readonly value: number
   /**
-   * The series' color: its own, or a `var()` of the palette's custom
-   * properties, so use it in CSS, as the tooltip's own swatches do.
+   * The series' color, or in a pie chart the datum's: its own, or a `var()`
+   * of the palette's custom properties, so use it in CSS, as the tooltip's
+   * own swatches do.
    */
   readonly color: string
 }
@@ -46,11 +52,15 @@ export type TooltipItem = {
 export type TooltipContext = {
   /**
    * A value for each visible series that has one at the datum, in the order
-   * the series are written: the rows of the tooltip's own box. Never empty:
-   * where no series has a value, the tooltip doesn't show.
+   * the series are written, or in a pie chart for each pie with a slice for
+   * it, in the order the pies are written: the rows of the tooltip's own
+   * box. Never empty: where there's no value, the tooltip doesn't show.
    */
   readonly $implicit: readonly TooltipItem[]
-  /** The datum's label along x: the title of the tooltip's own box. */
+  /**
+   * The datum's label along x, or in a pie chart its name: the title of the
+   * tooltip's own box.
+   */
   readonly label: string
   /**
    * The datum itself, its row of the chart's data. It's typed as any row:
@@ -65,10 +75,9 @@ export type TooltipContext = {
 /**
  * Marks a template of your own for `<mira-tooltip>`. It replaces the whole
  * box, border and background too; the tooltip still places it, and shows it
- * while the datum under the pointer has a value in a visible series. Its
- * context is a `TooltipContext`, and typed: `let-items` holds a `TooltipItem`
- * for each visible series with a value at the datum, and `label`, `datum` and
- * `index` describe the datum.
+ * while the datum under the pointer has a value to show. Its context is a
+ * `TooltipContext`, and typed: `let-items` holds a `TooltipItem` for each
+ * value at the datum, and `label`, `datum` and `index` describe the datum.
  *
  * @example
  * ```html
@@ -102,16 +111,26 @@ export class MiraTooltipContent {
 /**
  * Shows the values at the datum under the pointer, in a box beside it: the
  * datum's label along x, then a row for each visible series with a value
- * there, in the order the series are written. A row has the series' color, its
- * name and the value, as a number in the app's locale (`LOCALE_ID`), with
- * three decimals at most, or three digits of its own below 1: 0.0004 rather
- * than 0. Where no visible series has a value, the tooltip doesn't show.
+ * there, in the order the series are written. In a pie chart, the name of the
+ * slice under the pointer, then a row for each pie with a slice for it, in
+ * the order the pies are written. A row has its color, the series' or the
+ * datum's, its name and the value, as a number in the app's locale
+ * (`LOCALE_ID`), with three decimals at most, or three digits of its own below
+ * 1: 0.0004 rather than 0. Where there's no value, the tooltip doesn't show.
  *
  * The box goes past the datum, or past the edge of its band in a chart with
  * bands: on its right where it fits, else on its left. It follows the pointer
  * up and down: below it where it fits, else above. Where it fits on neither
- * side, it's pressed onto the plot, over the datum; a box bigger than the
- * plot starts at its edge and runs past it.
+ * side, it's pressed onto the plot, over the datum.
+ *
+ * In a pie chart, it goes beside the pie, on the side of the slice under the
+ * pointer, so it doesn't cover the pie: on the pie's right for a slice in its
+ * right half, else on its left; and level with the slice's middle on the
+ * pie's edge, above that point for a slice in the upper half, else below. It
+ * stays put as the pointer moves about the slice. Where it fits on neither
+ * side, it's pressed onto the room the margin leaves, on the slice's side.
+ *
+ * A box bigger than the plot starts at its edge and runs past it.
  *
  * The box's text takes the chart's `color`. The rest are CSS custom
  * properties, to set anywhere above the tooltip:
@@ -158,7 +177,7 @@ export class MiraTooltipContent {
         } @else {
           <div class="mira-tooltip">
             <div class="mira-tooltip-label">{{ context.label }}</div>
-            @for (row of rows(); track row.series) {
+            @for (row of rows(); track row.key) {
               <span
                 class="mira-tooltip-swatch"
                 [style.background]="row.color"
@@ -232,27 +251,22 @@ export class MiraTooltip {
   // What the tooltip shows while a datum is under the pointer, as a template
   // of your own gets it; null where it has no value to show.
   protected readonly context = computed<TooltipContext | null>(() => {
-    const shown = this.#shown()
+    const content = this.#source.content()
 
-    if (shown === null) return null
+    if (content === null) return null
 
-    const { label, datum, index } = shown.active
+    const { label, datum, index, rows } = content
 
-    return {
-      $implicit: shown.entries.map(({ item }) => item),
-      label,
-      datum,
-      index,
-    }
+    return { $implicit: rows.map(({ item }) => item), label, datum, index }
   })
 
   // The rows of the tooltip's own box: the items, with their values as text,
-  // each with its series, so a row stays with its series as others come and
-  // go.
+  // each with its key, so a row stays with its series, or its pie, as others
+  // come and go.
   protected readonly rows = computed(() =>
-    (this.#shown()?.entries ?? []).map(({ series, item }) => ({
+    (this.#source.content()?.rows ?? []).map(({ key, item }) => ({
       ...item,
-      series,
+      key,
       value: this.#format(item.value),
     })),
   )
@@ -262,55 +276,40 @@ export class MiraTooltip {
     read: TemplateRef,
   })
 
-  // Where the box goes, in the svg's px: beside the datum along x, beside the
-  // pointer along y.
+  // Where the box goes, in the svg's px: beside what the chart puts it beside.
   protected readonly position = computed(() => {
-    const active = this.#chart.active()
-    const y = this.#pointerY()
+    const anchor = this.#source.anchor()
 
-    if (active === null || y === null) return null
+    if (anchor === null) return null
 
-    const { x } = active
-    const { left, top, width, height } = this.#chart.plot()
+    const { left, top, width, height } = this.#source.bounds()
     const size = this.#size()
-    // From the datum's x to the edge of its band, where it has one.
-    const half = (this.#chart.xBandwidth?.() ?? 0) / 2
 
     return {
-      left: beside(x - half - GAP, x + half + GAP, size.width, left, width),
-      top: beside(y - GAP, y + GAP, size.height, top, height),
+      left: beside(
+        anchor.left - GAP,
+        anchor.right + GAP,
+        size.width,
+        left,
+        width,
+        anchor.preferredSide?.x === 'left',
+      ),
+      top: beside(
+        anchor.top - GAP,
+        anchor.bottom + GAP,
+        size.height,
+        top,
+        height,
+        anchor.preferredSide?.y === 'above',
+      ),
     }
   })
 
   // The box, while it shows, to measure.
   protected readonly frame = viewChild<ElementRef<HTMLElement>>('frame')
 
-  readonly #chart = inject(MiraCartesianContext)
-  // The datum under the pointer, and each visible series with a value there,
-  // in the order the series are written, with its item; null where there's
-  // no datum or no value to show.
-  readonly #shown = computed(() => {
-    const active = this.#chart.active()
-
-    if (active === null) return null
-
-    const entries = this.#chart.visibleSeries().flatMap((series) => {
-      const value = numberAt(active.datum, series.dataKey())
-
-      if (value === null) return []
-
-      const item: TooltipItem = {
-        name: series.displayName(),
-        dataKey: series.dataKey(),
-        value,
-        color: series.color(),
-      }
-
-      return [{ series, item }]
-    })
-
-    return entries.length ? { active, entries } : null
-  })
+  // What the chart has under the pointer, and where.
+  readonly #source = inject(TooltipSource)
 
   // The box's size, as the browser last laid it out.
   readonly #size = signal<Size>(
@@ -328,12 +327,6 @@ export class MiraTooltip {
   readonly #digits = new Intl.NumberFormat(this.#locale, {
     maximumSignificantDigits: 3,
   })
-
-  // The pointer's height while a datum is under it: a move along x within the
-  // datum leaves it as it is, and the box where it is.
-  readonly #pointerY = computed(() =>
-    this.#chart.active() === null ? null : (this.#chart.pointer()?.y ?? null),
-  )
 
   /** @internal */
   constructor() {
@@ -383,18 +376,29 @@ function sizeOf(element: HTMLElement): Size {
 // Where a box of `size` starts along one axis of the plot, beside something:
 // `after` is where it starts past that thing, and `before` where it ends
 // short of it. Past it where the box fits on the plot, else short of it,
-// else as near past it as the plot allows.
+// else as near past it as the plot allows. With `preferBefore`, short of it
+// where it fits, else past it, else against the plot's start.
 function beside(
   before: number,
   after: number,
   size: number,
   start: number,
   length: number,
+  preferBefore: boolean,
 ): number {
   const end = start + length
+  const fitsAfter = after + size <= end
+  const fitsBefore = before - size >= start
 
-  if (after + size <= end) return after
-  if (before - size >= start) return before - size
+  if (preferBefore) {
+    if (fitsBefore) return before - size
+    if (fitsAfter) return after
+
+    return start
+  }
+
+  if (fitsAfter) return after
+  if (fitsBefore) return before - size
 
   return Math.max(start, Math.min(after, end - size))
 }

@@ -5,13 +5,13 @@ import {
   forwardRef,
 } from '@angular/core'
 
-import {
-  CARTESIAN_CHART_STYLES,
-  CARTESIAN_CHART_TEMPLATE,
-  MiraCartesianChart,
-} from '../core/cartesian/cartesian-chart'
+import { MiraCartesianChart } from '../core/cartesian/cartesian-chart'
 import { MiraCartesianContext } from '../core/cartesian/cartesian-context'
+import { CartesianTooltipSource } from '../core/cartesian/cartesian-tooltip-source'
+import { CHART_STYLES, CHART_TEMPLATE } from '../core/chart'
 import { LayerOutlet } from '../core/layer-outlet'
+import { LegendSource } from '../core/legend-source'
+import { TooltipSource } from '../core/tooltip-source'
 import { pointPositions } from '../core/utils/scale'
 
 /**
@@ -43,9 +43,11 @@ import { pointPositions } from '../core/utils/scale'
       provide: MiraCartesianContext,
       useExisting: forwardRef(() => MiraAreaChart),
     },
+    { provide: TooltipSource, useClass: CartesianTooltipSource },
+    { provide: LegendSource, useExisting: forwardRef(() => MiraAreaChart) },
   ],
-  template: CARTESIAN_CHART_TEMPLATE,
-  styles: CARTESIAN_CHART_STYLES,
+  template: CHART_TEMPLATE,
+  styles: CHART_STYLES,
 })
 export class MiraAreaChart extends MiraCartesianChart {
   /**

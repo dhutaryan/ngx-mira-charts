@@ -58,6 +58,129 @@ export function areaPath(
     .join('')
 }
 
+/**
+ * The svg path of a slice of a pie around 0,0, from the angle `start` to
+ * `end`, in radians clockwise from 12 o'clock: from the middle out to
+ * `outer`, or, with an `inner` radius, the slice of the ring between the
+ * two, whichever is bigger the outer edge. A slice of the whole circle is the
+ * circle, or the ring. What d3-shape's `arc` draws.
+ *
+ * @internal
+ */
+export function slicePath(
+  inner: number,
+  outer: number,
+  start: number,
+  end: number,
+): string {
+  const hole = Math.min(inner, outer)
+  const rim = Math.max(inner, outer)
+  // The two radii as the path writes them, to the hundredth of a px.
+  const rimRounded = round(rim)
+  const holeRounded = round(hole)
+  const from = xy(onCircle(rim, start))
+
+  // Drawn as the whole circle, or the whole ring, with no edge across it
+  // from the middle out. A slice whose ends meet that isn't past half the
+  // circle is too thin to show.
+  if (wholeSlice(rim, start, end)) {
+    const r = rimRounded
+    const circle = `M0,${-r}A${r},${r},0,1,1,0,${r}A${r},${r},0,1,1,0,${-r}Z`
+    const h = holeRounded
+
+    // The hole goes round the other way, so it stays empty.
+    return h === 0
+      ? circle
+      : `${circle}M0,${-h}A${h},${h},0,1,0,0,${h}A${h},${h},0,1,0,0,${-h}Z`
+  }
+
+  const edge = arcsAlong(rim, start, end)
+
+  return holeRounded === 0
+    ? `M0,0L${from}${edge}Z`
+    : `M${from}${edge}L${xy(onCircle(hole, end))}${arcsAlong(hole, end, start)}Z`
+}
+
+/**
+ * Whether a slice of a pie around 0,0, out to `radius`, from the angle
+ * `start` to `end`, in radians clockwise from 12 o'clock, is the whole of it:
+ * past half the circle, with ends that meet to the hundredth of a px the
+ * path takes. `slicePath` draws it as the circle.
+ *
+ * @internal
+ */
+export function wholeSlice(
+  radius: number,
+  start: number,
+  end: number,
+): boolean {
+  return (
+    end - start > Math.PI &&
+    xy(onCircle(radius, start)) === xy(onCircle(radius, end))
+  )
+}
+
+/**
+ * The point `distance` from 0,0 along the middle of a slice from the angle
+ * `start` to `end`, in radians clockwise from 12 o'clock, as `x,y` rounded as
+ * the paths are: where the slice goes, moved out that far.
+ *
+ * @internal
+ */
+export function sliceMiddle(
+  distance: number,
+  start: number,
+  end: number,
+): string {
+  return xy(onCircle(distance, (start + end) / 2))
+}
+
+// The arcs along a circle of `radius` around 0,0, from the angle `from` to
+// `to`, clockwise where `to` comes after `from`: as many as it takes for none
+// to span more than a quarter of the circle. The browser works an arc's
+// center out from its ends, which the path rounds to the hundredth of a px:
+// that moves an arc past half the circle by up to its radius, one of half
+// the circle by a px or two, and a quarter by a hundredth of a px.
+function arcsAlong(radius: number, from: number, to: number): string {
+  const r = round(radius)
+  const sweep = to >= from ? 1 : 0
+  const count = Math.ceil(Math.abs(to - from) / (Math.PI / 2))
+  const step = (to - from) / count
+
+  return Array.from(
+    { length: count },
+    (_, piece) =>
+      `A${r},${r},0,0,${sweep},${xy(onCircle(radius, from + step * (piece + 1)))}`,
+  ).join('')
+}
+
+/**
+ * The point at `angle` on a circle of `radius` around 0,0, in radians
+ * clockwise from 12 o'clock, as a pie's slices go: the svg's y runs down.
+ *
+ * @internal
+ */
+export function onCircle(radius: number, angle: number): Point {
+  return { x: radius * Math.sin(angle), y: -radius * Math.cos(angle) }
+}
+
+/**
+ * Where the point `x`,`y` is around 0,0, as `onCircle` takes it: its angle in
+ * radians clockwise from 12 o'clock, from 0 up to the whole circle, and its
+ * distance.
+ *
+ * @internal
+ */
+export function polarOf(
+  x: number,
+  y: number,
+): { readonly angle: number; readonly distance: number } {
+  return {
+    angle: (Math.atan2(x, -y) + 2 * Math.PI) % (2 * Math.PI),
+    distance: Math.hypot(x, y),
+  }
+}
+
 // The line through one stretch of points.
 function lineThrough(points: readonly Point[], curve: LineCurve): string {
   return curve === 'monotone' ? monotone(points) : straight(points)
@@ -143,5 +266,9 @@ function monotone(points: readonly Point[]): string {
 
 // Hundredths of a px are as fine as a screen shows, and keep paths short.
 function xy(point: Point): string {
-  return `${Math.round(point.x * 100) / 100},${Math.round(point.y * 100) / 100}`
+  return `${round(point.x)},${round(point.y)}`
+}
+
+function round(value: number): number {
+  return Math.round(value * 100) / 100
 }

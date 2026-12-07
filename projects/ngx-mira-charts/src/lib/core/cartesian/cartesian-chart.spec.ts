@@ -12,7 +12,9 @@ import {
 } from '../../../spec-helpers/chart'
 import type { MiraCartesianContext } from './cartesian-context'
 
-// The base of every chart with an x and a y axis, through the line chart.
+// The base of every chart with an x and a y axis, and what it takes from the
+// base of every chart (MiraChart): its size, its svg and its content, and the
+// pointer. Through the line chart.
 
 // The svg's width and height, as it draws at them.
 function sizeOf(svg: SVGSVGElement): [string | null, string | null] {
@@ -1070,6 +1072,22 @@ describe('MiraCartesianChart', () => {
       await nextFrame(rendered)
 
       expect(rendered.chart.pointer()).toBeNull()
+    })
+
+    // Neither its size nor the pointer reaches a chart that's gone: nothing
+    // the page keeps holds on to it.
+    it('stops watching its size and the pointer once it is destroyed', async () => {
+      const { fixture } = await renderChart('<mira-line-chart />')
+      const disconnect = spyOn(
+        ResizeObserver.prototype,
+        'disconnect',
+      ).and.callThrough()
+      const abort = spyOn(AbortController.prototype, 'abort').and.callThrough()
+
+      fixture.destroy()
+
+      expect(disconnect).toHaveBeenCalledTimes(1)
+      expect(abort).toHaveBeenCalledTimes(1)
     })
   })
 

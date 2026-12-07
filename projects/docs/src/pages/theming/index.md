@@ -1,10 +1,10 @@
 A chart takes its colors from CSS custom properties, which you set anywhere above it, such as on `:root` or on a card:
 
-- `--mira-axis-color`: the axes' lines and labels, and a hidden series' item in the legend;
+- `--mira-axis-color`: the axes' lines and labels, and a hidden item in the legend, a series' or a pie chart's name;
 - `--mira-grid-color`: the grid, and the tooltip's border;
 - `--mira-cursor-color`: the cursor, which is a line or, in a bar chart, a band in this color at 25% opacity;
-- `--mira-background`: what's behind the chart, for the ring around the dot under the pointer, and the tooltip's box;
-- `--mira-palette-color-1` to `--mira-palette-color-8`: the colors of the series, as [Series colors](/theming#series-colors) says.
+- `--mira-background`: what's behind the chart, for the ring around the dot under the pointer, the thin line between a pie's slices, and the tooltip's box;
+- `--mira-palette-color-1` to `--mira-palette-color-8`: the colors of the series, or of a pie chart's names, as [Series colors](/theming#series-colors) says.
 
 The [tooltip](/parts/general/tooltip#colors-and-size) takes the chart's `color` for its text. Its box and border can have colors of their own, apart from the chart's: `--mira-tooltip-background` and `--mira-tooltip-border-color`. The [legend](/parts/general/legend#colors-and-size) takes the `color` around it for its text, and can gray a hidden series' item apart from the axes: `--mira-legend-inactive-color`.
 
@@ -42,6 +42,8 @@ A series without a color of its own takes one from the palette: eight colors, gi
 
 Each series keeps its color while it's in the chart. A hidden series keeps it too, and has it again once it's shown; meanwhile its item in the legend is gray. A series that's taken out, as the button takes cooking out, leaves its color to the next one that comes, and one that comes back is a new one: it takes the first color no series has, which for cooking here is its own again, as no series came in between. A series with a color of its own takes none from the palette, so the series after it go on from the color before.
 
+In a pie chart, the palette's colors go to the names of the data, in the order the names come, and a name keeps its color as a series does, hidden too. The pie chart's [Colors](/charts/pie-chart/overview#colors) says more, with what to do past the eighth name, where a slice can meet one of the same color.
+
 The palette's colors are CSS custom properties too, `--mira-palette-color-1` to `--mira-palette-color-8`. Set your own, with a step for the dark through `light-dark()` where a color needs one. Browsers without `light-dark()` can't read such a value, and draw no color at all: for them, set the plain light color first, and the `light-dark()` one under `@supports (color: light-dark(#000, #fff))`, as the theme does.
 
 ```css
@@ -68,4 +70,4 @@ Four of the light colors, the orange, the aqua, the yellow and the pink, stand a
 
 ## The background
 
-`--mira-background` is `Canvas` by default: the browser's own background for the scheme, white in the light. Wherever what's behind the chart has another color, a card or the page itself, set it to that color, or the ring around the dot under the pointer won't match it. The tooltip's box takes it too, unless `--mira-tooltip-background` gives it another: a box on a background you can see through, `transparent` say, would be hard to read. These docs set it on `:root`, to their own background.
+`--mira-background` is `Canvas` by default: the browser's own background for the scheme, white in the light. Wherever what's behind the chart has another color, a card or the page itself, set it to that color, or the ring around the dot under the pointer won't match it, nor the line that keeps a pie's slices apart. The tooltip's box takes it too, unless `--mira-tooltip-background` gives it another: a box on a background you can see through, `transparent` say, would be hard to read. These docs set it on `:root`, to their own background.

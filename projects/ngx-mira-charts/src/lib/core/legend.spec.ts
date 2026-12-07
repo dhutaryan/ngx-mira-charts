@@ -9,13 +9,16 @@ import { TestBed } from '@angular/core/testing'
 
 import {
   type RenderedChart,
+  clickOn,
+  itemsOf,
+  legendOf,
   nextFrame,
   pointAt,
   renderChart,
   styleOf,
-} from '../../../spec-helpers/chart'
-import { MiraChartLayer, MiraLayerContent } from '../chart-layer'
-import { MiraSeries } from '../series'
+} from '../../spec-helpers/chart'
+import { MiraChartLayer, MiraLayerContent } from './chart-layer'
+import { MiraSeries } from './series'
 
 // A series of your own that sets no legend icon: the legend marks it with a
 // circle.
@@ -32,50 +35,6 @@ import { MiraSeries } from '../series'
 class Dots extends MiraSeries {
   override readonly ownColor = signal('#10b981')
   override readonly color: Signal<string> = this.ownColor
-}
-
-// The legend in the markup, the first one.
-function legendOf({ fixture }: RenderedChart): HTMLElement {
-  const legend = fixture.nativeElement.querySelector('mira-legend')
-
-  if (!legend) throw new Error('There is no legend.')
-
-  return legend
-}
-
-// What each item of the legend shows: its name, its icon and the icon's
-// color, and whether its series is hidden.
-function itemsOf(legend: HTMLElement): Array<{
-  name: string | undefined
-  icon: string | null | undefined
-  color: string
-  hidden: boolean
-}> {
-  return Array.from(legend.querySelectorAll('li'), (item) => {
-    const icon = item.querySelector('.mira-legend-icon')
-
-    return {
-      name: item.querySelector('.mira-legend-name')?.textContent?.trim(),
-      icon: icon?.getAttribute('data-icon'),
-      color: icon ? getComputedStyle(icon).color : '',
-      hidden: item.hasAttribute('data-hidden'),
-    }
-  })
-}
-
-// Clicks the middle of `element`, as the browser would: the click goes to
-// whatever is on top there, and bubbles.
-function clickOn(element: Element): void {
-  const { left, top, width, height } = element.getBoundingClientRect()
-  const x = left + width / 2
-  const y = top + height / 2
-  const target = document.elementFromPoint(x, y)
-
-  if (!target) throw new Error(`(${x}, ${y}) is off the page.`)
-
-  target.dispatchEvent(
-    new MouseEvent('click', { bubbles: true, clientX: x, clientY: y }),
-  )
 }
 
 // The colors of the lines the svg draws, in order.
