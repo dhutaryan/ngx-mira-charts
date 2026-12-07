@@ -1,4 +1,4 @@
-**ngx-mira-charts** is a library of SVG charts for Angular, built on signals. A chart is put together in your template, from parts: the axes, the grid, the cursor, the tooltip, the legend, and a `<mira-line>` or a `<mira-bar>` for each series. Each part takes its settings as inputs, like any other component.
+**ngx-mira-charts** is a library of SVG charts for Angular, built on signals. A chart is put together in your template, from parts: the axes, the grid, the cursor, the tooltip, the legend, and a `<mira-line>` or a `<mira-bar>` for each series, or a `<mira-pie>` for each pie. Each part takes its settings as inputs, like any other component.
 
 > Early days: the versions are 0.x, and the API may change between them.
 
@@ -23,18 +23,19 @@ It's deliberately focused: a few kinds of chart, drawn in SVG. If you need many 
 - 📈 [Line charts](/charts/line-chart/overview): straight or smooth lines, with a dot on each value
 - 📊 [Bar charts](/charts/bar-chart/overview): one series, or several side by side
 - ⛰️ [Area charts](/charts/area-chart/overview): filled to zero, with a gradient if you like, and lines among them
+- 🥧 [Pie charts](/charts/pie-chart/overview): a slice per datum, in a pie, a donut or rings
 - 🥞 Stacks: [bars](/charts/bar-chart/stacked-bars), [areas](/charts/area-chart/stacked-areas) or [lines](/charts/line-chart/overview#stacked-lines) that share a `stackId` stand on each other, above zero and below
 - ↕️ Values below zero, and gaps where a value is missing
 - 🧭 [Axes](/parts/cartesian/axes), a [grid](/parts/cartesian/grid) and a [cursor](/parts/cartesian/cursor) at the datum under the pointer
-- 💬 A [tooltip](/parts/general/tooltip) with each series' value there, or a box of your own
-- 🏷️ A [legend](/parts/general/legend) along any edge of the chart or anywhere on the page, which can hide or show a series on a click
+- 💬 A [tooltip](/parts/general/tooltip) with each series' value there, or each pie's in a pie chart, or a box of your own
+- 🏷️ A [legend](/parts/general/legend) along any edge of the chart or anywhere on the page, which can hide or show a series, or a pie chart's name, on a click
 - 🧱 [Layers of your own](/parts/cartesian/layers): draw in the chart's svg, by its plot area and scales
 - 📐 [Sizing](/sizing): a chart fills its container and follows its size, or takes a fixed width and height
 - 🎨 [Theming](/theming): light and dark, and a palette for the series, with the colors as CSS custom properties
 - 🖥️ [Server rendering](/sizing#before-its-measured): a chart draws at a set size until the browser can measure it
-- 🎞️ [Animations](/animations): lines draw in, areas open and bars grow as they come, and series move to their new values; off with one input, and nothing moves for readers who ask for reduced motion
+- 🎞️ [Animations](/animations): lines draw in, areas open, bars grow and pies sweep in as they come, and series and slices move to their new values; off with one input, and nothing moves for readers who ask for reduced motion
 
-Not here yet: pie charts, stacks that add up to 100%, horizontal bars and keyboard access to the data. The plan is in the [issues](https://github.com/dhutaryan/ngx-mira-charts/issues).
+Not here yet: stacks that add up to 100%, horizontal bars and keyboard access to the data. The plan is in the [issues](https://github.com/dhutaryan/ngx-mira-charts/issues).
 
 ## A quick taste
 

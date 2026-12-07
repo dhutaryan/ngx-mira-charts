@@ -11,15 +11,16 @@ import {
 
 import { ActiveDot } from '../core/active-dot'
 import { MiraCartesianContext } from '../core/cartesian/cartesian-context'
-import { injectMovingPoints } from '../core/cartesian/inject-moving-points'
 import {
   MiraChartLayer,
   MiraLayerContent,
   MiraTopLayerContent,
 } from '../core/chart-layer'
 import { EnterOnce } from '../core/enter-once'
+import { injectMoving } from '../core/inject-moving'
 import { type LegendIcon, MiraSeries } from '../core/series'
 import { type LineCurve, type Point, linePath } from '../core/utils/path'
+import { pointsBetween, pointsStayPut } from '../core/utils/tween'
 
 /**
  * A line through the values under `dataKey`, a point per datum, with a dot on
@@ -184,5 +185,10 @@ export class MiraLine extends MiraSeries {
 
   // The points as drawn now: on their way to `#points` while the chart moves
   // the series.
-  readonly #drawn = injectMovingPoints(this.#points)
+  readonly #drawn = injectMoving(
+    this.#points,
+    this.#chart.animationProgress,
+    pointsBetween,
+    pointsStayPut,
+  )
 }

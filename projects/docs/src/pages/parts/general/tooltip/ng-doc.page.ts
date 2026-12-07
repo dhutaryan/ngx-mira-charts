@@ -2,6 +2,7 @@ import { type NgDocPage } from '@ng-doc/core'
 
 import General from '../ng-doc.category'
 import { TooltipDemo } from './demos/tooltip-demo'
+import { TooltipPieDemo } from './demos/tooltip-pie-demo'
 import { TooltipTemplateDemo } from './demos/tooltip-template-demo'
 
 const TooltipPage: NgDocPage = {
@@ -9,7 +10,7 @@ const TooltipPage: NgDocPage = {
   mdFile: './index.md',
   category: General,
   order: 1,
-  demos: { TooltipDemo, TooltipTemplateDemo },
+  demos: { TooltipDemo, TooltipPieDemo, TooltipTemplateDemo },
 }
 
 export default TooltipPage

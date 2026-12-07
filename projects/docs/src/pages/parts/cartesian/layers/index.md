@@ -1,4 +1,4 @@
-> It goes in a cartesian chart: the line chart, the area chart and the bar chart.
+> This page is about a chart with an x and a y axis: the line chart, the area chart and the bar chart. A layer goes in a pie chart too, and injects `MiraPieContext` there: [Something in the hole](/charts/pie-chart/donuts-and-rings#something-in-the-hole).
 
 A layer of your own draws in the chart's svg, among the library's parts: a line at a target, a band to mark, a sign at each datum. It's a component of yours, written in the chart like any part, and the chart draws the parts in the order they're written, so the first one ends up at the bottom.
 

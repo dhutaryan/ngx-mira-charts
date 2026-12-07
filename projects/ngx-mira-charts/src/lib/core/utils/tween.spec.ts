@@ -1,7 +1,20 @@
 import type { AreaPoint, Point } from './path'
-import { millisecondsOf, pointsBetween, staysPut } from './tween'
+import type { SliceAngles } from './pie'
+import {
+  anglesBetween,
+  anglesStayPut,
+  millisecondsOf,
+  pointsBetween,
+  pointsStayPut,
+} from './tween'
 
-describe('staysPut', () => {
+// A slice in eighths of the circle rather than radians, for whole numbers
+// all along: the angles go their ways whatever their unit.
+function slice(start: number, end: number): SliceAngles {
+  return { start, end }
+}
+
+describe('pointsStayPut', () => {
   type Plotted = AreaPoint & { readonly value: number | null }
 
   const point = { x: 0, y: 10, base: 40, width: 8 }
@@ -11,34 +24,38 @@ describe('staysPut', () => {
     const a: Plotted[] = [{ x: 0, y: 10, base: 40, value: 3 }]
     const b: Plotted[] = [{ x: 0, y: 10, base: 40, value: null }]
 
-    expect(staysPut(a, b)).toBeTrue()
-    expect(staysPut([point, null], [point, null])).toBeTrue()
-    expect(staysPut([], [])).toBeTrue()
+    expect(pointsStayPut(a, b)).toBeTrue()
+    expect(pointsStayPut([point, null], [point, null])).toBeTrue()
+    expect(pointsStayPut([], [])).toBeTrue()
   })
 
   it('takes points that come or go alone as staying put', () => {
-    expect(staysPut([point], [point, other])).toBeTrue()
-    expect(staysPut([point, other], [point])).toBeTrue()
-    expect(staysPut([point, null], [point, other])).toBeTrue()
-    expect(staysPut([point, other], [point, null])).toBeTrue()
+    expect(pointsStayPut([point], [point, other])).toBeTrue()
+    expect(pointsStayPut([point, other], [point])).toBeTrue()
+    expect(pointsStayPut([point, null], [point, other])).toBeTrue()
+    expect(pointsStayPut([point, other], [point, null])).toBeTrue()
   })
 
   it('takes a series shown again or hidden as staying put', () => {
-    expect(staysPut([], [point, other])).toBeTrue()
-    expect(staysPut([null, null], [point, other])).toBeTrue()
-    expect(staysPut([point, other], [])).toBeTrue()
+    expect(pointsStayPut([], [point, other])).toBeTrue()
+    expect(pointsStayPut([null, null], [point, other])).toBeTrue()
+    expect(pointsStayPut([point, other], [])).toBeTrue()
   })
 
   it('tells a point that moves to another x, y, base or width apart', () => {
-    expect(staysPut([point], [{ ...point, x: 1 }])).toBeFalse()
-    expect(staysPut([point], [{ ...point, y: 11 }])).toBeFalse()
-    expect(staysPut([point], [{ ...point, base: 41 }])).toBeFalse()
-    expect(staysPut([point], [{ ...point, width: 9 }])).toBeFalse()
+    expect(pointsStayPut([point], [{ ...point, x: 1 }])).toBeFalse()
+    expect(pointsStayPut([point], [{ ...point, y: 11 }])).toBeFalse()
+    expect(pointsStayPut([point], [{ ...point, base: 41 }])).toBeFalse()
+    expect(pointsStayPut([point], [{ ...point, width: 9 }])).toBeFalse()
   })
 
   it('tells a point that moves apart, among others that come or go', () => {
-    expect(staysPut([point, null], [{ ...point, y: 11 }, other])).toBeFalse()
-    expect(staysPut([null, point], [other, { ...point, y: 11 }])).toBeFalse()
+    expect(
+      pointsStayPut([point, null], [{ ...point, y: 11 }, other]),
+    ).toBeFalse()
+    expect(
+      pointsStayPut([null, point], [other, { ...point, y: 11 }]),
+    ).toBeFalse()
   })
 })
 
@@ -198,5 +215,139 @@ describe('pointsBetween', () => {
 
     expect(start).toEqual([{ x: 0, y: 40, base: 100 }])
     expect(end).toEqual([{ x: 20, y: 80, base: 60 }])
+  })
+})
+
+describe('anglesBetween', () => {
+  it('starts at the slices of from, and ends at the slices of to', () => {
+    const from = [slice(0, 4), slice(4, 8)]
+    const to = [slice(0, 2), slice(2, 8)]
+
+    expect(anglesBetween(from, to, 0)).toEqual(from)
+    expect(anglesBetween(from, to, 1)).toEqual(to)
+  })
+
+  it("takes each slice's start and end t of the way", () => {
+    expect(
+      anglesBetween(
+        [slice(0, 4), slice(4, 8)],
+        [slice(0, 2), slice(2, 8)],
+        0.5,
+      ),
+    ).toEqual([slice(0, 3), slice(3, 8)])
+  })
+
+  it('opens a slice that from has none for out of no width, at the end of the slice before it there', () => {
+    const from = [slice(0, 4), null, slice(4, 8)]
+    const to = [slice(0, 2), slice(2, 4), slice(4, 8)]
+
+    expect(anglesBetween(from, to, 0)).toEqual([
+      slice(0, 4),
+      slice(4, 4),
+      slice(4, 8),
+    ])
+    expect(anglesBetween(from, to, 0.5)).toEqual([
+      slice(0, 3),
+      slice(3, 4),
+      slice(4, 8),
+    ])
+  })
+
+  it('opens the first slice at 12 o’clock', () => {
+    expect(
+      anglesBetween([null, slice(0, 8)], [slice(0, 4), slice(4, 8)], 0.5),
+    ).toEqual([slice(0, 2), slice(2, 8)])
+  })
+
+  it('opens a slice past the end of from at the end of its last slice', () => {
+    expect(
+      anglesBetween([slice(0, 8)], [slice(0, 4), slice(4, 8)], 0.5),
+    ).toEqual([slice(0, 6), slice(6, 8)])
+  })
+
+  it('closes a slice that to has none for up to no width, where it would be there', () => {
+    const from = [slice(0, 2), slice(2, 4), slice(4, 8)]
+    const to = [slice(0, 4), null, slice(4, 8)]
+
+    expect(anglesBetween(from, to, 0.5)).toEqual([
+      slice(0, 3),
+      slice(3, 4),
+      slice(4, 8),
+    ])
+    expect(anglesBetween(from, to, 1)).toEqual([
+      slice(0, 4),
+      slice(4, 4),
+      slice(4, 8),
+    ])
+  })
+
+  it('closes the first slice at 12 o’clock', () => {
+    expect(
+      anglesBetween([slice(0, 4), slice(4, 8)], [null, slice(0, 8)], 0.5),
+    ).toEqual([slice(0, 2), slice(2, 8)])
+  })
+
+  it('has no slice where neither has one, nor past the end of to', () => {
+    expect(
+      anglesBetween([slice(0, 4), null, slice(4, 8)], [slice(0, 8), null], 0.5),
+    ).toEqual([slice(0, 6), null])
+  })
+
+  it('keeps the slices touching all the way, from 12 o’clock round', () => {
+    const from = [slice(0, 1), null, slice(1, 5), slice(5, 8), null]
+    const to = [null, slice(0, 3), slice(3, 4), null, slice(4, 8)]
+
+    for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+      const slices = anglesBetween(from, to, t).filter(
+        (angles) => angles !== null,
+      )
+
+      expect(slices.length).withContext(`at ${t}`).toBe(5)
+      expect(slices[0].start).withContext(`at ${t}`).toBe(0)
+
+      for (const [index, angles] of slices.entries()) {
+        if (index > 0) {
+          expect(angles.start)
+            .withContext(`at ${t}, slice ${index}`)
+            .toBe(slices[index - 1].end)
+        }
+      }
+
+      expect(slices[4].end).withContext(`at ${t}`).toBe(8)
+    }
+  })
+})
+
+describe('anglesStayPut', () => {
+  it('takes the same slices, and none where both have none, as staying put', () => {
+    const slices = [slice(0, 4), null, slice(4, 8)]
+
+    expect(anglesStayPut(slices, [slice(0, 4), null, slice(4, 8)])).toBeTrue()
+    expect(anglesStayPut([], [])).toBeTrue()
+  })
+
+  it('tells a slice whose start or end moves apart', () => {
+    expect(anglesStayPut([slice(0, 4)], [slice(1, 4)])).toBeFalse()
+    expect(anglesStayPut([slice(0, 4)], [slice(0, 5)])).toBeFalse()
+  })
+
+  it('tells a slice that opens or closes apart, past the end of from too', () => {
+    expect(
+      anglesStayPut([slice(0, 8), null], [slice(0, 4), slice(4, 8)]),
+    ).toBeFalse()
+    expect(anglesStayPut([slice(0, 8)], [slice(0, 4), slice(4, 8)])).toBeFalse()
+    expect(
+      anglesStayPut([slice(0, 4), slice(4, 8)], [slice(0, 8), null]),
+    ).toBeFalse()
+    expect(anglesStayPut([slice(0, 8)], [null])).toBeFalse()
+  })
+
+  it('takes slices that come where none were drawn as staying put, as the pie comes in as a whole', () => {
+    expect(anglesStayPut([], [slice(0, 8)])).toBeTrue()
+    expect(anglesStayPut([null, null], [slice(0, 4), slice(4, 8)])).toBeTrue()
+  })
+
+  it('takes a datum past the end of to as staying put', () => {
+    expect(anglesStayPut([slice(0, 8), slice(8, 8)], [slice(0, 8)])).toBeTrue()
   })
 })

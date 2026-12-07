@@ -20,3 +20,15 @@ export type ChartMargin = {
   bottom: number
   left: number
 }
+
+/**
+ * The rectangle a chart draws in: the chart less its margin, and the room
+ * its axes and its legend take where it has them; in px within the chart's
+ * svg.
+ */
+export type PlotArea = {
+  readonly left: number
+  readonly top: number
+  readonly width: number
+  readonly height: number
+}

@@ -1,14 +1,13 @@
 import { provideZonelessChangeDetection, signal } from '@angular/core'
 import { TestBed } from '@angular/core/testing'
 
-import type { Point } from '../utils/path'
-import { pointsBetween } from '../utils/tween'
-import { MiraCartesianContext } from './cartesian-context'
-import { injectMovingPoints } from './inject-moving-points'
+import { injectMoving } from './inject-moving'
+import type { Point } from './utils/path'
+import { pointsBetween, pointsStayPut } from './utils/tween'
 
-// What a series draws, with a chart of which it reads only the progress,
-// which the spec sets. The specs of the series show the rest, in a chart.
-describe('injectMovingPoints', () => {
+// What a part draws, here a series' points, at a progress the spec sets. The
+// specs of the series and the pies show the rest, in a chart.
+describe('injectMoving', () => {
   const before: Point[] = [
     { x: 0, y: 100 },
     { x: 50, y: 20 },
@@ -23,17 +22,11 @@ describe('injectMovingPoints', () => {
     const target = signal<ReadonlyArray<Point | null>>(before)
 
     TestBed.configureTestingModule({
-      providers: [
-        provideZonelessChangeDetection(),
-        {
-          provide: MiraCartesianContext,
-          useValue: { animationProgress: progress },
-        },
-      ],
+      providers: [provideZonelessChangeDetection()],
     })
 
     const moving = TestBed.runInInjectionContext(() =>
-      injectMovingPoints(target),
+      injectMoving(target, progress, pointsBetween, pointsStayPut),
     )
 
     // Drawn as it is now, as after a render: where a move starts from.
@@ -69,7 +62,14 @@ describe('injectMovingPoints', () => {
   })
 
   it('needs an injection context', () => {
-    expect(() => injectMovingPoints(signal([]))).toThrowError(/NG0203/)
+    expect(() =>
+      injectMoving(
+        signal<readonly Point[]>([]),
+        signal(1),
+        pointsBetween,
+        pointsStayPut,
+      ),
+    ).toThrowError(/NG0203/)
   })
 
   it('draws its target itself where it is drawn already, as another series moves', () => {

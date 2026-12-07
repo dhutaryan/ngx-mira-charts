@@ -76,3 +76,15 @@ export function paletteColor(slot: number): string {
     ? theme
     : `var(--mira-palette-color-${slot + 1}, ${theme})`
 }
+
+/**
+ * The palette's color of each slot, by the key it's the slot of: a series in
+ * a chart with an x and a y axis, a name in a pie chart.
+ *
+ * @internal
+ */
+export function paletteColors<K>(
+  slots: ReadonlyMap<K, number>,
+): ReadonlyMap<K, string> {
+  return new Map(Array.from(slots, ([key, slot]) => [key, paletteColor(slot)]))
+}

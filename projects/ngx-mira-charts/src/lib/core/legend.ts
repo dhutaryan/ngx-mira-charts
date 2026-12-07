@@ -17,25 +17,35 @@ import {
   linkedSignal,
 } from '@angular/core'
 
-import type { LegendIcon, MiraSeries } from '../series'
-import { CHART_THEME } from '../theme'
-import { ChartLegend, MiraCartesianContext } from './cartesian-context'
+import type { MiraChart } from './chart'
+import { ChartLegend, LegendSource } from './legend-source'
+import type { LegendIcon } from './series'
+import { CHART_THEME } from './theme'
 
 /** The edge of the chart that a legend sits along. */
 export type LegendPosition = 'top' | 'right' | 'bottom' | 'left'
 
-/** A series, as the legend lists it. */
+/**
+ * An item of the legend: a series, as the legend lists it, or in a pie
+ * chart a name of the data.
+ */
 export type LegendItem = {
-  /** What the series is called: its `name`, or its `dataKey` without one. */
+  /**
+   * What the series is called: its `name`, or its `dataKey` without one. In
+   * a pie chart, the name.
+   */
   readonly name: string
   /**
-   * The series' color: its own, or a `var()` of the palette's custom
-   * properties, so use it in CSS, as the legend's own icons do.
+   * The series' color, or the name's: its own, or a `var()` of the palette's
+   * custom properties, so use it in CSS, as the legend's own icons do.
    */
   readonly color: string
-  /** The shape that marks the series: its `legendIcon`. */
+  /**
+   * The shape that marks the series: its `legendIcon`. A square for a name
+   * in a pie chart.
+   */
   readonly icon: LegendIcon
-  /** Whether the series is hidden. */
+  /** Whether the series is hidden, or the name, in a pie chart. */
   readonly hidden: boolean
 }
 
@@ -44,7 +54,7 @@ export type LegendItem = {
  * (`MiraLegendItemContent`): the item as `let-item`.
  */
 export type LegendItemContext = {
-  /** The series, as the legend lists it. */
+  /** The series, or the name in a pie chart, as the legend lists it. */
   readonly $implicit: LegendItem
 }
 
@@ -52,23 +62,23 @@ export type LegendItemContext = {
  * Marks a template of your own for what each item of `<mira-legend>` shows,
  * in place of its icon and its name. It flows as text inside the item, which
  * stays the legend's: in a toggleable legend, a button, marked `aria-pressed`,
- * that hides or shows the series. A hidden series' item takes a gray color,
- * which your template can keep or set its own from `item.hidden`. Its context
- * is a `LegendItemContext`, and typed: `let-item` holds the series' `name`,
- * `color`, `icon` and `hidden`.
+ * that hides or shows its series, or its name in a pie chart. A hidden item
+ * takes a gray color, which your template can keep or set its own from
+ * `item.hidden`. Its context is a `LegendItemContext`, and typed: `let-item`
+ * holds the item's `name`, `color`, `icon` and `hidden`.
  *
  * Screen readers read the template's text out, as the button's name in a
  * toggleable legend:
  *
- * - keep the series' name in it, the same whether the series is hidden or
- *   not, and show the state in the look: the button already tells it;
+ * - keep the item's name in it, the same whether the item is hidden or not,
+ *   and show the state in the look: the button already tells it;
  * - mark what only decorates, such as a swatch or an emoji,
  *   `aria-hidden="true"`;
  * - in a toggleable legend, put no buttons or links in it, as it's inside a
  *   button.
  *
  * Forced colors replace the colors you set, and print drops backgrounds by
- * default: give what shows the series' color `forced-color-adjust: none` and
+ * default: give what shows the item's color `forced-color-adjust: none` and
  * `print-color-adjust: exact`, as the legend's own icons have.
  *
  * @example
@@ -101,8 +111,8 @@ export class MiraLegendItemContent {
 
 // The height of a legend of one row along the top or the bottom, as its
 // styles lay it out in the browser's default font size, in px: the row and
-// the room beside it for the focus ring. The plot leaves it until the legend
-// is measured, on the server.
+// the room beside it for the focus ring. The chart leaves it until the
+// legend is measured, on the server.
 const ROW_HEIGHT = 22
 
 /**
@@ -112,6 +122,10 @@ const ROW_HEIGHT = 22
  * (the series' `legendIcon`). A series is called by its `name`, or its `dataKey`
  * without one. The plot leaves room for the legend, as it does for the axes,
  * and the chart stays as big as it is.
+ *
+ * In a pie chart, it lists the names of the data instead, each once, in the
+ * order they first come, with a square in the name's color; the pies leave
+ * it room, and get smaller.
  *
  * Along the bottom, by default, or the top, the items go in rows, centered,
  * as many as they take. Up the right or the left side, they go in a column in
@@ -124,17 +138,19 @@ const ROW_HEIGHT = 22
  * It's a list to read, unless it's `toggleable`: then each item is a button
  * that hides its series, or shows it again, and the chart fits its y axis to
  * the series that are left. The state is the series' own `hidden`, to bind
- * as `[(hidden)]`. A hidden series' item stays, grayed and struck through.
- * In a toggleable legend it's marked `aria-pressed="false"` for screen
- * readers; in a list to read, screen readers and the keyboard skip it, as the
- * chart doesn't draw it.
+ * as `[(hidden)]`. In a pie chart, an item hides its name's slices in every
+ * pie, and the others close up; the state is the chart's `hiddenNames`, to
+ * bind as `[(hiddenNames)]`. A hidden series' item stays, grayed and struck
+ * through, as does a hidden name's. In a toggleable legend it's marked
+ * `aria-pressed="false"` for screen readers; in a list to read, screen
+ * readers and the keyboard skip it, as the chart doesn't draw it.
  *
  * The legend's text takes the `color` around it, the chart's in a chart. The
  * rest are CSS custom properties, to set anywhere above the legend:
  *
  * - `--mira-font-size`: the size of the text, `0.75rem` by default; the room
  *   around the text follows it;
- * - `--mira-legend-inactive-color`: a hidden series' item,
+ * - `--mira-legend-inactive-color`: a hidden item, a series' or a name's,
  *   `--mira-axis-color` by default.
  *
  * For items that show something of your own, write their template inside, as
@@ -182,7 +198,7 @@ const ROW_HEIGHT = 22
   },
   template: `
     <ul class="mira-legend" role="list">
-      @for (entry of entries(); track entry.series) {
+      @for (entry of entries(); track entry.key) {
         <li
           [attr.data-hidden]="entry.item.hidden || null"
           [attr.inert]="entry.item.hidden && !toggleable() ? '' : null"
@@ -192,7 +208,7 @@ const ROW_HEIGHT = 22
               type="button"
               class="mira-legend-item"
               [attr.aria-pressed]="!entry.item.hidden"
-              (click)="toggle(entry.series)"
+              (click)="entry.toggle()"
             >
               <ng-container
                 [ngTemplateOutlet]="template() ?? own"
@@ -380,20 +396,21 @@ export class MiraLegend implements ChartLegend {
   readonly position = input<LegendPosition>('bottom')
 
   /**
-   * Whether a click on an item, or Enter or Space on it, hides its series or
-   * shows it again. Off by default: the legend is then a list to read.
+   * Whether a click on an item, or Enter or Space on it, hides its series, or
+   * its name in a pie chart, or shows it again. Off by default: the legend is
+   * then a list to read.
    */
   readonly toggleable = input(false, { transform: booleanAttribute })
 
   /**
-   * The chart whose series the legend lists, for a legend out of it: give
-   * the chart a reference, `<mira-line-chart #chart>`, and name it,
-   * `<mira-legend [for]="chart" />`. Unset, the chart the legend is in. With
-   * no chart, as while a chart named through a query by its class,
-   * `viewChild(MiraLineChart)`, is in an `@if` that's off, the legend lists
-   * nothing.
+   * The chart whose series the legend lists, or whose names in a pie chart,
+   * for a legend out of it: give the chart a reference,
+   * `<mira-line-chart #chart>`, and name it, `<mira-legend [for]="chart" />`.
+   * Unset, the chart the legend is in. With no chart, as while a chart named
+   * through a query by its class, `viewChild(MiraLineChart)`, is in an `@if`
+   * that's off, the legend lists nothing.
    */
-  readonly for = input<MiraCartesianContext>()
+  readonly for = input<MiraChart>()
 
   /**
    * The room the legend takes from the chart along its edge, in px: its
@@ -418,26 +435,11 @@ export class MiraLegend implements ChartLegend {
     inRows(this.position()) ? 'rows' : 'column',
   )
 
-  // What the legend lists: each series of the chart it names, or of the one
-  // it's in, hidden ones too.
-  protected readonly entries = computed(() => {
-    const all = (this.for() ?? this.#parent)?.series() ?? []
-
-    return all.flatMap((series) => {
-      const name = nameOf(series)
-
-      if (name === null) return []
-
-      const item: LegendItem = {
-        name,
-        color: series.color(),
-        icon: series.legendIcon,
-        hidden: series.hidden(),
-      }
-
-      return { series, item }
-    })
-  })
+  // What the legend lists, hidden items too: for the chart it names, or the
+  // one it's in.
+  protected readonly entries = computed(
+    () => (this.for() ?? this.#parent)?.legendEntries() ?? [],
+  )
 
   // A template of your own for the items, if there's one.
   protected readonly template = contentChild(MiraLegendItemContent, {
@@ -446,7 +448,7 @@ export class MiraLegend implements ChartLegend {
 
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement
   // The chart the legend is in, if it's in one.
-  readonly #parent = inject(MiraCartesianContext, { optional: true })
+  readonly #parent = inject(LegendSource, { optional: true })
   // The room the legend took, as the browser last laid it out: none yet on a
   // side it has just moved to, which the old room says nothing about.
   readonly #measured = linkedSignal<LegendPosition, number | null>({
@@ -490,29 +492,12 @@ export class MiraLegend implements ChartLegend {
     })
   }
 
-  // Hides the series, or shows it again.
-  protected toggle(series: MiraSeries): void {
-    series.hidden.update((hidden) => !hidden)
-  }
-
   // The room the legend takes along its edge as laid out, in the svg's px: a
   // transform on the page around the chart scales both alike.
   #measure(): number {
     const { offsetWidth, offsetHeight } = this.#host
 
     return inRows(this.position()) ? offsetHeight : offsetWidth
-  }
-}
-
-// What the series is called, or null while it has no `dataKey` yet. Angular
-// binds a series' inputs as it checks the block the series is written in,
-// and a legend in a block it checks before reads the series first: such a
-// series joins the list as soon as its inputs are bound, in the same pass.
-function nameOf(series: MiraSeries): string | null {
-  try {
-    return series.displayName()
-  } catch {
-    return null
   }
 }
 

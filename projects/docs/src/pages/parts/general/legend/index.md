@@ -1,4 +1,4 @@
-> It works with a cartesian chart: the line chart, the area chart or the bar chart, for now.
+> In a pie chart, it lists the names of the data: [In a pie chart](/parts/general/legend#in-a-pie-chart).
 
 `<mira-legend>` lists the chart's series, in the order they're written, each with an icon in its color and its name, as a list to read: `name="Solar"` on a `<mira-line>`, a `<mira-bar>` or a `<mira-area>`, or the series' `dataKey` without one. A line is marked with a stretch of line, and bars and areas with a square. Write it in the chart, as one of its parts: it goes along the chart's bottom edge, and the plot leaves it room, as it does for the axes, while the chart stays as big as it is. The chart finds it only there, as it does its axes: a legend inside another element or a component of yours gets no room, and lies over the x axis.
 
@@ -20,6 +20,16 @@ The state is the series' own `hidden`. Write `[hidden]="true"` to start with a s
 
 An app that sets the state itself as well should bind it both ways: a one-way binding takes effect only when its own value changes, so after a click in the legend, setting the value it last set does nothing.
 
+## In a pie chart
+
+In a pie chart, the legend lists the names of the data, each once, in the order they first come, with a square in each name's color, as the pie chart's [Names](/charts/pie-chart/overview#names) says. Toggleable, it hides a name on a click: its slices go from every pie, and the others close up to fill the circle.
+
+The state is the chart's `hiddenNames`, a list of names. Write `[hiddenNames]="['Car']"` to start with a name hidden, or bind it both ways, `[(hiddenNames)]`, to keep it in your app: a click in the legend then sets your signal, and your signal sets the legend. Here the car starts hidden, and the button and the legend both toggle it.
+
+{{ NgDocActions.demo("LegendPieDemo") }}
+
+The rest works as in any chart: a `position`, items of your own, and a legend out of the chart, which names a pie chart with `for` too.
+
 ## Position
 
 `position` puts the legend along another edge: `'bottom'` by default, `'top'`, `'right'` or `'left'`. Along the top or the bottom, the items go in rows, centered, as many as they take. Up a side, they go in a column in the middle of the chart's height, at most 40% of its width wide, where a longer name wraps.
@@ -39,7 +49,7 @@ The legend's text takes the `color` around it. Two CSS custom properties, set an
 
 Write a template inside the legend, an `<ng-template miraLegendItemContent>`, and it shows in each item instead of the icon and the name. The item stays the legend's: in a toggleable legend, the click and the keys stay the same, and screen readers still hear a toggle button, pressed while its series shows. A hidden series' item takes the gray, which your template can keep, or set a look of its own from `item.hidden`. Import `MiraLegendItemContent` along with `MiraLegend`: without it, the template goes unnoticed, and the legend shows its own items.
 
-The template's context is typed: `let-item` is a `LegendItem`, with the series' `name`, `color`, `icon` and `hidden`. A `color` from the [palette](/theming#series-colors) is a `var()`: use it in CSS, as here.
+The template's context is typed: `let-item` is a `LegendItem`, with the series' `name`, `color`, `icon` and `hidden`, or the name's in a pie chart. A `color` from the [palette](/theming#series-colors) is a `var()`: use it in CSS, as here.
 
 Screen readers read the template's text out, as the button's name in a toggleable legend, so:
 
