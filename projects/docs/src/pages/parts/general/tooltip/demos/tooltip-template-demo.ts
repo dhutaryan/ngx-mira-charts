@@ -41,7 +41,7 @@ import {
         <ng-template miraTooltipContent let-items let-label="label">
           <div class="card">
             <div class="label">{{ label }}</div>
-            @for (item of items; track $index) {
+            @for (item of items; track item.dataKey) {
               <div class="item" [style.border-color]="item.color">
                 <span>{{ item.name }}</span>
                 <b>{{ item.value | number: '1.1-1' }} kW</b>

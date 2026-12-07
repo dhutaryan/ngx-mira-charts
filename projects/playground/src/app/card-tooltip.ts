@@ -16,7 +16,7 @@ import { MiraTooltip, MiraTooltipContent } from 'ngx-mira-charts'
       <ng-template miraTooltipContent let-items let-label="label">
         <div class="card">
           <div class="label">{{ label }}</div>
-          @for (item of items; track $index) {
+          @for (item of items; track item.dataKey) {
             <div class="item">
               <span [style.color]="item.color">{{ item.name }}</span>
               <b>{{ item.value | number }}</b>

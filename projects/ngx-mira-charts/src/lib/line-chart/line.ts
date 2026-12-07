@@ -63,7 +63,7 @@ import { type LineCurve, type Point, linePath } from '../core/utils/path'
           [attr.stroke]="color()"
         />
         @if (dot()) {
-          @for (point of dots(); track $index) {
+          @for (point of dots(); track point.index) {
             <svg:circle
               class="mira-line-dot"
               r="4"
@@ -148,8 +148,12 @@ export class MiraLine extends MiraSeries {
     this.#points().some((point) => point !== null),
   )
 
+  // A dot per value, each with its datum's index, so its element stays with
+  // its datum as the values around it come and go.
   protected readonly dots = computed(() =>
-    this.#drawn().filter((point) => point !== null),
+    this.#drawn().flatMap((point, index) =>
+      point === null ? [] : [{ ...point, index }],
+    ),
   )
 
   // The point under the pointer, if the line has a value there.

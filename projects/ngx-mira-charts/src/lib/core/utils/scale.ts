@@ -128,7 +128,7 @@ export function nearestIndex(
   positions: readonly number[],
   x: number,
 ): number | null {
-  if (positions.length === 0) return null
+  if (!positions.length) return null
 
   // The first position at or past x, or the last one.
   let low = 0
