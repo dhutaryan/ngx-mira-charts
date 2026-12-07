@@ -38,7 +38,7 @@ import { MiraCartesianContext } from './cartesian-context'
           [attr.y1]="baseline()"
           [attr.y2]="baseline()"
         />
-        @for (tick of ticks(); track $index) {
+        @for (tick of ticks(); track tick.index) {
           <svg:g
             [attr.transform]="'translate(' + tick.offset + ',' + bottom() + ')'"
           >
@@ -84,13 +84,15 @@ export class MiraXAxis extends MiraChartLayer {
     return Math.min(this.bottom(), Math.max(this.chart.plot().top, zero))
   })
 
-  // A tick at each datum, with its label: the chart makes the labels from
-  // the `dataKey` of its x axis.
+  // A tick at each datum, with its label and its datum's index: the chart
+  // makes the labels from the `dataKey` of its x axis. The ticks are keyed by
+  // that index, not by their label, which can repeat, nor by their place in
+  // the list, which shifts once some are left out.
   protected readonly ticks = computed(() => {
     const xs = this.chart.xPositions()
 
     return this.chart
       .xLabels()
-      .map((label, index) => ({ offset: xs[index], label }))
+      .map((label, index) => ({ offset: xs[index], label, index }))
   })
 }

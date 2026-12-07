@@ -630,7 +630,7 @@ describe('MiraArea', () => {
         actual.every((element, index) => element === expected[index])
       const [first, second, third] = dots()
 
-      // Each datum's y changes.
+      // The values change places.
       data.set([{ solar: 87 }, { solar: 3 }, { solar: 40 }])
       await rendered.fixture.whenStable()
 

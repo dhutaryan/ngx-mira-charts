@@ -76,7 +76,7 @@ export type TooltipContext = {
  *   <ng-template miraTooltipContent let-items let-label="label">
  *     <div class="my-tooltip">
  *       <b>{{ label }}</b>
- *       <ul>@for (item of items; track $index) {
+ *       <ul>@for (item of items; track item.dataKey) {
  *         <li>{{ item.name }}: {{ item.value }} kW</li>
  *       }</ul>
  *     </div>
@@ -158,7 +158,7 @@ export class MiraTooltipContent {
         } @else {
           <div class="mira-tooltip">
             <div class="mira-tooltip-label">{{ context.label }}</div>
-            @for (row of rows(); track $index) {
+            @for (row of rows(); track row.series) {
               <span
                 class="mira-tooltip-swatch"
                 [style.background]="row.color"
@@ -232,34 +232,27 @@ export class MiraTooltip {
   // What the tooltip shows while a datum is under the pointer, as a template
   // of your own gets it; null where it has no value to show.
   protected readonly context = computed<TooltipContext | null>(() => {
-    const active = this.#chart.active()
+    const shown = this.#shown()
 
-    if (active === null) return null
+    if (shown === null) return null
 
-    const items = this.#chart.visibleSeries().flatMap((series) => {
-      const value = numberAt(active.datum, series.dataKey())
+    const { label, datum, index } = shown.active
 
-      if (value === null) return []
-
-      return {
-        name: series.displayName(),
-        dataKey: series.dataKey(),
-        value,
-        color: series.color(),
-      }
-    })
-
-    if (items.length === 0) return null
-
-    const { label, datum, index } = active
-
-    return { $implicit: items, label, datum, index }
+    return {
+      $implicit: shown.entries.map(({ item }) => item),
+      label,
+      datum,
+      index,
+    }
   })
 
-  // The rows of the tooltip's own box: the items, with their values as text.
+  // The rows of the tooltip's own box: the items, with their values as text,
+  // each with its series, so a row stays with its series as others come and
+  // go.
   protected readonly rows = computed(() =>
-    (this.context()?.$implicit ?? []).map((item) => ({
+    (this.#shown()?.entries ?? []).map(({ series, item }) => ({
       ...item,
+      series,
       value: this.#format(item.value),
     })),
   )
@@ -293,6 +286,32 @@ export class MiraTooltip {
   protected readonly frame = viewChild<ElementRef<HTMLElement>>('frame')
 
   readonly #chart = inject(MiraCartesianContext)
+  // The datum under the pointer, and each visible series with a value there,
+  // in the order the series are written, with its item; null where there's
+  // no datum or no value to show.
+  readonly #shown = computed(() => {
+    const active = this.#chart.active()
+
+    if (active === null) return null
+
+    const entries = this.#chart.visibleSeries().flatMap((series) => {
+      const value = numberAt(active.datum, series.dataKey())
+
+      if (value === null) return []
+
+      const item: TooltipItem = {
+        name: series.displayName(),
+        dataKey: series.dataKey(),
+        value,
+        color: series.color(),
+      }
+
+      return [{ series, item }]
+    })
+
+    return entries.length ? { active, entries } : null
+  })
+
   // The box's size, as the browser last laid it out.
   readonly #size = signal<Size>(
     { width: 0, height: 0 },

@@ -207,6 +207,92 @@ describe('MiraTooltip', () => {
     ])
   })
 
+  it('keeps each row with its series, as a series before it is hidden, shown again or has no value', async () => {
+    const usageHidden = signal(false)
+    const rendered = await renderChart(
+      `
+        <mira-line-chart [data]="data" [width]="400" [height]="200">
+          <mira-x-axis dataKey="hour" [height]="0" />
+          <mira-line dataKey="solar" />
+          <mira-line dataKey="usage" [hidden]="usageHidden()" />
+          <mira-line dataKey="wind" />
+          <mira-tooltip />
+        </mira-line-chart>
+      `,
+      {
+        data: [
+          { solar: 3, usage: 10, wind: 5 },
+          { solar: 87, wind: 9 },
+        ],
+        usageHidden,
+      },
+    )
+    // The cells of wind's row themselves: its swatch, its name and its value.
+    const windRow = (): Element[] => {
+      const cells = Array.from(
+        shown(rendered).querySelectorAll('.mira-tooltip > span'),
+      )
+      const name = cells.findIndex(
+        (cell) => cell.textContent?.trim() === 'wind',
+      )
+
+      return cells.slice(name - 1, name + 2)
+    }
+    // The very elements, in order: toEqual would compare their markup.
+    const same = (actual: Element[], expected: Element[]): boolean =>
+      actual.length === expected.length &&
+      actual.every((element, index) => element === expected[index])
+
+    await pointAt(rendered, 20, 50)
+
+    const wind = windRow()
+
+    usageHidden.set(true)
+    await rendered.fixture.whenStable()
+
+    expect(same(windRow(), wind))
+      .withContext('a series before it is hidden')
+      .toBeTrue()
+
+    usageHidden.set(false)
+    await rendered.fixture.whenStable()
+
+    expect(same(windRow(), wind))
+      .withContext('a series before it is shown again')
+      .toBeTrue()
+
+    await pointAt(rendered, 370, 50)
+
+    expect(contentOf(shown(rendered)).rows.map(({ name }) => name)).toEqual([
+      'solar',
+      'wind',
+    ])
+    expect(same(windRow(), wind))
+      .withContext('a series before it has no value at the datum')
+      .toBeTrue()
+  })
+
+  it('shows a row for each series, with no warning, where two series are alike', async () => {
+    const warn = spyOn(console, 'warn')
+    const rendered = await render(
+      `
+        <mira-x-axis dataKey="hour" [height]="0" />
+        <mira-line dataKey="solar" stroke="#d97706" />
+        <mira-line dataKey="solar" stroke="#d97706" />
+        <mira-tooltip />
+      `,
+    )
+
+    await pointAt(rendered, 200, 50)
+    await pointAt(rendered, 370, 50)
+
+    expect(contentOf(shown(rendered)).rows).toEqual([
+      { color: 'rgb(217, 119, 6)', name: 'solar', value: '40' },
+      { color: 'rgb(217, 119, 6)', name: 'solar', value: '40' },
+    ])
+    expect(warn).not.toHaveBeenCalled()
+  })
+
   it('shows nothing at a datum where no visible series has a value', async () => {
     const rendered = await render(
       `
@@ -315,6 +401,34 @@ describe('MiraTooltip', () => {
     expect(frame.querySelector('.mine')?.textContent?.trim()).toBe(
       '12|1|87|Solar=solar=87=#d97706;usage=usage=40=#3b82f6;',
     )
+  })
+
+  it('gives a template of your own the items as they are, values as numbers, and nothing more', async () => {
+    let items: unknown = null
+    const rendered = await renderBox('{{ keep(items) }}', {
+      keep: (given: unknown): string => {
+        items = given
+
+        return ''
+      },
+    })
+
+    await pointAt(rendered, 200, 50)
+
+    expect(items).toEqual([
+      {
+        name: 'solar',
+        dataKey: 'solar',
+        value: 87,
+        color: 'var(--_mira-palette-color-1)',
+      },
+      {
+        name: 'usage',
+        dataKey: 'usage',
+        value: 40,
+        color: 'var(--_mira-palette-color-2)',
+      },
+    ])
   })
 
   describe('its box', () => {

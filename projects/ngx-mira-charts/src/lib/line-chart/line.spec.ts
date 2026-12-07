@@ -215,6 +215,50 @@ describe('MiraLine', () => {
     ])
   })
 
+  it('keeps each dot with its datum, as values change places, come along or go missing', async () => {
+    const data = signal<object[]>(day)
+    const rendered = await renderChart(
+      `
+        <mira-line-chart [data]="data()" [width]="400" [height]="200">
+          <mira-line dataKey="solar" />
+        </mira-line-chart>
+      `,
+      { data },
+    )
+    const dots = (): SVGCircleElement[] =>
+      circlesOf(rendered.svg, 'mira-line-dot')
+    // The very elements, in order: toEqual would compare their markup.
+    const same = (actual: Element[], expected: Element[]): boolean =>
+      actual.length === expected.length &&
+      actual.every((element, index) => element === expected[index])
+    const [first, second, third] = dots()
+
+    // The values change places.
+    data.set([{ solar: 87 }, { solar: 3 }, { solar: 40 }])
+    await rendered.fixture.whenStable()
+
+    expect(same(dots(), [first, second, third]))
+      .withContext('values that change places')
+      .toBeTrue()
+
+    // Each datum's x changes.
+    data.set([{ solar: 87 }, { solar: 3 }, { solar: 40 }, { solar: 20 }])
+    await rendered.fixture.whenStable()
+
+    const fourth = dots()[3]
+
+    expect(same(dots(), [first, second, third, fourth]))
+      .withContext('a datum that comes along')
+      .toBeTrue()
+
+    data.set([{ solar: null }, { solar: 3 }, { solar: 40 }, { solar: 20 }])
+    await rendered.fixture.whenStable()
+
+    expect(same(dots(), [second, third, fourth]))
+      .withContext('a value that goes missing')
+      .toBeTrue()
+  })
+
   it('draws again as the data changes', async () => {
     const data = signal<object[]>(day)
     const rendered = await renderChart(

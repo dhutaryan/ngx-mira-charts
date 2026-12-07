@@ -1,3 +1,5 @@
+import { signal } from '@angular/core'
+
 import {
   type RenderedChart,
   numbersOf,
@@ -104,6 +106,56 @@ describe('MiraXAxis', () => {
     const { svg } = await render('<mira-x-axis />')
 
     expect(axisOf(svg).ticks.map(({ label }) => label)).toEqual(['0', '1', '2'])
+  })
+
+  it('keeps each tick with its datum, as the chart changes size, and as labels change or repeat', async () => {
+    const warn = spyOn(console, 'warn')
+    const data = signal<object[]>(day)
+    const width = signal(400)
+    const rendered = await renderChart(
+      `
+        <mira-line-chart [data]="data()" [width]="width()" [height]="200">
+          <mira-x-axis dataKey="hour" />
+          <mira-line dataKey="solar" />
+        </mira-line-chart>
+      `,
+      { data, width },
+    )
+    const ticks = (): Element[] =>
+      Array.from(rendered.svg.querySelectorAll('g.mira-x-axis > g'))
+    // The very elements, in order: toEqual would compare their markup.
+    const same = (actual: Element[], expected: Element[]): boolean =>
+      actual.length === expected.length &&
+      actual.every((element, index) => element === expected[index])
+    const [first, second, third] = ticks()
+
+    width.set(300)
+    await rendered.fixture.whenStable()
+
+    expect(same(ticks(), [first, second, third]))
+      .withContext('a chart that changes size')
+      .toBeTrue()
+
+    data.set([
+      { hour: '06', solar: 3 },
+      { hour: '06', solar: 87 },
+      { hour: '18', solar: 40 },
+      { hour: '24', solar: 10 },
+    ])
+    await rendered.fixture.whenStable()
+
+    const fourth = ticks()[3]
+
+    expect(axisOf(rendered.svg).ticks.map(({ label }) => label)).toEqual([
+      '06',
+      '06',
+      '18',
+      '24',
+    ])
+    expect(same(ticks(), [first, second, third, fourth]))
+      .withContext('labels that change or repeat, and a datum that comes along')
+      .toBeTrue()
+    expect(warn).not.toHaveBeenCalled()
   })
 
   it('draws each tick 6px down, with its label centered under it', async () => {
