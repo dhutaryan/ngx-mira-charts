@@ -73,7 +73,7 @@ describe('MiraLine', () => {
     index: number,
     value: number,
   ): { x: number; y: number } {
-    return { x: chart.xPositions()[index], y: chart.yScale()(value) }
+    return { x: chart.positions()[index]!, y: chart.yScale()(value) }
   }
 
   it('draws a line through its values, a point per datum', async () => {
@@ -130,6 +130,85 @@ describe('MiraLine', () => {
         'linear',
       ),
     )
+  })
+
+  it('breaks where a datum has no place along a number axis', async () => {
+    const { chart, svg } = await renderChart(
+      `
+        <mira-line-chart [data]="data" [width]="400" [height]="200">
+          <mira-x-axis type="number" dataKey="day" />
+          <mira-line dataKey="solar" />
+        </mira-line-chart>
+      `,
+      {
+        data: [
+          { day: 0, solar: 3 },
+          { day: 10, solar: 40 },
+          { solar: 20 },
+          { day: 30, solar: 10 },
+          { day: 40, solar: 30 },
+        ],
+      },
+    )
+    const at = (day: number, value: number): { x: number; y: number } => ({
+      x: chart.xScale()(day),
+      y: chart.yScale()(value),
+    })
+
+    expect(curveOf(svg)?.getAttribute('d')).toBe(
+      linePath([at(0, 3), at(10, 40), null, at(30, 10), at(40, 30)], 'linear'),
+    )
+  })
+
+  it('runs on over the data without a value with connectGaps', async () => {
+    const rendered = await render('<mira-line dataKey="solar" connectGaps />', [
+      { solar: 3 },
+      {},
+      { solar: 40 },
+      { solar: null },
+      { solar: 20 },
+    ])
+
+    expect(curveOf(rendered.svg)?.getAttribute('d')).toBe(
+      linePath(
+        [at(rendered, 0, 3), at(rendered, 2, 40), at(rendered, 4, 20)],
+        'linear',
+      ),
+    )
+  })
+
+  it('draws a whole line for each series from rows of each, with connectGaps on a number axis', async () => {
+    const { chart, svg } = await renderChart(
+      `
+        <mira-line-chart [data]="data" [width]="400" [height]="200">
+          <mira-x-axis type="number" dataKey="minute" />
+          <mira-line dataKey="indoor" connectGaps />
+          <mira-line dataKey="outdoor" connectGaps />
+        </mira-line-chart>
+      `,
+      {
+        data: [
+          { minute: 0, indoor: 19 },
+          { minute: 90, outdoor: 2 },
+          { minute: 180, indoor: 18.6 },
+          { minute: 300, outdoor: 1.4 },
+          { minute: 360, indoor: 18.4 },
+        ],
+      },
+    )
+    const at = (minute: number, value: number): { x: number; y: number } => ({
+      x: chart.xScale()(minute),
+      y: chart.yScale()(value),
+    })
+    const [indoor, outdoor] = Array.from(
+      svg.querySelectorAll('path.mira-line-curve'),
+      (path) => path.getAttribute('d'),
+    )
+
+    expect(indoor).toBe(
+      linePath([at(0, 19), at(180, 18.6), at(360, 18.4)], 'linear'),
+    )
+    expect(outdoor).toBe(linePath([at(90, 2), at(300, 1.4)], 'linear'))
   })
 
   it('plots zero as a value, not a gap', async () => {
@@ -494,6 +573,21 @@ describe('MiraLine', () => {
       )
     })
 
+    it('breaks where it has no value with connectGaps too', async () => {
+      const rendered = await render(
+        `
+          <mira-line dataKey="solar" stackId="power" />
+          <mira-line dataKey="usage" stackId="power" connectGaps />
+        `,
+        [{ solar: 3, usage: 10 }, { solar: 87 }, { solar: 40, usage: 20 }],
+      )
+      const [, usage] = curves(rendered.svg)
+
+      expect(usage).toBe(
+        linePath([at(rendered, 0, 13), null, at(rendered, 2, 60)], 'linear'),
+      )
+    })
+
     it('marks nothing under the pointer where it has no value', async () => {
       const rendered = await render(lines, [
         { solar: 3, usage: 10 },
@@ -816,7 +910,7 @@ describe('MiraLine', () => {
 
       const half = pointsBetween(from, placesOf(rendered, [30, 10, 40]), 0.5)
 
-      await pointAt(rendered, rendered.chart.xPositions()[1], 100)
+      await pointAt(rendered, rendered.chart.positions()[1]!, 100)
       await moveTo(rendered, 500)
 
       const [active] = centers(rendered.svg, 'mira-active-dot')

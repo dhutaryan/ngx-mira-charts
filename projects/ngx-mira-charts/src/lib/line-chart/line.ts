@@ -28,8 +28,10 @@ import { pointsBetween, pointsStayPut } from '../core/utils/tween'
  * bigger dot is drawn in the chart's top layer, over every layer: only what
  * the layers written after the line draw there, such as their bigger dots,
  * goes over it. It lets the pointer through, to what's under it. Where a
- * datum has no number under the key, the line breaks; a value alone between
- * two gaps shows only as its dot. With a `stackId`, it's drawn on the series
+ * datum has no number under the key, or no place along a number axis, the
+ * line breaks, or with `connectGaps` runs on to the next value; a value
+ * alone between two gaps shows only as its dot. With a `stackId`, it's drawn
+ * on the series
  * before it in the stack, on its side of zero: each point at its value added
  * to theirs. Where it has no value, it still breaks, and counts as zero for
  * the series after it. As it comes into the chart, on the first render, as
@@ -122,6 +124,15 @@ export class MiraLine extends MiraSeries {
   readonly dot = input(true, { transform: booleanAttribute })
 
   /**
+   * Whether the line runs on from a value over the data without one, or
+   * without a place along a number axis, to the next value, rather than
+   * breaking there, as for series measured at moments of their own and
+   * written in one list of rows. Off by default. With a `stackId` it changes
+   * nothing: a line in a stack breaks.
+   */
+  readonly connectGaps = input(false, { transform: booleanAttribute })
+
+  /**
    * Whether to mark the value under the pointer with a bigger dot, in a halo.
    * On by default.
    */
@@ -139,7 +150,7 @@ export class MiraLine extends MiraSeries {
   override readonly legendIcon: LegendIcon = 'line'
 
   protected readonly path = computed(() =>
-    linePath(this.#drawn(), this.curve()),
+    linePath(this.#pathPoints(), this.curve()),
   )
 
   // Whether the line has a point to draw. It draws in once it has: as it
@@ -170,17 +181,20 @@ export class MiraLine extends MiraSeries {
 
   readonly #chart = inject(MiraCartesianContext)
   // A point per datum, at the end of its span, or null where the datum has
-  // no value to plot: a line breaks there, in a stack too.
+  // no value to plot, or no place along x: a line breaks there, in a stack
+  // too.
   readonly #points = computed<ReadonlyArray<Point | null>>(() => {
     const spans = this.#chart.spans().get(this) ?? []
-    const xs = this.#chart.xPositions()
+    const xs = this.#chart.positions()
     const y = this.#chart.yScale()
 
-    return spans.map((span, index) =>
-      span === null || span.value === null
+    return spans.map((span, index) => {
+      const x = xs[index]
+
+      return span === null || span.value === null || x === null
         ? null
-        : { x: xs[index], y: y(span.end) },
-    )
+        : { x, y: y(span.end) }
+    })
   })
 
   // The points as drawn now: on their way to `#points` while the chart moves
@@ -190,5 +204,13 @@ export class MiraLine extends MiraSeries {
     this.#chart.animationProgress,
     pointsBetween,
     pointsStayPut,
+  )
+
+  // The points the line runs through: with `connectGaps`, outside a stack,
+  // only the points there are, so the line runs on over the gaps.
+  readonly #pathPoints = computed(() =>
+    this.connectGaps() && this.stackId() === undefined
+      ? this.#drawn().filter((point) => point !== null)
+      : this.#drawn(),
   )
 }

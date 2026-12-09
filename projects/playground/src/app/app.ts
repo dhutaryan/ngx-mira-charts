@@ -30,6 +30,7 @@ import {
 
 import { AverageLine } from './average-line'
 import { CardTooltip } from './card-tooltip'
+import { NumberAxisCases } from './number-axis-cases'
 
 type Visits = {
   name: string
@@ -344,6 +345,7 @@ function randomValue(): number {
     MiraLegend,
     MiraLegendItemContent,
     NgTemplateOutlet,
+    NumberAxisCases,
   ],
   templateUrl: './app.html',
   styleUrl: './app.scss',

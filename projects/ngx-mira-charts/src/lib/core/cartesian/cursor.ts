@@ -97,9 +97,9 @@ export class MiraCursor extends MiraChartLayer {
 
     if (active === null) return null
 
-    const { x } = active
+    const { position: x } = active
     const { top, height } = this.#chart.plot()
-    const bandwidth = this.#chart.xBandwidth?.()
+    const bandwidth = this.#chart.bandwidth?.()
 
     return bandwidth === undefined
       ? { kind: 'line', x, top, bottom: top + height }

@@ -1,9 +1,4 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  forwardRef,
-} from '@angular/core'
+import { ChangeDetectionStrategy, Component, forwardRef } from '@angular/core'
 
 import { MiraCartesianChart } from '../core/cartesian/cartesian-chart'
 import { MiraCartesianContext } from '../core/cartesian/cartesian-context'
@@ -12,10 +7,10 @@ import { CHART_STYLES, CHART_TEMPLATE } from '../core/chart'
 import { LayerOutlet } from '../core/layer-outlet'
 import { LegendSource } from '../core/legend-source'
 import { TooltipSource } from '../core/tooltip-source'
-import { pointPositions } from '../core/utils/scale'
 
 /**
- * A chart of lines over categories, a point per datum: areas go in it too, as
+ * A chart of lines over categories, a point per datum, or over numbers along
+ * a number x axis, `<mira-x-axis type="number">`: areas go in it too, as
  * lines go in an area chart. What's in it comes as content, drawn in the
  * order it's written, so the first one ends up at the bottom; the bigger dots
  * on the values under the pointer go over it all. What it tells the parts in
@@ -53,9 +48,5 @@ export class MiraLineChart extends MiraCartesianChart {
    * A point per datum, from edge to edge of the plot, or in its middle for a
    * single datum.
    */
-  override readonly xPositions = computed<readonly number[]>(() => {
-    const { left, width } = this.plot()
-
-    return pointPositions(this.data().length, [left, left + width])
-  })
+  protected override readonly categoryLayout = 'points'
 }

@@ -3,13 +3,8 @@ import type { Signal } from '@angular/core'
 import type { MiraSeries } from '../series'
 import type { ChartDatum, ChartSize, PlotArea } from '../types'
 import type { Point } from '../utils/path'
+import type { AxisScale } from '../utils/scale'
 import type { Span } from '../utils/stack'
-
-/** A tick on the y axis: its value, and its y in px within the chart's svg. */
-export type Tick = {
-  readonly value: number
-  readonly offset: number
-}
 
 /** The datum under the pointer, and where it is. */
 export type ActiveDatum = {
@@ -17,15 +12,15 @@ export type ActiveDatum = {
   readonly index: number
   /** The row itself. */
   readonly datum: ChartDatum
-  /** Its x in px within the chart's svg. */
-  readonly x: number
+  /** Its x in px within the chart's svg, as `positions` has it. */
+  readonly position: number
   /** Its label along x. */
   readonly label: string
 }
 
 /**
- * About how many ticks the y scale aims for, unless the y axis asks for
- * another number.
+ * About how many round ticks an axis aims for, the y axis and a number x
+ * axis, unless it asks for another number.
  *
  * @internal
  */
@@ -121,40 +116,57 @@ export abstract class MiraCartesianContext {
   abstract readonly plot: Signal<PlotArea>
 
   /**
-   * Maps a value to its y, from the bottom of the plot to its top. It spans
-   * the `spans` of the visible series, their stacks included, and zero,
-   * rounded out to round ticks, or 0 to 1 where there are none: a value past
-   * either end maps past the plot.
+   * Places values along y, from the bottom of the plot to its top: called
+   * with a value, it gives its y. It spans the `spans` of the visible series,
+   * their stacks included, and zero, rounded out to round ticks, or 0 to 1
+   * where there are none: a value past either end maps past the plot. Its
+   * `ticks` are those round values, each with its y, where the y axis puts
+   * its labels and the grid its lines across: about 5 of them, or about as
+   * many as the y axis' `tickCount` asks for. Its `invert` gives the value
+   * at a y, as a drag needs.
    */
-  abstract readonly yScale: Signal<(value: number) => number>
+  abstract readonly yScale: Signal<AxisScale>
 
   /**
-   * Round values over the y scale, each with its y: where the y axis puts its
-   * labels and the grid its lines. About 5 of them, or about as many as the y
-   * axis' `tickCount` asks for.
+   * Places the data along x. On categories, called with a datum's index, it
+   * gives its x: a point spread from edge to edge of the plot in a line or an
+   * area chart, or in its middle for a single datum, and the middle of its
+   * band in a chart with bands. Find a datum's index by its label, with
+   * `labels().indexOf()`. Its `ticks` are a tick per datum, its value the
+   * datum's index. On a number axis, `<mira-x-axis type="number">`, called
+   * with a value, it gives its x: from the data's lowest value at the left
+   * edge of the plot to their highest at its right edge, exactly, or a single
+   * value in the middle, and 0 to 1 with none. Its `ticks` are about
+   * `tickCount` round values within, none without a value, or the axis'
+   * `ticks` within. The x axis
+   * puts its labels at the ticks, and the grid its lines down. Its `invert`
+   * gives the value at an x, on categories an index with a fraction; the
+   * datum under the pointer is `activeIndex`.
    */
-  abstract readonly yTicks: Signal<readonly Tick[]>
+  abstract readonly xScale: Signal<AxisScale>
 
   /**
-   * The x of each datum, in the order of the data: in a line or an area chart
-   * a point, spread from edge to edge of the plot, or in its middle for a
-   * single datum; in a chart with bands, the middle of its band.
+   * The x of each datum, in the order of the data: its index placed by
+   * `xScale` on categories, and its value on a number axis, where a datum
+   * without a number or a date under the x axis' `dataKey` has null.
    */
-  abstract readonly xPositions: Signal<readonly number[]>
+  abstract readonly positions: Signal<ReadonlyArray<number | null>>
 
   /**
    * The label of each datum along x, in the order of the data: its value under
    * the x axis' `dataKey`, as text, or empty where it has none. Without an x
-   * axis or its `dataKey`, the datum's index: "0", "1"…
+   * axis or its `dataKey`, the datum's index: "0", "1"… On a number axis, its
+   * value as the axis' `labelFormat`, or else its `tickFormat`, writes it, or
+   * as a number in the app's locale.
    */
-  abstract readonly xLabels: Signal<readonly string[]>
+  abstract readonly labels: Signal<readonly string[]>
 
   /**
    * The width of each datum's band, centered on its x. Only a chart with a
    * band per datum has it, as the bar chart does: in a line or an area chart,
-   * where each datum is a point, it's undefined. Read it as `xBandwidth?.()`.
+   * where each datum is a point, it's undefined. Read it as `bandwidth?.()`.
    */
-  abstract readonly xBandwidth?: Signal<number>
+  abstract readonly bandwidth?: Signal<number>
 
   /**
    * How far the series are on their way to where the chart's latest values
@@ -185,9 +197,11 @@ export abstract class MiraCartesianContext {
   abstract readonly pointer: Signal<Point | null>
 
   /**
-   * The index of the active datum: the one nearest the pointer along x, while
-   * the pointer is on the plot; null while there's none. It follows the data
-   * and the size as they change under a pointer that stays put.
+   * The index of the active datum: the one nearest the pointer along x, the
+   * first in the data on a tie, while the pointer is on the plot; null while
+   * there's none. On a number axis, it's one with a position and a value in
+   * a visible series: a datum with nothing to show isn't found. It follows
+   * the data and the size as they change under a pointer that stays put.
    */
   abstract readonly activeIndex: Signal<number | null>
 

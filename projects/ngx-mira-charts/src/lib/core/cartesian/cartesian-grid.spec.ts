@@ -51,7 +51,7 @@ describe('MiraCartesianGrid', () => {
     const { left, width } = chart.plot()
 
     expect(gridOf(svg).across).toEqual(
-      chart.yTicks().map(({ offset }) => ({
+      chart.yScale().ticks.map(({ offset }) => ({
         x1: left,
         x2: left + width,
         y1: offset,
@@ -65,9 +65,31 @@ describe('MiraCartesianGrid', () => {
     const { top, height } = chart.plot()
 
     expect(gridOf(svg).down).toEqual(
-      chart.xPositions().map((x) => ({
-        x1: x,
-        x2: x,
+      chart.positions().map((x) => ({
+        x1: x!,
+        x2: x!,
+        y1: top,
+        y2: top + height,
+      })),
+    )
+  })
+
+  it('draws a line down the plot at each tick of a number axis', async () => {
+    const { chart, svg } = await renderChart(
+      `
+        <mira-line-chart [data]="data" [width]="400" [height]="200">
+          <mira-cartesian-grid />
+          <mira-x-axis type="number" dataKey="day" />
+        </mira-line-chart>
+      `,
+      { data: [{ day: 3 }, { day: 20 }, { day: 47 }] },
+    )
+    const { top, height } = chart.plot()
+
+    expect(gridOf(svg).down).toEqual(
+      [10, 20, 30, 40].map((value) => ({
+        x1: chart.xScale()(value),
+        x2: chart.xScale()(value),
         y1: top,
         y2: top + height,
       })),
@@ -87,7 +109,7 @@ describe('MiraCartesianGrid', () => {
     )
 
     expect(gridOf(svg).down).toEqual([])
-    expect(gridOf(svg).across.length).toBe(chart.yTicks().length)
+    expect(gridOf(svg).across.length).toBe(chart.yScale().ticks.length)
   })
 
   it('dashes its lines with strokeDasharray', async () => {

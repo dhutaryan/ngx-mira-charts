@@ -12,7 +12,6 @@ import { CHART_STYLES, CHART_TEMPLATE } from '../core/chart'
 import { LayerOutlet } from '../core/layer-outlet'
 import { LegendSource } from '../core/legend-source'
 import { TooltipSource } from '../core/tooltip-source'
-import { bandPositions } from '../core/utils/scale'
 
 /**
  * A chart of bars over categories, a band per datum. What's in it comes as
@@ -51,15 +50,16 @@ export class MiraBarChart
   extends MiraCartesianChart
   implements Required<MiraCartesianContext>
 {
-  /** The middle of each datum's band. */
-  override readonly xPositions = computed(() => this.#bands().positions)
   /** The width of each datum's band: the plot's, shared out among the data. */
-  readonly xBandwidth = computed(() => this.#bands().bandwidth)
+  readonly bandwidth = computed(() => {
+    // From one datum's place to the next on the x scale, which lays the
+    // bands out: 0 without data, where it places every index in the middle.
+    // A scale that runs backwards, as up a y axis does, has bands as wide.
+    const scale = this.xScale()
 
-  // A band per datum, edge to edge across the plot.
-  readonly #bands = computed(() => {
-    const { left, width } = this.plot()
-
-    return bandPositions(this.data().length, [left, left + width])
+    return Math.abs(scale(1) - scale(0))
   })
+
+  /** A band per datum, edge to edge across the plot. */
+  protected override readonly categoryLayout = 'bands'
 }

@@ -1,4 +1,52 @@
 /**
+ * A tick on an axis: its value, and its place in px within the chart's svg,
+ * an x along the x axis or a y along the y axis.
+ */
+export type Tick = {
+  readonly value: number
+  readonly offset: number
+}
+
+/**
+ * Where values go along one of the chart's axes. Called with a value, it
+ * gives its place in px within the chart's svg: an x along the x axis, a y
+ * along the y axis. On an axis of numbers the value is a number; on an axis
+ * of categories it's a datum's index, its place in the data, and the scale
+ * gives the datum's point, or the middle of its band.
+ */
+export type AxisScale = {
+  /** The place of a value, in px. */
+  (value: number): number
+  /** What the axis lays out: categories, by their index, or numbers. */
+  readonly type: 'category' | 'number'
+  /**
+   * The values at the axis' two ends, the lower one first. On categories,
+   * the first datum's index and the last's, or half an index past them, at
+   * the outer edges of their bands.
+   */
+  readonly domain: readonly [number, number]
+  /**
+   * The value at a place in px: the scale run backwards. On categories, an
+   * index with a fraction, such as 1.5 halfway from the second datum to the
+   * third; it falls before the first index or past the last at the outer
+   * edges of bands and off the plot.
+   */
+  readonly invert: (offset: number) => number
+  /**
+   * The axis' ticks, each with its value and its place: on categories, a
+   * tick at each datum, its value the datum's index.
+   */
+  readonly ticks: readonly Tick[]
+}
+
+/**
+ * How a scale of categories lays its data out: a point per datum, or a band.
+ *
+ * @internal
+ */
+export type CategoryLayout = 'points' | 'bands'
+
+/**
  * Two ends of a stretch of numbers: values for a domain, px for a range.
  *
  * @internal
@@ -13,17 +61,6 @@ export type Extent = readonly [number, number]
 export type LinearTicks = {
   readonly domain: Extent
   readonly ticks: readonly number[]
-}
-
-/**
- * Bands of one width side by side: the middle of each, in order, and the
- * width they share.
- *
- * @internal
- */
-export type Bands = {
-  readonly positions: readonly number[]
-  readonly bandwidth: number
 }
 
 // Where a raw step moves up to the next round one: 1, 2, 5 or 10 times a
@@ -80,68 +117,123 @@ export function linearTicks([min, max]: Extent, count: number): LinearTicks {
 }
 
 /**
- * Spreads `count` points over the range, the first at its start and the last
- * at its end. A single point sits in the middle.
+ * About `count` round values within the domain, from its lower end to its
+ * upper one, 1, 2 or 5 times a power of ten apart, as `linearTicks` picks
+ * them, but without rounding the domain out: an end has a tick only where
+ * it's round. With fewer than 2 asked for, a domain with no round value in
+ * it gets ticks twice as close instead of none. A domain of a single value
+ * has a tick at that value, and one that isn't finite has none. What
+ * d3-array's ticks() gives for a count of 1 or more.
  *
  * @internal
  */
-export function pointPositions(count: number, range: Extent): number[] {
-  const [start, end] = range
+export function ticksWithin([min, max]: Extent, count: number): number[] {
+  if (!Number.isFinite(min) || !Number.isFinite(max)) return []
 
-  if (count === 1) return [(start + end) / 2]
+  if (min === max) return [min]
 
-  const step = (end - start) / (count - 1)
+  const ticks = ticksBetween([min, max], tickIncrement([min, max], count))
+  const asked = Math.max(1, count || 1)
 
-  return Array.from({ length: count }, (_, index) => start + index * step)
+  return ticks.length || asked >= 2 ? ticks : ticksWithin([min, max], asked * 2)
 }
 
 /**
- * Splits the range into `count` bands of one width, edge to edge, from its
- * start to its end: a band per category, for its bars to share. What
- * d3-scale's scaleBand does with no padding: the gaps between the bars are
- * theirs to leave.
+ * A scale of numbers: the domain, from its lower end to its upper one, onto
+ * the range in a straight line, with a tick at each of `tickValues` within
+ * the domain, its ends included, and once at a value given twice. A domain
+ * of a single value maps onto the middle of the range, where a single point
+ * sits.
  *
  * @internal
  */
-export function bandPositions(count: number, range: Extent): Bands {
-  const [start, end] = range
-  const step = count > 0 ? (end - start) / count : 0
+export function numberScale(
+  domain: Extent,
+  range: Extent,
+  tickValues: readonly number[],
+): AxisScale {
+  const [min, max] = domain
+  const within = tickValues.filter((value) => value >= min && value <= max)
 
-  return {
-    positions: Array.from(
-      { length: count },
-      (_, index) => start + (index + 0.5) * step,
-    ),
-    // A range that runs backwards has bands as wide.
-    bandwidth: Math.abs(step),
-  }
+  return axisScale('number', domain, range, [...new Set(within)])
 }
 
 /**
- * The index of the position nearest `x`, the lower one on a tie; null for no
- * positions. The positions go up, as they do from {@link pointPositions} and
- * {@link bandPositions} over a range that runs forward.
+ * A scale of categories by the data's indexes, with a tick at each datum:
+ * `count` points from the start of the range to its end, a single one in the
+ * middle; or the middles of `count` bands of one width, edge to edge across
+ * the range. What d3-scale's scalePoint and scaleBand give with no padding.
+ *
+ * @internal
+ */
+export function categoryScale(
+  count: number,
+  range: Extent,
+  layout: CategoryLayout,
+): AxisScale {
+  const domain: Extent =
+    layout === 'bands' ? [-0.5, count - 0.5] : [0, Math.max(0, count - 1)]
+
+  return axisScale(
+    'category',
+    domain,
+    range,
+    Array.from({ length: count }, (_, index) => index),
+  )
+}
+
+/**
+ * The index of the position nearest `x`, the first one on a tie; null where
+ * there's none. The positions may come in any order, as data along a number
+ * axis may, and a null one is passed over.
  *
  * @internal
  */
 export function nearestIndex(
-  positions: readonly number[],
+  positions: ReadonlyArray<number | null>,
   x: number,
 ): number | null {
-  if (!positions.length) return null
+  const nearest = positions.reduce<{ index: number; distance: number } | null>(
+    (found, position, index) => {
+      if (position === null) return found
 
-  // The first position at or past x, or the last one.
-  let low = 0
-  let high = positions.length - 1
+      const distance = Math.abs(position - x)
 
-  while (low < high) {
-    const middle = (low + high) >> 1
+      return found === null || distance < found.distance
+        ? { index, distance }
+        : found
+    },
+    null,
+  )
 
-    if (positions[middle] < x) low = middle + 1
-    else high = middle
-  }
+  return nearest?.index ?? null
+}
 
-  return low > 0 && x - positions[low - 1] <= positions[low] - x ? low - 1 : low
+// The scale as a function, with what an axis tells about it. A domain of a
+// single value maps onto the middle of the range; back, the whole range maps
+// onto that value, as a straight line from the range onto it does.
+function axisScale(
+  type: AxisScale['type'],
+  domain: Extent,
+  range: Extent,
+  tickValues: readonly number[],
+): AxisScale {
+  const middle = (range[0] + range[1]) / 2
+  // A function of its own, which takes the scale's members.
+  const place: (value: number) => number =
+    domain[0] === domain[1] ? () => middle : linearScale(domain, range)
+  const invert = linearScale(range, domain)
+  const ticks = tickValues.map<Tick>((value) => ({
+    value,
+    offset: place(value),
+  }))
+
+  return Object.assign(place, {
+    type,
+    domain,
+    invert,
+    ticks,
+  })
 }
 
 /*
@@ -175,20 +267,26 @@ function roundOut([min, max]: Extent, increment: number): Extent {
   ]
 }
 
+// A tick at each whole number of steps from zero that's within the two ends:
+// the number times the step, or over its inverse, as `tickIncrement` gives
+// it. The numbers at the ends are rounded, then moved in where that took them
+// past an end, as d3-array's ticks() does: rounded up, -0.0006 * 5000 makes
+// -2, as the product is -2.9999999999999996, and the tick at the end would go.
+// Each tick is made from the first number plus the ticks before it, so a
+// first number of -0 still makes a tick of 0, which reads "0", not "-0".
 function ticksBetween([min, max]: Extent, increment: number): number[] {
-  const ticks: number[] = []
+  const inverse = -increment
+  const tickAt = (steps: number): number =>
+    increment > 0 ? steps * increment : steps / inverse
+  const stepsAt = (value: number): number =>
+    increment > 0 ? value / increment : value * inverse
+  const nearMin = Math.round(stepsAt(min))
+  const nearMax = Math.round(stepsAt(max))
+  const lowestSteps = tickAt(nearMin) < min ? nearMin + 1 : nearMin
+  const highestSteps = tickAt(nearMax) > max ? nearMax - 1 : nearMax
 
-  if (increment > 0) {
-    for (let i = Math.ceil(min / increment); i * increment <= max; i++) {
-      ticks.push(i * increment)
-    }
-  } else {
-    const inverse = -increment
-
-    for (let i = Math.ceil(min * inverse); i / inverse <= max; i++) {
-      ticks.push(i / inverse)
-    }
-  }
-
-  return ticks
+  // With no tick within the ends, `highestSteps` is `lowestSteps` less one.
+  return Array.from({ length: highestSteps - lowestSteps + 1 }, (_, before) =>
+    tickAt(lowestSteps + before),
+  )
 }

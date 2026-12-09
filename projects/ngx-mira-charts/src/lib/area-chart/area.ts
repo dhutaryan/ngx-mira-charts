@@ -49,10 +49,12 @@ let gradients = 0
  * below it. A bigger dot, in a halo, marks the value under the pointer, drawn
  * over every layer of the chart and letting the pointer through, and with
  * `dot`, a dot marks each value, as on a line. Where a datum has no number
- * under the key, the area breaks; a value alone between two gaps shows only
- * as its dot, with `dot`, and otherwise only under the pointer. It goes in an
- * area chart, or in a line chart, along with lines: write it before a line it
- * shouldn't cover.
+ * under the key, or no place along a number axis, the area breaks; a value
+ * alone between two gaps shows only as its dot, with `dot`, and otherwise
+ * only under the pointer. With `connectGaps`, the area and its line run on
+ * from a value over the data without one to the next value instead. It goes
+ * in an area chart, or in a line chart, along with lines: write it before a
+ * line it shouldn't cover.
  *
  * With a `stackId`, the area is filled down to the area before it in the
  * stack, on its side of zero, rather than to zero, and where it has no value
@@ -200,6 +202,16 @@ export class MiraArea extends MiraSeries {
   readonly dot = input(false, { transform: booleanAttribute })
 
   /**
+   * Whether the area and its line run on from a value over the data without
+   * one, or without a place along a number axis, to the next value, rather
+   * than breaking there, as for series measured at moments of their own and
+   * written in one list of rows. Off by default. With a `stackId` it changes
+   * nothing: an area in a stack thins to nothing where it has no value, and
+   * breaks where a datum has no place.
+   */
+  readonly connectGaps = input(false, { transform: booleanAttribute })
+
+  /**
    * Whether to mark the value under the pointer with a bigger dot, in a halo.
    * On by default.
    */
@@ -238,11 +250,11 @@ export class MiraArea extends MiraSeries {
   )
 
   protected readonly line = computed(() =>
-    linePath(this.#drawn(), this.curve()),
+    linePath(this.#pathPoints(), this.curve()),
   )
 
   protected readonly area = computed(() =>
-    areaPath(this.#drawn(), this.curve()),
+    areaPath(this.#pathPoints(), this.curve()),
   )
 
   protected readonly fillColor = computed(() => this.fill() || this.color())
@@ -298,22 +310,19 @@ export class MiraArea extends MiraSeries {
 
   readonly #chart = inject(MiraCartesianContext)
   // A point per datum, at the end of its span, over the start it rests on;
-  // or null where the area breaks.
+  // or null where the area breaks, as where a datum has no place along x.
   readonly #points = computed<ReadonlyArray<PlottedPoint | null>>(() => {
     const spans = this.#chart.spans().get(this) ?? []
-    const xs = this.#chart.xPositions()
+    const xs = this.#chart.positions()
     const y = this.#chart.yScale()
 
-    return spans.map((span, index) =>
-      span === null
+    return spans.map((span, index) => {
+      const x = xs[index]
+
+      return span === null || x === null
         ? null
-        : {
-            x: xs[index],
-            y: y(span.end),
-            base: y(span.start),
-            value: span.value,
-          },
-    )
+        : { x, y: y(span.end), base: y(span.start), value: span.value }
+    })
   })
 
   // The points as drawn now: on their way to `#points` while the chart moves
@@ -323,6 +332,15 @@ export class MiraArea extends MiraSeries {
     this.#chart.animationProgress,
     pointsBetween,
     pointsStayPut,
+  )
+
+  // The points the area and its line run through: with `connectGaps`,
+  // outside a stack, only the points there are, so they run on over the
+  // gaps.
+  readonly #pathPoints = computed(() =>
+    this.connectGaps() && this.stackId() === undefined
+      ? this.#drawn().filter((point) => point !== null)
+      : this.#drawn(),
   )
 
   // Where zero is drawn, which the gradient fades to: the y axis always takes

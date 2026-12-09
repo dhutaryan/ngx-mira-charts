@@ -73,7 +73,7 @@ describe('MiraArea', () => {
 
   // Where the chart puts a value: at its datum's x, and at the value's y.
   function at({ chart }: RenderedChart, index: number, value: number): Point {
-    return { x: chart.xPositions()[index], y: chart.yScale()(value) }
+    return { x: chart.positions()[index]!, y: chart.yScale()(value) }
   }
 
   // The y of zero, which the area is filled to.
@@ -196,6 +196,61 @@ describe('MiraArea', () => {
       null,
       at(rendered, 12, 9),
       at(rendered, 13, 12),
+    ]
+
+    expect(fillOf(rendered.svg)?.getAttribute('d')).toBe(
+      areaPath(onBase(points, zeroOf(rendered)), 'linear'),
+    )
+    expect(curveOf(rendered.svg)?.getAttribute('d')).toBe(
+      linePath(points, 'linear'),
+    )
+  })
+
+  it('breaks where a datum has no place along a number axis', async () => {
+    const rendered = await renderChart(
+      `
+        <mira-area-chart [data]="data" [width]="400" [height]="200">
+          <mira-x-axis type="number" dataKey="day" />
+          <mira-area dataKey="solar" />
+        </mira-area-chart>
+      `,
+      {
+        data: [
+          { day: 0, solar: 3 },
+          { day: 10, solar: 40 },
+          { solar: 20 },
+          { day: 30, solar: 10 },
+          { day: 40, solar: 30 },
+        ],
+      },
+    )
+    const { chart } = rendered
+    const at = (day: number, value: number): Point => ({
+      x: chart.xScale()(day),
+      y: chart.yScale()(value),
+    })
+    const points = [at(0, 3), at(10, 40), null, at(30, 10), at(40, 30)]
+
+    expect(fillOf(rendered.svg)?.getAttribute('d')).toBe(
+      areaPath(onBase(points, zeroOf(rendered)), 'linear'),
+    )
+    expect(curveOf(rendered.svg)?.getAttribute('d')).toBe(
+      linePath(points, 'linear'),
+    )
+  })
+
+  it('runs on over the data without a value with connectGaps, the area and its line', async () => {
+    const rendered = await render('<mira-area dataKey="solar" connectGaps />', [
+      { solar: 3 },
+      {},
+      { solar: 40 },
+      { solar: null },
+      { solar: 20 },
+    ])
+    const points = [
+      at(rendered, 0, 3),
+      at(rendered, 2, 40),
+      at(rendered, 4, 20),
     ]
 
     expect(fillOf(rendered.svg)?.getAttribute('d')).toBe(
@@ -841,6 +896,34 @@ describe('MiraArea', () => {
       ).toEqual([grid[0].x, grid[2].x])
     })
 
+    it('breaks with connectGaps too, where a datum has no place along a number axis', async () => {
+      const rendered = await renderChart(
+        `
+          <mira-area-chart [data]="data" [width]="400" [height]="200">
+            <mira-x-axis type="number" dataKey="day" />
+            <mira-area dataKey="solar" stackId="power" />
+            <mira-area dataKey="grid" stackId="power" connectGaps />
+          </mira-area-chart>
+        `,
+        {
+          data: [
+            { day: 0, solar: 3, grid: 10 },
+            { solar: 87, grid: 5 },
+            { day: 40, solar: 40, grid: 20 },
+          ],
+        },
+      )
+      const { chart } = rendered
+      const at = (day: number, value: number): Point => ({
+        x: chart.xScale()(day),
+        y: chart.yScale()(value),
+      })
+
+      expect(lines(rendered.svg)[1]).toBe(
+        linePath([at(0, 13), null, at(40, 60)], 'linear'),
+      )
+    })
+
     it('marks nothing under the pointer where it has no value', async () => {
       const rendered = await render(areas, [
         { solar: 3, grid: 10 },
@@ -982,7 +1065,7 @@ describe('MiraArea', () => {
       const y = chart.yScale()
 
       return ends.map((end, index) => ({
-        x: chart.xPositions()[index],
+        x: chart.positions()[index]!,
         y: y(end),
         base: y(starts[index]),
       }))
@@ -1026,7 +1109,7 @@ describe('MiraArea', () => {
 
       rendered.rows.set([{ solar: 30 }, { solar: 10 }, { solar: 40 }])
       await rendered.fixture.whenStable()
-      await pointAt(rendered, rendered.chart.xPositions()[1], 100)
+      await pointAt(rendered, rendered.chart.positions()[1]!, 100)
       await moveTo(rendered, 500)
 
       const half = pointsBetween(
@@ -1334,10 +1417,10 @@ describe('MiraArea', () => {
       await rendered.fixture.whenStable()
 
       const y = rendered.chart.yScale()
-      const xs = rendered.chart.xPositions()
+      const xs = rendered.chart.positions()
       const to: AreaPoint[] = [
-        { x: xs[0], y: y(25), base: y(20) },
-        { x: xs[1], y: y(40), base: y(30) },
+        { x: xs[0]!, y: y(25), base: y(20) },
+        { x: xs[1]!, y: y(40), base: y(30) },
       ]
 
       expect(openingOf(rendered.svg, 1).length).toBe(1)

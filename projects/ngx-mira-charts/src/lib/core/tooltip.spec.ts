@@ -344,6 +344,69 @@ describe('MiraTooltip', () => {
     ).toEqual(['1,234.568', '0.000412', '-0.25', '12.346', '0', '-1,234.568'])
   })
 
+  it('writes a value of -0 as "0"', async () => {
+    const rendered = await render('<mira-line dataKey="a" /><mira-tooltip />', [
+      { a: -0 },
+    ])
+
+    await pointAt(rendered, 195, 50)
+
+    expect(contentOf(shownTooltip(rendered)).rows[0].value).toBe('0')
+  })
+
+  it("titles its box, on a number axis, with the x axis' format of the datum's value", async () => {
+    const rendered = await renderChart(
+      `
+        <mira-line-chart [data]="data" [width]="400" [height]="200">
+          <mira-x-axis type="number" dataKey="day" [height]="0" [tickFormat]="dayOf" />
+          <mira-line dataKey="solar" />
+          <mira-tooltip />
+        </mira-line-chart>
+      `,
+      {
+        data: [
+          { day: 1, solar: 3 },
+          { day: 2, solar: 87 },
+        ],
+        dayOf: (value: number) => `day ${value}`,
+      },
+    )
+
+    await pointAt(rendered, 30, 50)
+
+    expect(contentOf(shownTooltip(rendered)).label).toBe('day 1')
+  })
+
+  it("titles its box with the x axis' labelFormat, finer than its ticks", async () => {
+    const rendered = await renderChart(
+      `
+        <mira-line-chart [data]="data" [width]="400" [height]="200">
+          <mira-x-axis
+            type="number"
+            dataKey="day"
+            [height]="0"
+            [tickFormat]="weekOf"
+            [labelFormat]="dayOf"
+          />
+          <mira-line dataKey="solar" />
+          <mira-tooltip />
+        </mira-line-chart>
+      `,
+      {
+        data: [
+          { day: 1, solar: 3 },
+          { day: 2, solar: 87 },
+        ],
+        weekOf: (value: number) => `week ${Math.ceil(value / 7)}`,
+        dayOf: (value: number) => `day ${value}`,
+      },
+    )
+
+    await pointAt(rendered, 30, 50)
+
+    expect(contentOf(shownTooltip(rendered)).label).toBe('day 1')
+  })
+
   it("writes the values in the app's locale", async () => {
     TestBed.configureTestingModule({
       providers: [{ provide: LOCALE_ID, useValue: 'de' }],

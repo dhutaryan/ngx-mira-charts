@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  LOCALE_ID,
   computed,
   forwardRef,
   inject,
@@ -9,17 +10,23 @@ import {
 } from '@angular/core'
 
 import { MiraChartLayer, MiraLayerContent } from '../chart-layer'
-import { MiraCartesianContext } from './cartesian-context'
+import { tickValueFormat } from '../utils/format'
+import type { AxisScale } from '../utils/scale'
+import { DEFAULT_TICK_COUNT, MiraCartesianContext } from './cartesian-context'
 
 /**
- * The category axis under the plot: a tick per datum, labelled with the
- * datum's value under `dataKey`. Its line runs at zero, where values rise and
- * fall from; the ticks and labels stay under the plot, clear of values below
- * zero.
+ * The axis under the plot. On categories, as by default, a tick per datum,
+ * labelled with the datum's value under `dataKey`. With `type="number"`, each
+ * datum at its value under `dataKey` along a straight scale, from the lowest
+ * to the highest, with ticks at round values or at the `ticks` given, read as
+ * numbers in the app's locale (`LOCALE_ID`), or as `tickFormat` writes them.
+ * Its line runs at zero, where values rise and fall from; the ticks and
+ * labels stay under the plot, clear of values below zero.
  *
  * @example
  * ```html
  * <mira-x-axis dataKey="month" />
+ * <mira-x-axis type="number" dataKey="time" [ticks]="months" />
  * ```
  */
 @Component({
@@ -38,7 +45,7 @@ import { MiraCartesianContext } from './cartesian-context'
           [attr.y1]="baseline()"
           [attr.y2]="baseline()"
         />
-        @for (tick of ticks(); track tick.index) {
+        @for (tick of labelledTicks(); track tick.value) {
           <svg:g
             [attr.transform]="'translate(' + tick.offset + ',' + bottom() + ')'"
           >
@@ -66,8 +73,56 @@ import { MiraCartesianContext } from './cartesian-context'
   `,
 })
 export class MiraXAxis extends MiraChartLayer {
-  /** The key of each datum's category. Without one, the ticks show indexes. */
+  /**
+   * The key of each datum's category, or of its value on a number axis: a
+   * number, or a date, as its time in ms. Without one, the data's indexes.
+   */
   readonly dataKey = input<string>()
+
+  /**
+   * What the axis lays out: categories, a place per datum, by default, or
+   * numbers, each datum at its value. A chart with a band per datum, such as
+   * the bar chart, takes categories only.
+   */
+  readonly type = input<AxisScale['type']>('category')
+
+  /**
+   * On a number axis, the values to put ticks at, numbers or dates: those
+   * outside the data's lowest and highest value are left out. Unset, about
+   * `tickCount` round values.
+   */
+  readonly ticks = input<
+    readonly number[] | undefined,
+    ReadonlyArray<number | Date> | undefined
+  >(undefined, { transform: (values) => values?.map(Number) })
+
+  /**
+   * On a number axis without `ticks`, about how many ticks to show, 5 by
+   * default: round values, 1, 2 or 5 times a power of ten apart, within the
+   * data's lowest and highest value, so it may show a few more or a few
+   * fewer.
+   */
+  readonly tickCount = input(DEFAULT_TICK_COUNT, {
+    transform: numberAttribute,
+  })
+
+  /**
+   * On a number axis, writes a value as text: `(value) => string`, a date's
+   * time in ms too, as `Intl.DateTimeFormat`'s `format` takes it. It labels
+   * the ticks, and each datum unless `labelFormat` does. Unset, a number in
+   * the app's locale: at a tick, with as many decimals as the ticks have; at
+   * a datum, with three at most, or below 1, three digits of its own.
+   */
+  readonly tickFormat = input<(value: number) => string>()
+
+  /**
+   * On a number axis, writes each datum's value as its label:
+   * `(value) => string`. The labels title the tooltip, and parts of your own
+   * read them from the chart's `labels`. Unset, `tickFormat` writes them. Give
+   * it a finer format than the ticks', as a day under ticks a month apart.
+   */
+  readonly labelFormat = input<(value: number) => string>()
+
   /** The room the axis takes under the plot, in px: 30 by default. */
   readonly height = input(30, { transform: numberAttribute })
 
@@ -84,15 +139,25 @@ export class MiraXAxis extends MiraChartLayer {
     return Math.min(this.bottom(), Math.max(this.chart.plot().top, zero))
   })
 
-  // A tick at each datum, with its label and its datum's index: the chart
-  // makes the labels from the `dataKey` of its x axis. The ticks are keyed by
-  // that index, not by their label, which can repeat, nor by their place in
-  // the list, which shifts once some are left out.
-  protected readonly ticks = computed(() => {
-    const xs = this.chart.xPositions()
+  // The x scale's ticks, labelled. On categories, a tick at each datum, its
+  // value the datum's index, with the datum's label: the chart makes the
+  // labels from the `dataKey` of its x axis. On a number axis, its values, as
+  // `tickFormat` writes them, or as numbers in the app's locale. The ticks
+  // are keyed by their value, not by their label, which can repeat, nor by
+  // their place in the list, which shifts once some are left out.
+  protected readonly labelledTicks = computed(() => {
+    const { type, ticks } = this.chart.xScale()
 
-    return this.chart
-      .xLabels()
-      .map((label, index) => ({ offset: xs[index], label, index }))
+    if (type === 'category') {
+      const labels = this.chart.labels()
+
+      return ticks.map((tick) => ({ ...tick, label: labels[tick.value] }))
+    }
+
+    const format = this.tickFormat() ?? tickValueFormat(ticks, this.#locale)
+
+    return ticks.map((tick) => ({ ...tick, label: format(tick.value) }))
   })
+
+  readonly #locale = inject(LOCALE_ID)
 }

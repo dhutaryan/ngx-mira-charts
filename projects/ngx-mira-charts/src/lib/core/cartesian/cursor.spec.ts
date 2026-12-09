@@ -50,7 +50,7 @@ describe('MiraCursor', () => {
     await pointAt(rendered, 200, 100)
 
     const { top, height } = rendered.chart.plot()
-    const x = rendered.chart.xPositions()[1]
+    const x = rendered.chart.positions()[1]!
 
     expect(cursorOf(rendered.svg).length).toBe(1)
     expect(
@@ -69,8 +69,8 @@ describe('MiraCursor', () => {
     await pointAt(rendered, 200, 100)
 
     const { top, height } = rendered.chart.plot()
-    const bandwidth = (rendered.chart as MiraBarChart).xBandwidth()
-    const x = rendered.chart.xPositions()[1]
+    const bandwidth = (rendered.chart as MiraBarChart).bandwidth()
+    const x = rendered.chart.positions()[1]!
 
     expect(cursorOf(rendered.svg).length).toBe(1)
     expect(
@@ -93,7 +93,7 @@ describe('MiraCursor', () => {
       Number(
         rendered.svg.querySelector('line.mira-cursor')?.getAttribute('x1'),
       ),
-    ).toBe(rendered.chart.xPositions()[2])
+    ).toBe(rendered.chart.positions()[2]!)
 
     await leave(rendered)
 

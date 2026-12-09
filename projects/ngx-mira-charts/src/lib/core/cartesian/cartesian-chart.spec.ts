@@ -346,13 +346,15 @@ describe('MiraCartesianChart', () => {
     it('fits the values of every series, and zero, rounded out to round ticks', async () => {
       const { chart } = await render(day)
 
-      expect(tickValues(chart.yTicks())).toEqual([0, 20, 40, 60, 80, 100, 120])
+      expect(tickValues(chart.yScale().ticks)).toEqual([
+        0, 20, 40, 60, 80, 100, 120,
+      ])
     })
 
     it('leaves a hidden series out', async () => {
       const { chart } = await render(day, { usageHidden: true })
 
-      expect(tickValues(chart.yTicks())).toEqual([0, 20, 40, 60, 80, 100])
+      expect(tickValues(chart.yScale().ticks)).toEqual([0, 20, 40, 60, 80, 100])
     })
 
     it('reaches below zero for values below zero', async () => {
@@ -360,7 +362,7 @@ describe('MiraCartesianChart', () => {
         usageHidden: true,
       })
 
-      expect(tickValues(chart.yTicks())).toEqual([
+      expect(tickValues(chart.yScale().ticks)).toEqual([
         -40, -20, 0, 20, 40, 60, 80, 100,
       ])
     })
@@ -370,7 +372,7 @@ describe('MiraCartesianChart', () => {
         usageHidden: true,
       })
 
-      expect(tickValues(chart.yTicks())).toEqual([
+      expect(tickValues(chart.yScale().ticks)).toEqual([
         -7, -6, -5, -4, -3, -2, -1, 0,
       ])
     })
@@ -378,13 +380,15 @@ describe('MiraCartesianChart', () => {
     it('runs from 0 to 1 without data', async () => {
       const { chart } = await render([])
 
-      expect(tickValues(chart.yTicks())).toEqual([0, 0.2, 0.4, 0.6, 0.8, 1])
+      expect(tickValues(chart.yScale().ticks)).toEqual([
+        0, 0.2, 0.4, 0.6, 0.8, 1,
+      ])
     })
 
     it('takes about as many ticks as the y axis asks for', async () => {
       const { chart } = await render(day, { usageHidden: true, tickCount: 2 })
 
-      expect(tickValues(chart.yTicks())).toEqual([0, 50, 100])
+      expect(tickValues(chart.yScale().ticks)).toEqual([0, 50, 100])
     })
 
     it('maps zero onto the bottom of the plot, and the top tick onto its top', async () => {
@@ -392,9 +396,31 @@ describe('MiraCartesianChart', () => {
 
       expect(chart.yScale()(0)).toBe(160)
       expect(chart.yScale()(100)).toBe(10)
-      expect(chart.yTicks().map((tick) => tick.offset)).toEqual([
+      expect(chart.yScale().ticks.map((tick) => tick.offset)).toEqual([
         160, 130, 100, 70, 40, 10,
       ])
+    })
+
+    it('starts at 0, not -0, from a lowest value of -0', async () => {
+      const { chart } = await render([{ solar: -0 }, { solar: 2 }], {
+        usageHidden: true,
+      })
+      const { domain, invert } = chart.yScale()
+      const { top, height } = chart.plot()
+
+      expect(Object.is(domain[0], 0)).toBeTrue()
+      expect(Object.is(invert(top + height), 0)).toBeTrue()
+    })
+
+    it('is a scale of numbers over the rounded-out values, which gives a y back', async () => {
+      const { chart } = await render(day, { usageHidden: true })
+      const scale = chart.yScale()
+
+      expect(scale.type).toBe('number')
+      expect(scale.domain).toEqual([0, 100])
+      expect(scale.invert(160)).toBe(0)
+      expect(scale.invert(85)).toBe(50)
+      expect(scale.invert(10)).toBe(100)
     })
 
     it('follows the data', async () => {
@@ -408,7 +434,7 @@ describe('MiraCartesianChart', () => {
       data.set([{ solar: 7 }])
       await rendered.fixture.whenStable()
 
-      expect(tickValues(rendered.chart.yTicks())).toEqual([
+      expect(tickValues(rendered.chart.yScale().ticks)).toEqual([
         0, 1, 2, 3, 4, 5, 6, 7,
       ])
     })
@@ -472,7 +498,9 @@ describe('MiraCartesianChart', () => {
     it('fits the y axis to the stacks', async () => {
       const { chart } = await render(day)
 
-      expect(tickValues(chart.yTicks())).toEqual([0, 50, 100, 150, 200, 250])
+      expect(tickValues(chart.yScale().ticks)).toEqual([
+        0, 50, 100, 150, 200, 250,
+      ])
     })
 
     it('fits the values below zero, stacked down from zero apart from those above', async () => {
@@ -481,7 +509,7 @@ describe('MiraCartesianChart', () => {
         { solar: 40, usage: -25, wind: 0 },
       ])
 
-      expect(tickValues(chart.yTicks())).toEqual([
+      expect(tickValues(chart.yScale().ticks)).toEqual([
         -30, -20, -10, 0, 10, 20, 30, 40,
       ])
     })
@@ -497,7 +525,7 @@ describe('MiraCartesianChart', () => {
           .get(solar)
           ?.map((span) => span?.end),
       ).toEqual([43, 87])
-      expect(tickValues(chart.yTicks())).toEqual([0, 20, 40, 60, 80, 100])
+      expect(tickValues(chart.yScale().ticks)).toEqual([0, 20, 40, 60, 80, 100])
     })
 
     it('stacks nothing once the stackId is ""', async () => {
@@ -520,7 +548,9 @@ describe('MiraCartesianChart', () => {
         start: 0,
         end: 120,
       })
-      expect(tickValues(chart.yTicks())).toEqual([0, 20, 40, 60, 80, 100, 120])
+      expect(tickValues(chart.yScale().ticks)).toEqual([
+        0, 20, 40, 60, 80, 100, 120,
+      ])
     })
   })
 
@@ -878,7 +908,7 @@ describe('MiraCartesianChart', () => {
         { day },
       )
 
-      expect(chart.xLabels()).toEqual(['06', '12', '18'])
+      expect(chart.labels()).toEqual(['06', '12', '18'])
     })
 
     it('are the indexes without an x axis', async () => {
@@ -886,7 +916,7 @@ describe('MiraCartesianChart', () => {
         day,
       })
 
-      expect(chart.xLabels()).toEqual(['0', '1', '2'])
+      expect(chart.labels()).toEqual(['0', '1', '2'])
     })
 
     it("are the indexes without the x axis's dataKey", async () => {
@@ -899,7 +929,7 @@ describe('MiraCartesianChart', () => {
         { day },
       )
 
-      expect(chart.xLabels()).toEqual(['0', '1', '2'])
+      expect(chart.labels()).toEqual(['0', '1', '2'])
     })
 
     it('read a number as text, zero too, and nothing as nothing', async () => {
@@ -912,7 +942,417 @@ describe('MiraCartesianChart', () => {
         { years: [{ year: 2024 }, { year: 0 }, { year: null }, {}] },
       )
 
-      expect(chart.xLabels()).toEqual(['2024', '0', '', ''])
+      expect(chart.labels()).toEqual(['2024', '0', '', ''])
+    })
+
+    it("are, on a number axis, the values as numbers in the app's locale, as the tooltip writes values", async () => {
+      const { chart } = await renderChart(
+        `
+          <mira-line-chart [data]="data">
+            <mira-x-axis type="number" dataKey="day" />
+          </mira-line-chart>
+        `,
+        {
+          data: [
+            { day: 1234.5678 },
+            { day: 0.0004 },
+            { day: -0 },
+            { day: 'Tuesday' },
+            {},
+          ],
+        },
+      )
+
+      expect(chart.labels()).toEqual(['1,234.568', '0.0004', '0', '', ''])
+    })
+
+    it("are, on a number axis, the values as the x axis' tickFormat writes them", async () => {
+      const { chart } = await renderChart(
+        `
+          <mira-line-chart [data]="data">
+            <mira-x-axis type="number" dataKey="day" [tickFormat]="dayOf" />
+          </mira-line-chart>
+        `,
+        { data: [{ day: 3 }, {}], dayOf: (value: number) => `day ${value}` },
+      )
+
+      expect(chart.labels()).toEqual(['day 3', ''])
+    })
+
+    it("are, on a number axis, the values as the x axis' labelFormat writes them, before its tickFormat", async () => {
+      const { chart } = await renderChart(
+        `
+          <mira-line-chart [data]="data">
+            <mira-x-axis
+              type="number"
+              dataKey="day"
+              [tickFormat]="weekOf"
+              [labelFormat]="dayOf"
+            />
+          </mira-line-chart>
+        `,
+        {
+          data: [{ day: 3 }, {}],
+          weekOf: (value: number) => `week ${Math.ceil(value / 7)}`,
+          dayOf: (value: number) => `day ${value}`,
+        },
+      )
+
+      expect(chart.labels()).toEqual(['day 3', ''])
+    })
+
+    it('are, on a number axis without a dataKey, the indexes as numbers', async () => {
+      const { chart } = await renderChart(
+        `
+          <mira-line-chart [data]="data">
+            <mira-x-axis type="number" />
+          </mira-line-chart>
+        `,
+        { data: [{}, {}] },
+      )
+
+      expect(chart.labels()).toEqual(['0', '1'])
+    })
+  })
+
+  describe('number axis', () => {
+    // A plot from 10 to 380 across the svg and from 10 to 160 down it, with
+    // each datum at its value along x.
+    const template = `
+      <mira-line-chart [data]="data()" [width]="400" [height]="200">
+        <mira-x-axis type="number" [dataKey]="dataKey()" />
+        <mira-line dataKey="solar" [hidden]="hidden()" />
+      </mira-line-chart>
+    `
+
+    function render(
+      data: object[],
+      { hidden = false } = {},
+    ): ReturnType<typeof renderChart> {
+      return renderChart(template, {
+        data: signal(data),
+        dataKey: signal('day'),
+        hidden: signal(hidden),
+      })
+    }
+
+    it('places each datum at its value, from the lowest at the left edge of the plot to the highest at its right', async () => {
+      const { chart } = await render([
+        { day: 0, solar: 1 },
+        { day: 10, solar: 2 },
+        { day: 40, solar: 3 },
+      ])
+
+      expect(chart.xScale().type).toBe('number')
+      expect(chart.xScale().domain).toEqual([0, 40])
+      expect(chart.positions()).toEqual([10, 102.5, 380])
+    })
+
+    it('spans the values exactly, with neither zero nor ends rounded out', async () => {
+      const { chart } = await render([{ day: 3 }, { day: 7 }])
+
+      expect(chart.xScale().domain).toEqual([3, 7])
+      expect(chart.positions()).toEqual([10, 380])
+    })
+
+    it('keeps the data in their order, whatever their values', async () => {
+      const { chart } = await render([{ day: 40 }, { day: 0 }, { day: 10 }])
+
+      expect(chart.positions()).toEqual([380, 10, 102.5])
+    })
+
+    it('takes a date as its time in ms', async () => {
+      const first = Date.UTC(2026, 0, 1)
+      const second = Date.UTC(2026, 0, 2)
+      const { chart } = await render([
+        { day: new Date(first) },
+        { day: new Date(second) },
+      ])
+
+      const [start, end] = chart.positions()
+
+      expect(chart.xScale().domain).toEqual([first, second])
+      expect(start).toBe(10)
+      expect(end).toBeCloseTo(380, 9)
+    })
+
+    it('gives a datum without a number or a date there no place, and leaves it out of the span', async () => {
+      const { chart } = await render([
+        { day: 10 },
+        { day: 'Tuesday' },
+        {},
+        { day: null },
+        { day: 50 },
+      ])
+
+      expect(chart.xScale().domain).toEqual([10, 50])
+      expect(chart.positions()).toEqual([10, null, null, null, 380])
+    })
+
+    it('places a single value in the middle of the plot, with a tick at it', async () => {
+      const { chart } = await render([{ day: 5 }])
+
+      expect(chart.positions()).toEqual([195])
+      expect(chart.xScale().ticks).toEqual([{ value: 5, offset: 195 }])
+    })
+
+    it('spans 0 to 1 without data, with no ticks of its own', async () => {
+      const { chart } = await render([])
+
+      expect(chart.xScale().domain).toEqual([0, 1])
+      expect(chart.xScale().ticks).toEqual([])
+      expect(chart.positions()).toEqual([])
+    })
+
+    it('spans 0 to 1 without a value, with no ticks of its own', async () => {
+      const { chart } = await render([{ day: 'Tuesday' }])
+
+      expect(chart.xScale().domain).toEqual([0, 1])
+      expect(chart.xScale().ticks).toEqual([])
+      expect(chart.positions()).toEqual([null])
+    })
+
+    it('places the data by their indexes without a dataKey', async () => {
+      const { chart } = await renderChart(
+        `
+          <mira-line-chart [data]="data" [width]="400" [height]="200">
+            <mira-x-axis type="number" />
+          </mira-line-chart>
+        `,
+        { data: [{}, {}, {}] },
+      )
+
+      expect(chart.xScale().domain).toEqual([0, 2])
+      expect(chart.positions()).toEqual([10, 195, 380])
+    })
+
+    it('makes an end of -0 0, which reads "0"', async () => {
+      const { chart } = await render([{ day: -0 }, { day: 10 }])
+
+      expect(Object.is(chart.xScale().domain[0], 0)).toBeTrue()
+    })
+
+    it('finds the datum nearest the pointer along x, in any order, the first on a tie', async () => {
+      // At 10, 380 and 195.
+      const rendered = await render([
+        { day: 0, solar: 1 },
+        { day: 40, solar: 2 },
+        { day: 20, solar: 3 },
+      ])
+
+      await pointAt(rendered, 200, 50)
+
+      expect(rendered.chart.activeIndex()).toBe(2)
+      expect(rendered.chart.active()?.position).toBe(195)
+
+      // Halfway from 10 to 195.
+      await pointAt(rendered, 102.5, 50)
+
+      expect(rendered.chart.activeIndex()).toBe(0)
+    })
+
+    it('passes over a datum no visible series has a value at, as one measured for another', async () => {
+      const rendered = await render([
+        { day: 0, solar: 1 },
+        { day: 10 },
+        { day: 40, solar: 3 },
+      ])
+
+      // Right at the second datum, 92.5 from the first.
+      await pointAt(rendered, 102.5, 50)
+
+      expect(rendered.chart.activeIndex()).toBe(0)
+    })
+
+    it('finds a datum where one of two series has a value, as from rows of each', async () => {
+      const rendered = await renderChart(
+        `
+          <mira-line-chart [data]="data" [width]="400" [height]="200">
+            <mira-x-axis type="number" dataKey="day" />
+            <mira-line dataKey="indoor" />
+            <mira-line dataKey="outdoor" />
+          </mira-line-chart>
+        `,
+        {
+          data: [
+            { day: 0, indoor: 19 },
+            { day: 10, outdoor: 2 },
+            { day: 40, indoor: 21 },
+          ],
+        },
+      )
+
+      await pointAt(rendered, 102.5, 50)
+
+      expect(rendered.chart.activeIndex()).toBe(1)
+    })
+
+    it('passes over a datum no series of a stack has a value at', async () => {
+      const rendered = await renderChart(
+        `
+          <mira-line-chart [data]="data" [width]="400" [height]="200">
+            <mira-x-axis type="number" dataKey="day" />
+            <mira-line dataKey="solar" stackId="home" />
+            <mira-line dataKey="wind" stackId="home" />
+          </mira-line-chart>
+        `,
+        {
+          data: [
+            { day: 0, solar: 1, wind: 2 },
+            { day: 10 },
+            { day: 40, solar: 3, wind: 1 },
+          ],
+        },
+      )
+
+      await pointAt(rendered, 102.5, 50)
+
+      expect(rendered.chart.activeIndex()).toBe(0)
+    })
+
+    it('passes over a datum without a place', async () => {
+      const rendered = await render([
+        { day: 0, solar: 1 },
+        { solar: 2 },
+        { day: 40, solar: 3 },
+      ])
+
+      await pointAt(rendered, 150, 50)
+
+      expect(rendered.chart.activeIndex()).toBe(0)
+    })
+
+    it('finds no datum while its every series is hidden', async () => {
+      const rendered = await render(
+        [
+          { day: 0, solar: 1 },
+          { day: 40, solar: 3 },
+        ],
+        { hidden: true },
+      )
+
+      await pointAt(rendered, 195, 50)
+
+      expect(rendered.chart.activeIndex()).toBeNull()
+    })
+
+    it('throws in a chart with a band per datum, such as the bar chart', async () => {
+      // Angular reports what a render throws, as well as rejecting it.
+      const report = spyOn(console, 'error')
+
+      await expectAsync(
+        renderChart(`
+          <mira-bar-chart [data]="[{ day: 1, solar: 2 }]">
+            <mira-x-axis type="number" dataKey="day" />
+            <mira-bar dataKey="solar" />
+          </mira-bar-chart>
+        `),
+      ).toBeRejectedWithError(
+        'A chart with a band per datum, such as <mira-bar-chart>, lays its data out by category: give its <mira-x-axis> no type="number".',
+      )
+      expect(report).toHaveBeenCalled()
+    })
+
+    it('places data that come after none, and a datum added within the span', async () => {
+      const data = signal<object[]>([])
+      const rendered = await renderChart(
+        `
+          <mira-line-chart [data]="data()" [width]="400" [height]="200">
+            <mira-x-axis type="number" dataKey="day" />
+          </mira-line-chart>
+        `,
+        { data },
+      )
+
+      data.set([{ day: 0 }, { day: 10 }])
+      await rendered.fixture.whenStable()
+
+      expect(rendered.chart.positions()).toEqual([10, 380])
+
+      data.set([{ day: 0 }, { day: 10 }, { day: 5 }])
+      await rendered.fixture.whenStable()
+
+      expect(rendered.chart.positions()).toEqual([10, 380, 195])
+    })
+
+    it('keeps a move going as the x axis is given new ticks', async () => {
+      const data = signal<object[]>([
+        { day: 0, solar: 10 },
+        { day: 10, solar: 20 },
+      ])
+      const ticks = signal([0, 5, 10])
+      const rendered = await renderChart(
+        `
+          <mira-line-chart
+            [data]="data()"
+            [width]="400"
+            [height]="200"
+            style="--mira-animation-duration: 1000ms"
+          >
+            <mira-x-axis type="number" dataKey="day" [ticks]="ticks()" />
+            <mira-line dataKey="solar" />
+          </mira-line-chart>
+        `,
+        { data, ticks },
+      )
+
+      data.set([
+        { day: 0, solar: 15 },
+        { day: 10, solar: 25 },
+      ])
+      await rendered.fixture.whenStable()
+      await moveTo(rendered, 500)
+
+      const progress = rendered.chart.animationProgress()
+
+      // The same ticks in a new list, as a template's call can give each
+      // check, and then other ticks: the series stay where they are.
+      ticks.set([0, 5, 10])
+      await rendered.fixture.whenStable()
+      ticks.set([0, 2, 4, 6, 8, 10])
+      await rendered.fixture.whenStable()
+
+      expect(progress).toBeLessThan(1)
+      expect(rendered.chart.animationProgress()).toBe(progress)
+      expect(chartElementOf(rendered).getAnimations().length).toBe(1)
+    })
+
+    it('puts the series in place at once as the x axis takes another dataKey, in the middle of a move too', async () => {
+      const data = signal<object[]>([
+        { day: 0, week: 40, solar: 10 },
+        { day: 10, week: 20, solar: 20 },
+      ])
+      const dataKey = signal('day')
+      const rendered = await renderChart(
+        `
+          <mira-line-chart
+            [data]="data()"
+            [width]="400"
+            [height]="200"
+            style="--mira-animation-duration: 1000ms"
+          >
+            <mira-x-axis type="number" [dataKey]="dataKey()" />
+            <mira-line dataKey="solar" />
+          </mira-line-chart>
+        `,
+        { data, dataKey },
+      )
+
+      data.set([
+        { day: 0, week: 40, solar: 15 },
+        { day: 10, week: 20, solar: 25 },
+      ])
+      await rendered.fixture.whenStable()
+      await moveTo(rendered, 500)
+
+      // The places along x alone change: the spans, the y scale and the size
+      // stay as they are.
+      dataKey.set('week')
+      await rendered.fixture.whenStable()
+
+      expect(rendered.chart.positions()).toEqual([380, 10])
+      expect(rendered.chart.animationProgress()).toBe(1)
+      expect(chartElementOf(rendered).getAnimations()).toEqual([])
     })
   })
 
@@ -931,7 +1371,7 @@ describe('MiraCartesianChart', () => {
       { hour: '18', solar: 40 },
     ]
 
-    function render(data = day): ReturnType<typeof renderChart> {
+    function render(data: object[] = day): ReturnType<typeof renderChart> {
       return renderChart(template, { data: signal(data) })
     }
 
@@ -945,9 +1385,34 @@ describe('MiraCartesianChart', () => {
       expect(rendered.chart.active()).toEqual({
         index: 1,
         datum: day[1],
-        x: 195,
+        position: 195,
         label: '12',
       })
+    })
+
+    it('takes the datum before on a tie, with the pointer halfway between two', async () => {
+      const rendered = await render()
+
+      await pointAt(rendered, 102.5, 50)
+
+      expect(rendered.chart.pointer()).toEqual({ x: 102.5, y: 50 })
+      expect(rendered.chart.activeIndex()).toBe(0)
+
+      await pointAt(rendered, 287.5, 50)
+
+      expect(rendered.chart.activeIndex()).toBe(1)
+    })
+
+    it('finds a datum without a value too: on categories, it is a place on the axis', async () => {
+      const rendered = await render([
+        { hour: '06', solar: 3 },
+        { hour: '12' },
+        { hour: '18', solar: 40 },
+      ])
+
+      await pointAt(rendered, 195, 50)
+
+      expect(rendered.chart.activeIndex()).toBe(1)
     })
 
     it('has no active datum while the pointer is off the plot', async () => {
@@ -1264,14 +1729,14 @@ describe('MiraCartesianChart', () => {
       await rendered.fixture.whenStable()
       await moveTo(rendered, 500)
 
-      const top = rendered.chart.yTicks().at(-1)?.value
+      const top = rendered.chart.yScale().ticks.at(-1)?.value
 
       // The y scale alone changes: the spans, the x positions and the size
       // stay as they are.
       rendered.tickCount.set(2)
       await rendered.fixture.whenStable()
 
-      expect(rendered.chart.yTicks().at(-1)?.value).not.toBe(top)
+      expect(rendered.chart.yScale().ticks.at(-1)?.value).not.toBe(top)
       expect(rendered.chart.animationProgress()).toBe(1)
       expect(animationsOf(rendered)).toEqual([])
     })
