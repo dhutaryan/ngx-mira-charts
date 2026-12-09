@@ -16,6 +16,7 @@ import {
 
 import { TooltipSource } from './tooltip-source'
 import type { ChartDatum } from './types'
+import { valueFormat } from './utils/format'
 
 // The room between the box and the datum beside it, and between the box and
 // the pointer, in px: it clears the halo around a line's active dot.
@@ -317,16 +318,9 @@ export class MiraTooltip {
     { equal: (a, b) => a.width === b.width && a.height === b.height },
   )
 
-  readonly #locale = inject(LOCALE_ID)
   // At most three decimals, or, below 1, three digits of the value's own:
   // 0.0004 rather than 0.
-  readonly #decimals = new Intl.NumberFormat(this.#locale, {
-    maximumFractionDigits: 3,
-  })
-
-  readonly #digits = new Intl.NumberFormat(this.#locale, {
-    maximumSignificantDigits: 3,
-  })
+  readonly #format = valueFormat(inject(LOCALE_ID))
 
   /** @internal */
   constructor() {
@@ -360,10 +354,6 @@ export class MiraTooltip {
       observer.observe(frame)
       onCleanup(() => observer.disconnect())
     })
-  }
-
-  #format(value: number): string {
-    return (Math.abs(value) < 1 ? this.#digits : this.#decimals).format(value)
   }
 }
 

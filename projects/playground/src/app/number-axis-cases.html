@@ -1,0 +1,96 @@
+<p>
+  As categories, each datum gets a place of its own, an equal step from the one
+  before, whatever time passed between them. On a number axis, each datum is at
+  its time, a timestamp under the axis' dataKey, with the ticks the app gives
+  and writes as dates, and the tooltip's title written as a day.
+</p>
+
+<button type="button" (click)="byTime.set(!byTime())">
+  x:
+  {{ byTime() ? 'numbers, each datum at its time' : 'categories, as before' }}
+</button>
+<button type="button" (click)="connectGaps.set(!connectGaps())">
+  connectGaps: {{ connectGaps() ? 'on' : 'off' }}
+</button>
+
+<div class="cases">
+  <figure>
+    <figcaption>
+      1. A meter read on Thursdays at a steady 13 kWh a day, but not for seven
+      weeks in February, nor for twelve in spring. As categories, a skipped
+      stretch is one step, and looks like a jump in usage; by time, the line is
+      straight
+    </figcaption>
+    <mira-line-chart [data]="readings" [height]="240">
+      <mira-cartesian-grid strokeDasharray="3 3" />
+      <mira-cursor />
+      <mira-x-axis
+        [type]="axisType()"
+        [dataKey]="byTime() ? 'time' : 'label'"
+        [ticks]="readingTicks"
+        [tickFormat]="formatMonth"
+        [labelFormat]="formatDay"
+      />
+      <mira-y-axis />
+      <mira-line dataKey="kwh" name="kWh since Jan 1" stroke="#3b82f6" />
+      <mira-tooltip />
+    </mira-line-chart>
+  </figure>
+
+  <figure>
+    <figcaption>
+      2. Indoors (blue) every three hours, outdoors (orange) at times of its
+      own, in one list of rows, each with one of them. Without connectGaps the
+      lines fall apart, mostly into dots; as categories, the hours aren't evenly
+      spaced
+    </figcaption>
+    <mira-line-chart [data]="temperatures" [height]="240">
+      <mira-cartesian-grid strokeDasharray="3 3" />
+      <mira-cursor />
+      <mira-x-axis
+        [type]="axisType()"
+        [dataKey]="byTime() ? 'time' : 'label'"
+        [ticks]="temperatureTicks"
+        [tickFormat]="formatHour"
+      />
+      <mira-y-axis />
+      <mira-line
+        dataKey="indoor"
+        stroke="#3b82f6"
+        [connectGaps]="connectGaps()"
+      />
+      <mira-line
+        dataKey="outdoor"
+        stroke="#d97706"
+        [connectGaps]="connectGaps()"
+      />
+      <mira-tooltip />
+    </mira-line-chart>
+  </figure>
+
+  <figure class="wide">
+    <figcaption>
+      3. A year of daily usage. As categories, 365 labels run into each other
+      (#27); by time, a tick on the first of each month
+    </figcaption>
+    <mira-line-chart [data]="year" [height]="240">
+      <mira-cartesian-grid strokeDasharray="3 3" />
+      <mira-cursor />
+      <mira-x-axis
+        [type]="axisType()"
+        [dataKey]="byTime() ? 'time' : 'label'"
+        [ticks]="yearTicks"
+        [tickFormat]="formatMonth"
+        [labelFormat]="formatDay"
+      />
+      <mira-y-axis />
+      <mira-line
+        dataKey="kwh"
+        name="kWh a day"
+        stroke="#3b82f6"
+        [dot]="false"
+      />
+      <mira-tooltip />
+    </mira-line-chart>
+  </figure>
+</div>

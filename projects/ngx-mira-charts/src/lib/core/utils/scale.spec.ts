@@ -1,10 +1,11 @@
 import {
   type LinearTicks,
-  bandPositions,
+  categoryScale,
   linearScale,
   linearTicks,
   nearestIndex,
-  pointPositions,
+  numberScale,
+  ticksWithin,
 } from './scale'
 
 describe('linearScale', () => {
@@ -104,6 +105,22 @@ describe('linearTicks', () => {
     })
   })
 
+  // -0.0006 * 5000 is -2.9999999999999996, which rounds up to -2.
+  it('keeps the bottom tick where the domain over the step carries noise', () => {
+    expect(linearTicks([-0.0006, 0.0006], 5)).toEqual({
+      domain: [-0.0006, 0.0006],
+      ticks: [-0.0006, -0.0004, -0.0002, 0, 0.0002, 0.0004, 0.0006],
+    })
+  })
+
+  // Math.min(0, -0) is -0, so a value of -0, as Math.round(-0.2) gives, can
+  // be the lowest; Intl.NumberFormat reads a tick of -0 as "-0".
+  it('makes the tick at zero 0, not -0, from a lowest value of -0', () => {
+    const [bottom] = linearTicks([-0, 2], 5).ticks
+
+    expect(Object.is(bottom, 0)).toBeTrue()
+  })
+
   it('widens a domain of a single value to that value plus one', () => {
     expect(linearTicks([0, 0], 5)).toEqual({
       domain: [0, 1],
@@ -127,38 +144,184 @@ describe('linearTicks', () => {
   })
 })
 
-describe('pointPositions', () => {
-  it('spreads the points from the start of the range to its end', () => {
-    expect(pointPositions(3, [10, 30])).toEqual([10, 20, 30])
-    expect(pointPositions(5, [0, 100])).toEqual([0, 25, 50, 75, 100])
+// The ticks are what d3-array gives for the same domain and count:
+// ticks(min, max, count). A count below one is ticksWithin's own, as it is
+// linearTicks'.
+describe('ticksWithin', () => {
+  it('picks round values within the domain, and leaves its ends as they are', () => {
+    expect(ticksWithin([0.3, 47.8], 5)).toEqual([10, 20, 30, 40])
   })
 
-  it('puts a single point in the middle', () => {
-    expect(pointPositions(1, [10, 30])).toEqual([20])
+  it('puts a tick at an end that is round', () => {
+    expect(ticksWithin([0, 5], 5)).toEqual([0, 1, 2, 3, 4, 5])
+    // -0.0006 * 5000 is -2.9999999999999996, which rounds up to -2.
+    expect(ticksWithin([-0.0006, 0.0006], 5)).toEqual([
+      -0.0006, -0.0004, -0.0002, 0, 0.0002, 0.0004, 0.0006,
+    ])
   })
 
-  it('gives no points for no data', () => {
-    expect(pointPositions(0, [10, 30])).toEqual([])
+  it('gives decimal ticks exactly: 0.15, not 0.15000000000000002', () => {
+    expect(ticksWithin([0.1, 0.35], 5)).toEqual([
+      0.1, 0.15, 0.2, 0.25, 0.3, 0.35,
+    ])
+  })
+
+  it('makes the tick at zero 0, not -0', () => {
+    const ticks = ticksWithin([-0.3, 4.2], 5)
+
+    expect(ticks).toEqual([0, 1, 2, 3, 4])
+    expect(Object.is(ticks[0], 0)).toBeTrue()
+  })
+
+  // So a time axis needs ticks of its own: ms round to ms, not to hours.
+  it('keeps to round numbers of its values, whatever they stand for', () => {
+    const day = Date.UTC(2026, 0, 15)
+
+    // 01:20, 06:53:20, 12:26:40 and 18:00 on the day.
+    expect(ticksWithin([day, day + 23 * 3_600_000], 5)).toEqual([
+      1_768_440_000_000, 1_768_460_000_000, 1_768_480_000_000,
+      1_768_500_000_000,
+    ])
+  })
+
+  it('takes ticks twice as close, rather than none, for fewer than 2', () => {
+    // Steps of 1 have no value between 1.1 and 1.9; steps of 0.5 have one.
+    expect(ticksWithin([1.1, 1.9], 1)).toEqual([1.5])
+  })
+
+  it('puts a single tick at a domain of a single value', () => {
+    expect(ticksWithin([3, 3], 5)).toEqual([3])
+  })
+
+  it('takes a count below one, or one that is not a number, as one', () => {
+    expect(ticksWithin([0, 10], 0)).toEqual([0, 10])
+    expect(ticksWithin([0, 10], -3)).toEqual([0, 10])
+    expect(ticksWithin([0, 10], NaN)).toEqual([0, 10])
+    // As one, then as two, as for any count under 2.
+    expect(ticksWithin([1.1, 1.9], 0)).toEqual([1.5])
+    expect(ticksWithin([1.1, 1.9], -3)).toEqual([1.5])
+    expect(ticksWithin([1.1, 1.9], NaN)).toEqual([1.5])
+  })
+
+  it('gives no ticks for a domain that is not finite', () => {
+    expect(ticksWithin([NaN, 10], 5)).toEqual([])
+    expect(ticksWithin([0, Infinity], 5)).toEqual([])
+    expect(ticksWithin([Infinity, Infinity], 5)).toEqual([])
   })
 })
 
-describe('bandPositions', () => {
-  it('splits the range into bands of one width, edge to edge', () => {
-    expect(bandPositions(4, [10, 110])).toEqual({
-      positions: [22.5, 47.5, 72.5, 97.5],
-      bandwidth: 25,
+describe('numberScale', () => {
+  // As a y scale has it: the domain's lower end at the bottom of the plot.
+  const scale = numberScale([10, 18], [64, 0], [6, 10, 14, 18, 22])
+
+  it('maps the domain onto the range in a straight line', () => {
+    expect(scale(10)).toBe(64)
+    expect(scale(14)).toBe(32)
+    expect(scale(18)).toBe(0)
+  })
+
+  it('maps a place back onto its value', () => {
+    expect(scale.invert(64)).toBe(10)
+    expect(scale.invert(16)).toBe(16)
+    expect(scale.invert(0)).toBe(18)
+  })
+
+  it('tells its type and its domain', () => {
+    expect(scale.type).toBe('number')
+    expect(scale.domain).toEqual([10, 18])
+  })
+
+  it('has a tick at each value within the domain, its ends included', () => {
+    expect(scale.ticks).toEqual([
+      { value: 10, offset: 64 },
+      { value: 14, offset: 32 },
+      { value: 18, offset: 0 },
+    ])
+  })
+
+  it('has a tick once at a value given twice', () => {
+    const twice = numberScale([0, 10], [0, 100], [0, 5, 5, 10])
+
+    expect(twice.ticks.map(({ value }) => value)).toEqual([0, 5, 10])
+  })
+
+  it('maps a domain of a single value onto the middle of the range, and back', () => {
+    const single = numberScale([7, 7], [0, 200], [7])
+
+    expect(single(7)).toBe(100)
+    expect(single(8)).toBe(100)
+    expect(single.invert(30)).toBe(7)
+    expect(single.ticks).toEqual([{ value: 7, offset: 100 }])
+  })
+})
+
+describe('categoryScale', () => {
+  describe('of points', () => {
+    const scale = categoryScale(5, [10, 410], 'points')
+
+    it('spreads the data by index, from the start of the range to its end', () => {
+      expect(scale(0)).toBe(10)
+      expect(scale(1)).toBe(110)
+      expect(scale(4)).toBe(410)
+    })
+
+    it('has a tick at each datum, its value the index', () => {
+      expect(scale.ticks).toEqual([
+        { value: 0, offset: 10 },
+        { value: 1, offset: 110 },
+        { value: 2, offset: 210 },
+        { value: 3, offset: 310 },
+        { value: 4, offset: 410 },
+      ])
+    })
+
+    it('maps a place back onto an index, with a fraction between two', () => {
+      expect(scale.invert(110)).toBe(1)
+      expect(scale.invert(160)).toBe(1.5)
+    })
+
+    it('tells its type, and its first and last index as its domain', () => {
+      expect(scale.type).toBe('category')
+      expect(scale.domain).toEqual([0, 4])
+    })
+
+    it('puts a single datum in the middle', () => {
+      const single = categoryScale(1, [10, 410], 'points')
+
+      expect(single(0)).toBe(210)
+      expect(single.domain).toEqual([0, 0])
+      expect(single.invert(300)).toBe(0)
+    })
+
+    it('has no ticks, and a domain of [0, 0], for no data', () => {
+      const none = categoryScale(0, [10, 410], 'points')
+
+      expect(none.ticks).toEqual([])
+      expect(none.domain).toEqual([0, 0])
     })
   })
 
-  it('gives bands as wide over a range that runs backwards', () => {
-    expect(bandPositions(2, [100, 0])).toEqual({
-      positions: [75, 25],
-      bandwidth: 50,
-    })
-  })
+  describe('of bands', () => {
+    const scale = categoryScale(4, [10, 410], 'bands')
 
-  it('gives no bands, and no width, for no data', () => {
-    expect(bandPositions(0, [10, 110])).toEqual({ positions: [], bandwidth: 0 })
+    it('puts each datum in the middle of its band, the bands edge to edge', () => {
+      expect(scale(0)).toBe(60)
+      expect(scale(3)).toBe(360)
+      expect(scale.ticks.map((tick) => tick.offset)).toEqual([
+        60, 160, 260, 360,
+      ])
+    })
+
+    it('runs from half an index before the first datum to half past the last', () => {
+      expect(scale.domain).toEqual([-0.5, 3.5])
+      expect(scale.invert(10)).toBe(-0.5)
+      expect(scale.invert(410)).toBe(3.5)
+    })
+
+    it('maps a place in a band back onto an index that rounds to its datum', () => {
+      expect(Math.round(scale.invert(111))).toBe(1)
+      expect(Math.round(scale.invert(209))).toBe(1)
+    })
   })
 })
 
@@ -174,7 +337,7 @@ describe('nearestIndex', () => {
     expect(nearestIndex(positions, 29)).toBe(4)
   })
 
-  it('takes the lower one on a tie', () => {
+  it('takes the first one on a tie', () => {
     expect(nearestIndex(positions, 5.5)).toBe(0)
     expect(nearestIndex(positions, 15.5)).toBe(2)
     expect(nearestIndex(positions, 28)).toBe(3)
@@ -189,7 +352,18 @@ describe('nearestIndex', () => {
     expect(nearestIndex(positions, 50)).toBe(4)
   })
 
-  it('finds nothing among no positions', () => {
+  it('finds the nearest among positions in any order, the first one on a tie', () => {
+    expect(nearestIndex([40, 3, 16, 8], 7)).toBe(3)
+    expect(nearestIndex([30, 10, 20], 25)).toBe(0)
+  })
+
+  it('passes over null positions', () => {
+    expect(nearestIndex([3, null, 15], 8)).toBe(0)
+    expect(nearestIndex([null, 8, null], 100)).toBe(1)
+  })
+
+  it('finds nothing among no positions, or null ones only', () => {
     expect(nearestIndex([], 5)).toBeNull()
+    expect(nearestIndex([null, null], 5)).toBeNull()
   })
 })

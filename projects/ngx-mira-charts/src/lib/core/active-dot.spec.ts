@@ -45,7 +45,7 @@ describe('ActiveDot', () => {
   it('draws a dot over a bigger halo, both at the value and in its color', async () => {
     const rendered = await render()
     const center = {
-      x: rendered.chart.xPositions()[1],
+      x: rendered.chart.positions()[1]!,
       y: rendered.chart.yScale()(87),
     }
     const dot = circleOf(rendered.svg, 'mira-active-dot')
@@ -97,7 +97,7 @@ describe('ActiveDot', () => {
 
   it('lets the pointer through the dot and its halo, to what is under them', async () => {
     const rendered = await render()
-    const x = rendered.chart.xPositions()[1]
+    const x = rendered.chart.positions()[1]!
     const y = rendered.chart.yScale()(87)
 
     // Under the dot, the line's own dot; under the halo, beside it, the svg
@@ -115,7 +115,7 @@ describe('ActiveDot', () => {
 
     try {
       const rendered = await render()
-      const x = rendered.chart.xPositions()[1]
+      const x = rendered.chart.positions()[1]!
       const y = rendered.chart.yScale()(87)
 
       expect(shapeAt(rendered, x + 8, y)).toBe(rendered.svg)

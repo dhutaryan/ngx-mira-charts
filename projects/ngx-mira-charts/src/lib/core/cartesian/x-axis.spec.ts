@@ -1,4 +1,5 @@
-import { signal } from '@angular/core'
+import { LOCALE_ID, signal } from '@angular/core'
+import { TestBed } from '@angular/core/testing'
 
 import {
   type RenderedChart,
@@ -81,8 +82,8 @@ describe('MiraXAxis', () => {
     const { top, height } = chart.plot()
 
     expect(axisOf(svg).ticks).toEqual(
-      chart.xPositions().map((x, index) => ({
-        x,
+      chart.positions().map((x, index) => ({
+        x: x!,
         y: top + height,
         label: day[index].hour,
       })),
@@ -99,6 +100,23 @@ describe('MiraXAxis', () => {
     expect(axisOf(svg).ticks.map(({ y }) => y)).toEqual([
       top + height,
       top + height,
+    ])
+  })
+
+  it('writes categories as they are, with or without a tickFormat', async () => {
+    const { svg } = await renderChart(
+      `
+        <mira-line-chart [data]="day" [width]="400" [height]="200">
+          <mira-x-axis dataKey="hour" [tickFormat]="hourOf" />
+        </mira-line-chart>
+      `,
+      { day, hourOf: (value: number) => `${value}:00` },
+    )
+
+    expect(axisOf(svg).ticks.map(({ label }) => label)).toEqual([
+      '06',
+      '12',
+      '18',
     ])
   })
 
@@ -156,6 +174,246 @@ describe('MiraXAxis', () => {
       .withContext('labels that change or repeat, and a datum that comes along')
       .toBeTrue()
     expect(warn).not.toHaveBeenCalled()
+  })
+
+  describe('with numbers', () => {
+    // A plot from 10 to 380 across, from 3 to 47 along x.
+    const readings = [
+      { day: 3, solar: 2 },
+      { day: 20, solar: 4 },
+      { day: 47, solar: 3 },
+    ]
+
+    it('marks round values within the data with a tick, read as numbers', async () => {
+      const { chart, svg } = await render(
+        '<mira-x-axis type="number" dataKey="day" />',
+        readings,
+      )
+      const x = chart.xScale()
+
+      expect(axisOf(svg).ticks.map(({ x, label }) => ({ x, label }))).toEqual(
+        [10, 20, 30, 40].map((value) => ({
+          x: x(value),
+          label: String(value),
+        })),
+      )
+    })
+
+    it('reads its values in the locale, with the decimals their step has', async () => {
+      const { svg } = await render(
+        '<mira-x-axis type="number" dataKey="day" [ticks]="[2500, 5000, 7500]" />',
+        [{ day: 0 }, { day: 10_000 }],
+      )
+
+      expect(axisOf(svg).ticks.map(({ label }) => label)).toEqual([
+        '2,500',
+        '5,000',
+        '7,500',
+      ])
+    })
+
+    it('writes its values as tickFormat writes them', async () => {
+      const { svg } = await renderChart(
+        `
+          <mira-line-chart [data]="data" [width]="400" [height]="200">
+            <mira-x-axis type="number" dataKey="day" [tickFormat]="dayOf" />
+          </mira-line-chart>
+        `,
+        { data: readings, dayOf: (value: number) => `day ${value}` },
+      )
+
+      expect(axisOf(svg).ticks.map(({ label }) => label)).toEqual([
+        'day 10',
+        'day 20',
+        'day 30',
+        'day 40',
+      ])
+    })
+
+    it('labels its ticks with tickFormat, whatever the labelFormat of the data', async () => {
+      const { svg } = await renderChart(
+        `
+          <mira-line-chart [data]="data" [width]="400" [height]="200">
+            <mira-x-axis
+              type="number"
+              dataKey="day"
+              [tickFormat]="dayOf"
+              [labelFormat]="hourOf"
+            />
+          </mira-line-chart>
+        `,
+        {
+          data: readings,
+          dayOf: (value: number) => `day ${value}`,
+          hourOf: (value: number) => `hour ${value * 24}`,
+        },
+      )
+
+      expect(axisOf(svg).ticks.map(({ label }) => label)).toEqual([
+        'day 10',
+        'day 20',
+        'day 30',
+        'day 40',
+      ])
+    })
+
+    it('reads the ticks it is given with the decimals they have', async () => {
+      const { svg } = await render(
+        '<mira-x-axis type="number" dataKey="day" [ticks]="[0, 2.5, 5, 7.5, 10]" />',
+        [{ day: 0 }, { day: 10 }],
+      )
+
+      expect(axisOf(svg).ticks.map(({ label }) => label)).toEqual([
+        '0',
+        '2.5',
+        '5',
+        '7.5',
+        '10',
+      ])
+    })
+
+    it('reads ticks of small values with the decimals they have', async () => {
+      const { svg } = await render(
+        '<mira-x-axis type="number" dataKey="day" [ticks]="[0, 0.0005, 0.001]" />',
+        [{ day: 0 }, { day: 0.001 }],
+      )
+
+      expect(axisOf(svg).ticks.map(({ label }) => label)).toEqual([
+        '0',
+        '0.0005',
+        '0.001',
+      ])
+    })
+
+    it('reads ticks with more decimals than a value gets, as they have them', async () => {
+      const { svg } = await render(
+        '<mira-x-axis type="number" dataKey="day" [ticks]="[1, 1.0005, 1.001]" />',
+        [{ day: 1 }, { day: 1.001 }],
+      )
+
+      expect(axisOf(svg).ticks.map(({ label }) => label)).toEqual([
+        '1',
+        '1.0005',
+        '1.001',
+      ])
+    })
+
+    it("reads its ticks and the data's labels in the app's locale", async () => {
+      TestBed.configureTestingModule({
+        providers: [{ provide: LOCALE_ID, useValue: 'de' }],
+      })
+
+      const { chart, svg } = await render(
+        '<mira-x-axis type="number" dataKey="day" [ticks]="[0, 2500, 5000]" />',
+        [{ day: 1234.5 }, { day: 5000 }],
+      )
+
+      expect(axisOf(svg).ticks.map(({ label }) => label)).toEqual([
+        '2.500',
+        '5.000',
+      ])
+      expect(chart.labels()).toEqual(['1.234,5', '5.000'])
+    })
+
+    it('reads the tick of a single value with its decimals', async () => {
+      const { svg } = await render(
+        '<mira-x-axis type="number" dataKey="day" />',
+        [{ day: 0.5 }],
+      )
+
+      expect(axisOf(svg).ticks.map(({ label }) => label)).toEqual(['0.5'])
+    })
+
+    it('marks a value given twice once, without a warning', async () => {
+      const warn = spyOn(console, 'warn')
+      const { svg } = await renderChart(
+        `
+          <mira-line-chart [data]="data" [width]="400" [height]="200">
+            <mira-cartesian-grid />
+            <mira-x-axis type="number" dataKey="day" [ticks]="ticks" />
+          </mira-line-chart>
+        `,
+        { data: [{ day: 0 }, { day: 10 }], ticks: [0, 5, new Date(5), 10] },
+      )
+
+      expect(axisOf(svg).ticks.map(({ label }) => label)).toEqual([
+        '0',
+        '5',
+        '10',
+      ])
+      expect(warn).not.toHaveBeenCalled()
+    })
+
+    it('takes about 5 ticks by default', async () => {
+      const { svg } = await render(
+        '<mira-x-axis type="number" dataKey="day" />',
+        [{ day: 0 }, { day: 7 }],
+      )
+
+      expect(axisOf(svg).ticks.map(({ label }) => label)).toEqual([
+        '0',
+        '1',
+        '2',
+        '3',
+        '4',
+        '5',
+        '6',
+        '7',
+      ])
+    })
+
+    it('takes about as many ticks as tickCount asks for', async () => {
+      const { svg } = await render(
+        '<mira-x-axis type="number" dataKey="day" tickCount="2" />',
+        readings,
+      )
+
+      expect(axisOf(svg).ticks.map(({ label }) => label)).toEqual(['20', '40'])
+    })
+
+    it('marks the values it is given, numbers or dates, within the data', async () => {
+      const { chart, svg } = await renderChart(
+        `
+          <mira-line-chart [data]="data" [width]="400" [height]="200">
+            <mira-x-axis type="number" dataKey="day" [ticks]="ticks" />
+          </mira-line-chart>
+        `,
+        { data: readings, ticks: [0, 5, new Date(10), 46, 50] },
+      )
+
+      expect(chart.xScale().ticks.map(({ value }) => value)).toEqual([
+        5, 10, 46,
+      ])
+      expect(axisOf(svg).ticks.map(({ label }) => label)).toEqual([
+        '5',
+        '10',
+        '46',
+      ])
+    })
+
+    it('keeps each tick with its value as the data change', async () => {
+      const data = signal<object[]>(readings)
+      const { fixture, svg } = await renderChart(
+        `
+          <mira-line-chart [data]="data()" [width]="400" [height]="200">
+            <mira-x-axis type="number" dataKey="day" />
+          </mira-line-chart>
+        `,
+        { data },
+      )
+      const tickLabelled = (label: string): Element | undefined =>
+        Array.from(svg.querySelectorAll('g.mira-x-axis > g')).find(
+          (tick) => tick.querySelector('text')?.textContent?.trim() === label,
+        )
+      const twenty = tickLabelled('20')
+
+      // From 10, 20, 30 and 40 to 0, 10, 20, 30 and 40: 20 is third now.
+      data.set([{ day: -7 }, { day: 47 }])
+      await fixture.whenStable()
+
+      expect(twenty).toBeDefined()
+      expect(tickLabelled('20')).toBe(twenty)
+    })
   })
 
   it('draws each tick 6px down, with its label centered under it', async () => {

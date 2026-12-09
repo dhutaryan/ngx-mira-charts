@@ -53,9 +53,10 @@ export class CartesianTooltipSource implements TooltipSource {
     if (active === null || y === null) return null
 
     // From the datum's x to the edge of its band, where it has one.
-    const half = (this.#chart.xBandwidth?.() ?? 0) / 2
+    const half = (this.#chart.bandwidth?.() ?? 0) / 2
+    const { position } = active
 
-    return { left: active.x - half, right: active.x + half, top: y, bottom: y }
+    return { left: position - half, right: position + half, top: y, bottom: y }
   })
 
   readonly bounds = computed(() => this.#chart.plot())

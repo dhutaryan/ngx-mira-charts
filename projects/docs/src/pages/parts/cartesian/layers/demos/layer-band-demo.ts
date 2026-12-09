@@ -53,15 +53,15 @@ export class BandMark extends MiraChartLayer {
   // The datum's band, from the top of the plot to its bottom; null without
   // such a datum, or without bands.
   protected readonly band = computed(() => {
-    const width = this.#chart.xBandwidth?.()
-    const index = this.#chart.xLabels().indexOf(this.label())
+    const width = this.#chart.bandwidth?.()
+    const index = this.#chart.labels().indexOf(this.label())
 
     if (width === undefined || index === -1) return null
 
     const { top, height } = this.#chart.plot()
 
     return {
-      x: this.#chart.xPositions()[index] - width / 2,
+      x: this.#chart.xScale()(index) - width / 2,
       y: top,
       width,
       height,

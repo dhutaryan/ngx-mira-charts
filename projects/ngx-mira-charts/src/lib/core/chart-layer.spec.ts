@@ -104,13 +104,13 @@ class PlainTarget extends MiraChartLayer {
 })
 class BandReader extends MiraChartLayer {
   protected readonly bands = computed(() => {
-    const width = this.#chart.xBandwidth?.()
+    const width = this.#chart.bandwidth?.()
 
     if (width === undefined) return null
 
     return this.#chart
-      .xPositions()
-      .map((x, index) => ({ index, x: x - width / 2, width }))
+      .positions()
+      .map((x, index) => ({ index, x: x! - width / 2, width }))
   })
 
   readonly #chart = inject(MiraCartesianContext)

@@ -70,7 +70,7 @@ describe('MiraYAxis', () => {
     const { chart, svg } = await render()
 
     expect(axisOf(svg).ticks).toEqual(
-      chart.yTicks().map(({ value, offset }) => ({
+      chart.yScale().ticks.map(({ value, offset }) => ({
         x: chart.plot().left,
         y: offset,
         label: String(value),
@@ -136,6 +136,29 @@ describe('MiraYAxis', () => {
       '2,500',
       '3,000',
       '3,500',
+    ])
+  })
+
+  it('writes its values as tickFormat writes them', async () => {
+    const { svg } = await renderChart(
+      `
+        <mira-line-chart [data]="data" [width]="400" [height]="200">
+          <mira-y-axis [tickFormat]="plain" />
+          <mira-line dataKey="solar" />
+        </mira-line-chart>
+      `,
+      {
+        data: [{ solar: 2000 }],
+        plain: (value: number) => `${value} kWh`,
+      },
+    )
+
+    expect(axisOf(svg).ticks.map(({ label }) => label)).toEqual([
+      '0 kWh',
+      '500 kWh',
+      '1000 kWh',
+      '1500 kWh',
+      '2000 kWh',
     ])
   })
 

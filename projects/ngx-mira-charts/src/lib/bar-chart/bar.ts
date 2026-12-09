@@ -169,17 +169,19 @@ export class MiraBar extends MiraSeries {
   // rests to where it ends; or null where the datum has no value.
   readonly #points = computed<ReadonlyArray<BarPoint | null>>(() => {
     const spans = this.#chart.spans().get(this) ?? []
-    const xs = this.#chart.xPositions()
+    const xs = this.#chart.positions()
     const y = this.#chart.yScale()
     const { offset, width } = this.#slot()
     // The bar's left edge, from the middle of its band.
     const fromMiddle = offset - this.#bandwidth() / 2
 
+    // A chart with bands lays its data out by category: each datum has a
+    // place along x.
     return spans.map((span, index) =>
       span === null || span.value === null
         ? null
         : {
-            x: xs[index] + fromMiddle,
+            x: xs[index]! + fromMiddle,
             y: y(span.end),
             base: y(span.start),
             width,
@@ -212,13 +214,13 @@ function placeOf(bar: MiraBar): string | MiraBar {
 // The width of the chart's bands. A chart of points has none, and a bar there
 // has nowhere to go.
 function bandwidthOf(chart: MiraCartesianContext): Signal<number> {
-  if (!chart.xBandwidth) {
+  if (!chart.bandwidth) {
     throw new Error(
       '<mira-bar> must be inside a chart with bands, such as <mira-bar-chart>.',
     )
   }
 
-  return chart.xBandwidth
+  return chart.bandwidth
 }
 
 // Where the bar at `rank`, of `count` side by side, goes in a band: the bars

@@ -75,11 +75,11 @@ describe('MiraBar', () => {
     bandwidth: number
     y: (value: number) => number
   } {
-    const bandwidth = (chart as MiraBarChart).xBandwidth()
-    const xs = chart.xPositions()
+    const bandwidth = (chart as MiraBarChart).bandwidth()
+    const xs = chart.positions()
 
     return {
-      start: (index) => xs[index] - bandwidth / 2,
+      start: (index) => xs[index]! - bandwidth / 2,
       bandwidth,
       y: chart.yScale(),
     }

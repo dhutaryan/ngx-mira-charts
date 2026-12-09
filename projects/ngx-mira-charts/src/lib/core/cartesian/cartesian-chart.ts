@@ -1,10 +1,12 @@
 import {
   Directive,
+  LOCALE_ID,
   type Signal,
   afterRenderEffect,
   computed,
   contentChild,
   contentChildren,
+  inject,
   linkedSignal,
   signal,
   untracked,
@@ -17,15 +19,24 @@ import type { LegendEntry } from '../legend-source'
 import { MiraSeries } from '../series'
 import { paletteColors } from '../theme'
 import type { ChartMargin, PlotArea } from '../types'
-import { valueAt } from '../utils/data'
+import { numberOrTimeAt, valueAt } from '../utils/data'
+import { valueFormat } from '../utils/format'
 import { paletteSlots } from '../utils/palette'
-import { linearScale, linearTicks, nearestIndex } from '../utils/scale'
+import {
+  type AxisScale,
+  type CategoryLayout,
+  type Extent,
+  categoryScale,
+  linearTicks,
+  nearestIndex,
+  numberScale,
+  ticksWithin,
+} from '../utils/scale'
 import { type Span, stackSpans } from '../utils/stack'
 import {
   type ActiveDatum,
   DEFAULT_TICK_COUNT,
   type MiraCartesianContext,
-  type Tick,
 } from './cartesian-context'
 import { MiraXAxis } from './x-axis'
 import { MiraYAxis } from './y-axis'
@@ -36,10 +47,10 @@ const DEFAULT_MARGIN: ChartMargin = { top: 10, right: 20, bottom: 10, left: 10 }
  * What every chart with an x and a y axis has, whatever its series, along
  * with what every chart has (`MiraChart`): the plot area its margin, its axes
  * and its legend leave, a y scale that fits the values of its visible series,
- * stacked where they share a `stackId`, a label for each datum, and the datum
- * under the pointer. Nothing about a kind of chart: a line chart and an area
- * chart extend it with a point per datum along x, and a bar chart with a band
- * per datum.
+ * stacked where they share a `stackId`, an x scale that places the data, a
+ * label for each datum, and the datum under the pointer. A kind of chart
+ * only says how its data are laid out along x: a point per datum in a line
+ * chart and an area chart, and a band per datum in a bar chart.
  *
  * Parts of your own, a layer (`MiraChartLayer`) that draws in the svg or a
  * component that shows something in HTML over it, inject
@@ -96,22 +107,66 @@ export abstract class MiraCartesianChart
     }
   })
 
-  readonly yScale = computed(() => {
+  readonly yScale = computed<AxisScale>(() => {
     const { top, height } = this.plot()
+    const { domain, ticks } = this.#yNice()
 
-    return linearScale(this.#yNice().domain, [top + height, top])
+    return numberScale(domain, [top + height, top], ticks)
   })
 
-  readonly yTicks = computed<readonly Tick[]>(() => {
-    const scale = this.yScale()
+  readonly xScale = computed<AxisScale>(() => {
+    const { left, width } = this.plot()
+    const range: Extent = [left, left + width]
+    const axis = this.xAxis()
 
-    return this.#yNice().ticks.map((value) => ({ value, offset: scale(value) }))
+    if (axis?.type() !== 'number') {
+      return categoryScale(this.data().length, range, this.categoryLayout)
+    }
+
+    if (this.categoryLayout === 'bands') {
+      throw new Error(
+        'A chart with a band per datum, such as <mira-bar-chart>, lays its data out by category: give its <mira-x-axis> no type="number".',
+      )
+    }
+
+    // Without a value, round ticks would only be ticks from 0 to 1.
+    const extent = this.#xExtent()
+
+    return numberScale(
+      extent ?? [0, 1],
+      range,
+      axis.ticks() ?? (extent ? ticksWithin(extent, axis.tickCount()) : []),
+    )
   })
 
-  // The x axis marks its ticks with them, and the tooltip titles its box with
-  // one.
-  readonly xLabels = computed<readonly string[]>(() => {
-    const key = this.xAxis()?.dataKey()
+  // The same places in a new list are the same: new ticks, or a new list of
+  // the same ticks, leave the series where they are, and a move runs on.
+  readonly positions = computed<ReadonlyArray<number | null>>(
+    () => {
+      const scale = this.xScale()
+
+      return scale.type === 'category'
+        ? this.data().map((_, index) => scale(index))
+        : this.#xValues().map((value) => (value === null ? null : scale(value)))
+    },
+    { equal: samePositions },
+  )
+
+  // The x axis marks its ticks with them on categories, and the tooltip
+  // titles its box with one.
+  readonly labels = computed<readonly string[]>(() => {
+    const axis = this.xAxis()
+
+    if (axis?.type() === 'number') {
+      const format =
+        axis.labelFormat() ?? axis.tickFormat() ?? this.#valueFormat
+
+      return this.#xValues().map((value) =>
+        value === null ? '' : format(value),
+      )
+    }
+
+    const key = axis?.dataKey()
 
     return this.data().map((datum, index) =>
       key === undefined ? String(index) : String(valueAt(datum, key) ?? ''),
@@ -132,7 +187,7 @@ export abstract class MiraCartesianChart
 
     if (!onPlot) return null
 
-    return nearestIndex(this.xPositions(), pointer.x)
+    return nearestIndex(this.#findablePositions(), pointer.x)
   })
 
   readonly active = computed<ActiveDatum | null>(() => {
@@ -143,8 +198,9 @@ export abstract class MiraCartesianChart
       : {
           index,
           datum: this.data()[index],
-          x: this.xPositions()[index],
-          label: this.xLabels()[index],
+          // The pointer finds only data with a position.
+          position: this.positions()[index]!,
+          label: this.labels()[index],
         }
   })
 
@@ -202,8 +258,11 @@ export abstract class MiraCartesianChart
     }),
   )
 
-  // The kind of chart's call.
-  abstract readonly xPositions: Signal<readonly number[]>
+  /**
+   * How the kind of chart lays its data out along x: a point per datum, as a
+   * line chart does, or a band per datum, as a bar chart does.
+   */
+  protected abstract readonly categoryLayout: CategoryLayout
 
   /** The chart's axes, if it has them: the plot leaves room for them. */
   protected readonly xAxis = contentChild(MiraXAxis, { descendants: false })
@@ -218,8 +277,8 @@ export abstract class MiraCartesianChart
   )
 
   // The move the series make to where the chart's latest values put them. A
-  // new one starts whenever the spans, the x positions, the y scale or the
-  // size change: what each series works its points out from, so the series
+  // new one starts whenever the spans, the positions along x, the y scale or
+  // the size change: what each series works its points out from, so the series
   // all start it as their points change. Only a change of the spans, the
   // values and the series drawn, takes time, at the size the chart had.
   // Anything else puts the series straight in place, along with the axes: the
@@ -230,7 +289,7 @@ export abstract class MiraCartesianChart
   protected readonly move: Signal<ChartMove> = linkedSignal({
     source: () => ({
       spans: this.spans(),
-      xPositions: this.xPositions(),
+      positions: this.positions(),
       yScale: this.yScale(),
       size: this.size(),
     }),
@@ -257,6 +316,54 @@ export abstract class MiraCartesianChart
 
   // The slots as the chart last drew them.
   readonly #drawnSlots = signal<ReadonlyMap<MiraSeries, number>>(new Map())
+
+  // A datum's value along a number axis as a label, unless the axis writes
+  // it: a number in the app's locale, as the tooltip writes a value.
+  readonly #valueFormat = valueFormat(inject(LOCALE_ID))
+
+  // Each datum's value along a number axis: the number or the date under the
+  // axis' `dataKey`, or without one, the datum's index; null where it has
+  // none.
+  readonly #xValues = computed<ReadonlyArray<number | null>>(() => {
+    const key = this.xAxis()?.dataKey()
+
+    return this.data().map((datum, index) =>
+      key === undefined ? index : numberOrTimeAt(datum, key),
+    )
+  })
+
+  // From the data's lowest value along a number axis to their highest,
+  // exactly; null with none.
+  readonly #xExtent = computed<Extent | null>(() => {
+    const values = this.#xValues().filter(
+      (value): value is number => value !== null,
+    )
+
+    if (!values.length) return null
+
+    return [
+      values.reduce((min, value) => Math.min(min, value)),
+      values.reduce((max, value) => Math.max(max, value)),
+    ]
+  })
+
+  // Where the pointer finds each datum along x: at its position, and on a
+  // number axis only where a visible series has a value at it, as a datum
+  // measured for another series has nothing to show. On categories each
+  // datum is a place on the axis, shown with a value or not.
+  readonly #findablePositions = computed<ReadonlyArray<number | null>>(() => {
+    const positions = this.positions()
+
+    if (this.xScale().type === 'category') return positions
+
+    const spans = [...this.spans().values()]
+
+    return positions.map((position, index) =>
+      spans.some((seriesSpans) => (seriesSpans[index]?.value ?? null) !== null)
+        ? position
+        : null,
+    )
+  })
 
   // The ends of the visible series' spans, and zero, rounded out to round
   // ticks. Their starts can't reach further: each is zero, or another end.
@@ -287,6 +394,14 @@ export abstract class MiraCartesianChart
     // take the slots in the order they're written, as on a first render.
     afterRenderEffect(() => this.#drawnSlots.set(this.#paletteSlots()))
   }
+}
+
+// Whether two lists hold the same places, in the same order.
+function samePositions(
+  a: ReadonlyArray<number | null>,
+  b: ReadonlyArray<number | null>,
+): boolean {
+  return a.length === b.length && a.every((position, i) => position === b[i])
 }
 
 // What the series is called, or null while it has no `dataKey` yet. Angular

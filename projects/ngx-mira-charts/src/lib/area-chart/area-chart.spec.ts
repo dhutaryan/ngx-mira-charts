@@ -20,31 +20,31 @@ describe('MiraAreaChart', () => {
   it('puts a point per datum, from the left edge of the plot to its right', async () => {
     const { chart } = await render([{}, {}, {}])
 
-    expect(chart.xPositions()).toEqual([10, 195, 380])
+    expect(chart.positions()).toEqual([10, 195, 380])
   })
 
   it('puts the points across the plot the y axis leaves', async () => {
     const { chart } = await render([{}, {}, {}], '<mira-y-axis />')
 
-    expect(chart.xPositions()).toEqual([70, 225, 380])
+    expect(chart.positions()).toEqual([70, 225, 380])
   })
 
   it('puts a single point in the middle of the plot', async () => {
     const { chart } = await render([{}])
 
-    expect(chart.xPositions()).toEqual([195])
+    expect(chart.positions()).toEqual([195])
   })
 
   it('has no points without data', async () => {
     const { chart } = await render([])
 
-    expect(chart.xPositions()).toEqual([])
+    expect(chart.positions()).toEqual([])
   })
 
   it('has no bands: each datum is a point', async () => {
     const { chart } = await render([{}, {}, {}])
 
-    expect(chart.xBandwidth).toBeUndefined()
+    expect(chart.bandwidth).toBeUndefined()
   })
 
   it('draws a line in it, through its points', async () => {
