@@ -2,9 +2,9 @@
 
 `<mira-x-axis>` runs under the plot. By default it lays out categories: a tick per datum, labelled with the datum's value under `dataKey`; without a `dataKey`, the ticks show indexes. With `type="number"`, it lays out [numbers](/parts/cartesian/axes#numbers-along-x) instead. Its line runs at zero, and its ticks and labels stay at the bottom, clear of values below zero.
 
-`<mira-y-axis>` runs left of the plot. It fits the values of every series in the chart that isn't [hidden](/parts/general/legend#hiding-a-series), and zero, rounded out to round ticks, and prints them as numbers in the app's locale (`LOCALE_ID`), or as its [`tickFormat`](/parts/cartesian/axes#formats) writes them.
+`<mira-y-axis>` runs left of the plot, or right of it with `position="right"`, for [a second y axis](/parts/cartesian/axes#a-second-y-axis). It fits the values of the series measured on its side that aren't [hidden](/parts/general/legend#hiding-a-series), and zero, rounded out to round ticks, and prints them as numbers in the app's locale (`LOCALE_ID`), or as its [`tickFormat`](/parts/cartesian/axes#formats) writes them. Without values to show, as while its series are all hidden, it shows only its line, and with values that are all zero, zero alone.
 
-An axis takes room from the plot: `height` under it for the x axis, 30px by default, and `width` left of it for the y axis, 60px by default. Both take their color from `--mira-axis-color`.
+An axis takes room from the plot: `height` under it for the x axis, 30px by default, and `width` beside it for a y axis, 60px by default. All take their color from `--mira-axis-color`. A chart takes one x axis, and one y axis on each side: a second one of a kind throws.
 
 ## Ticks
 
@@ -46,6 +46,40 @@ protected readonly kwh = (value: number) => `${value} kWh`
 ```
 
 Categories show as they are: the x axis doesn't apply its `tickFormat` to them.
+
+## A second y axis
+
+A measure of another size goes on a y axis of its own, on the right: write a `<mira-y-axis position="right">`, and give its series `yAxis="right"`. Here what a home used each month, in kWh, stands in bars measured on the left, and the price of a kWh, in €, runs as a line measured on the right. On the left axis, the price, under 1, would lie flat on zero.
+
+```ts
+protected readonly euros = new Intl.NumberFormat('en', {
+  style: 'currency',
+  currency: 'EUR',
+}).format
+```
+
+```html
+<mira-y-axis />
+<mira-y-axis position="right" [tickFormat]="euros" />
+<mira-bar dataKey="usage" fill="#3b82f6" />
+<mira-line dataKey="price" stroke="#65a30d" yAxis="right" />
+```
+
+{{ NgDocActions.demo("AxesRightDemo") }}
+
+- Each side fits the visible series measured on it, and zero. A series is measured on the left unless it says `yAxis="right"`, and it [stacks](/charts/bar-chart/stacked-bars#on-each-side) only with the series on its own side, whatever their `stackId`.
+- Give each axis its unit, as `tickFormat` does here with €: the two series share the plot, but not a scale, so where they cross says nothing.
+- The right axis takes its `width` from the plot, as the left one does, and has a `tickCount` of its own. A side without an axis of its own takes the other axis' `tickCount`.
+- Without values to show on a side, as while its series are all hidden, its axis shows only its line: click € per kWh in the legend. The [grid](/parts/cartesian/grid) draws its lines across at the left axis' ticks, or at the right one's while the left side has no values other than zero.
+- A right axis with no series of its own repeats the left one, for a wide chart that wants its values on both sides.
+
+### Zero at one height
+
+Zero is at the same height on both axes. Where each axis' own ticks put it there already, as above, where the values on both sides are all above zero, each keeps them. Where they don't, both axes take as many steps below zero, and as many above it, each a round step of its own, so each tick on the right falls on a grid line of the left. In all, they take about as many steps as their two `tickCount`s ask for on average.
+
+Here the left side measures the balance of what the home used less what its panels made, below zero in summer. For the zeros to meet, the price's axis reaches below zero, where it has no values, and the balance's runs on past its highest value:
+
+{{ NgDocActions.demo("AxesZeroDemo") }}
 
 ## Without axes
 

@@ -131,12 +131,12 @@ const ROW_HEIGHT = 22
  * as many as they take. Up the right or the left side, they go in a column in
  * the middle of the chart's height, at most 40% of its width wide, where a
  * longer name wraps. Left and right are as the svg is drawn, in a page that
- * runs right to left too, where the y axis stays on the left. A legend on a
+ * runs right to left too, where the y axes stay on their sides. A legend on a
  * side leaves the plot no room on the server: its width is known only once
  * the browser lays it out.
  *
  * It's a list to read, unless it's `toggleable`: then each item is a button
- * that hides its series, or shows it again, and the chart fits its y axis to
+ * that hides its series, or shows it again, and the chart fits its y axes to
  * the series that are left. The state is the series' own `hidden`, to bind
  * as `[(hidden)]`. In a pie chart, an item hides its name's slices in every
  * pie, and the others close up; the state is the chart's `hiddenNames`, to

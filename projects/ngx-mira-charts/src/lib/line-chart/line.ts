@@ -186,7 +186,7 @@ export class MiraLine extends MiraSeries {
   readonly #points = computed<ReadonlyArray<Point | null>>(() => {
     const spans = this.#chart.spans().get(this) ?? []
     const xs = this.#chart.positions()
-    const y = this.#chart.yScale()
+    const y = this.valueScale()
 
     return spans.map((span, index) => {
       const x = xs[index]

@@ -41,8 +41,9 @@ type BarPoint = {
  * the datum's value under `dataKey`, up for a value above zero and down for
  * one below. Write one per key: the bars of several share each band, side by
  * side in the order they're written, and a hidden one leaves its room to the
- * others. Bars with the same `stackId` share one place in the band instead:
- * each rests on the end of the last bar before it on its side of zero. A
+ * others. Bars with the same `stackId`, measured on the same side, share one
+ * place in the band instead: each rests on the end of the last bar before it
+ * on its side of zero. A
  * datum with no number under the key has no bar. It goes in a chart with a
  * band per datum, such as `<mira-bar-chart>`.
  *
@@ -139,18 +140,18 @@ export class MiraBar extends MiraSeries {
   )
 
   // The y of zero, which the bars grow out of.
-  protected readonly zero = computed(() => this.#chart.yScale()(0))
+  protected readonly zero = computed(() => this.valueScale()(0))
 
   // The nearest chart: a bar in a line chart throws, even with a bar chart
   // further out.
   readonly #chart = inject(MiraCartesianContext)
   readonly #bandwidth = bandwidthOf(this.#chart)
 
-  // The bar's place in each band. A stack takes one place, and a bar without
-  // a stack one of its own, side by side in the order their first bars are
-  // written. Hidden bars count toward that order, so a place stays where it
-  // is as bars are hidden; but only the places with a bar shown share the
-  // band.
+  // The bar's place in each band. A stack takes one place, on each side it's
+  // on, and a bar without a stack one of its own, side by side in the order
+  // their first bars are written. Hidden bars count toward that order, so a
+  // place stays where it is as bars are hidden; but only the places with a
+  // bar shown share the band.
   readonly #slot = computed(() => {
     const places = new Set(this.#chart.series().filter(isBar).map(placeOf))
     const shown = new Set(
@@ -170,7 +171,7 @@ export class MiraBar extends MiraSeries {
   readonly #points = computed<ReadonlyArray<BarPoint | null>>(() => {
     const spans = this.#chart.spans().get(this) ?? []
     const xs = this.#chart.positions()
-    const y = this.#chart.yScale()
+    const y = this.valueScale()
     const { offset, width } = this.#slot()
     // The bar's left edge, from the middle of its band.
     const fromMiddle = offset - this.#bandwidth() / 2
@@ -206,9 +207,13 @@ function isBar(series: MiraSeries): series is MiraBar {
   return series instanceof MiraBar
 }
 
-// What a bar's place in the band goes by: its stack, or the bar itself.
+// What a bar's place in the band goes by: its stack, or the bar itself. A
+// stack is its side's: one stackId on both sides makes two stacks, which
+// take two places.
 function placeOf(bar: MiraBar): string | MiraBar {
-  return bar.stackId() ?? bar
+  const stackId = bar.stackId()
+
+  return stackId === undefined ? bar : `${bar.yAxis()} ${stackId}`
 }
 
 // The width of the chart's bands. A chart of points has none, and a bar there

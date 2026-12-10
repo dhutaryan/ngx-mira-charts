@@ -1,22 +1,32 @@
-import { Directive, type Signal, computed, input, model } from '@angular/core'
+import {
+  Directive,
+  type Signal,
+  computed,
+  inject,
+  input,
+  model,
+} from '@angular/core'
 
+import { MiraCartesianContext } from './cartesian/cartesian-context'
+import type { YAxisPosition } from './cartesian/y-axis'
 import { MiraChartLayer } from './chart-layer'
+import type { AxisScale } from './utils/scale'
 
 /** The shape that marks a series in the legend, in the series' color. */
 export type LegendIcon = 'circle' | 'line' | 'square'
 
 /**
  * A layer that plots the values under a key of the chart's data: a line,
- * bars or an area. The chart fits its y axis to the values of all its series
- * that aren't hidden, whatever kind they are, stacked where they share a
- * `stackId`.
+ * bars or an area. The chart fits a y scale on each side to the values of
+ * the series measured on that side, `yAxis`, that aren't hidden, whatever
+ * kind they are, stacked where they share a `stackId`.
  *
  * A series extends this class, and provides itself under it as well as under
  * `MiraChartLayer`. It also implements `ownColor`, the color it's given, if
  * any, and `color`, the color it's drawn in: that one, or else its own entry
  * of `MiraCartesianContext.palette`. It draws its values where the chart puts
- * them, its own entry of `MiraCartesianContext.spans`, so it stacks along
- * with the rest when it's given a `stackId`.
+ * them, its own entry of `MiraCartesianContext.spans`, placed by its
+ * `yScale`, so it stacks along with the rest when it's given a `stackId`.
  */
 @Directive()
 export abstract class MiraSeries extends MiraChartLayer {
@@ -30,14 +40,15 @@ export abstract class MiraSeries extends MiraChartLayer {
   readonly name = input<string>()
 
   /**
-   * The stack the series goes in. Series with the same `stackId` stack on
-   * each other, in the order they're written, the first nearest zero, and
-   * the y axis fits the stacks: values above zero stack up from zero, and
-   * values below zero down from it, so the two never overlap. A datum where a
-   * series in a stack has no value counts as zero for the series after it,
-   * while the series itself shows none there: no bar, a break in a line, an
-   * area thinned to nothing, no dot, and no row in the tooltip. A series with
-   * no value at all draws nothing. Unset, `''` or null, the series rests on
+   * The stack the series goes in. Series with the same `stackId`, measured
+   * on the same side (`yAxis`), stack on each other, in the order they're
+   * written, the first nearest zero, and their side's y axis fits the
+   * stacks: values above zero stack up from zero, and values below zero
+   * down from it, so the two never overlap. A datum where a series in a
+   * stack has no value counts as zero for the series after it, while the
+   * series itself shows none there: no bar, a break in a line, an area
+   * thinned to nothing, no dot, and no row in the tooltip. A series with no
+   * value at all draws nothing. Unset, `''` or null, the series rests on
    * zero.
    */
   readonly stackId = input(undefined, {
@@ -45,7 +56,17 @@ export abstract class MiraSeries extends MiraChartLayer {
   })
 
   /**
-   * Whether the series is hidden: the chart doesn't draw it, fits its y axis
+   * The y axis the series is measured on: the left one, `'left'`, by
+   * default, or the right one, `'right'`, which `<mira-y-axis
+   * position="right">` marks, as for a measure of another size than the
+   * series on the left, such as a price beside amounts of energy. The series
+   * on each side make that side's y scale, the chart's `yScale` or
+   * `rightYScale`, and stack only with the series on their own side.
+   */
+  readonly yAxis = input<YAxisPosition>('left')
+
+  /**
+   * Whether the series is hidden: the chart doesn't draw it, fits its y axes
    * to the series that aren't, and leaves it out of the tooltip; the bars of
    * the visible series share its room in the band, and the series after it
    * in its stack close up. Shown by default. A click on its item in a
@@ -86,4 +107,16 @@ export abstract class MiraSeries extends MiraChartLayer {
    * library's parts do, not in a script.
    */
   abstract readonly color: Signal<string>
+
+  /**
+   * The y scale that places the series' values, and the zero they rest on:
+   * the chart's `yScale` on the left, and its `rightYScale` with
+   * `yAxis="right"`. Named apart from the chart's `yScale`, which is the
+   * left one's only.
+   */
+  protected readonly valueScale = computed<AxisScale>(() =>
+    this.yAxis() === 'right' ? this.#chart.rightYScale() : this.#chart.yScale(),
+  )
+
+  readonly #chart = inject(MiraCartesianContext)
 }

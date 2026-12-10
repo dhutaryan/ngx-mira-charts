@@ -314,7 +314,7 @@ export class MiraArea extends MiraSeries {
   readonly #points = computed<ReadonlyArray<PlottedPoint | null>>(() => {
     const spans = this.#chart.spans().get(this) ?? []
     const xs = this.#chart.positions()
-    const y = this.#chart.yScale()
+    const y = this.valueScale()
 
     return spans.map((span, index) => {
       const x = xs[index]
@@ -343,11 +343,11 @@ export class MiraArea extends MiraSeries {
       : this.#drawn(),
   )
 
-  // Where zero is drawn, which the gradient fades to: the y axis always takes
-  // it in. As a change takes it elsewhere, it moves there along with the
-  // series.
+  // Where zero is drawn on the area's y scale, which the gradient fades to:
+  // the scale always takes it in. As a change takes it elsewhere, it moves
+  // there along with the series.
   readonly #zero = injectMoving(
-    computed<readonly Point[]>(() => [{ x: 0, y: this.#chart.yScale()(0) }]),
+    computed<readonly Point[]>(() => [{ x: 0, y: this.valueScale()(0) }]),
     this.#chart.animationProgress,
     pointsBetween,
     pointsStayPut,

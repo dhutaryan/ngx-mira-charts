@@ -46,6 +46,42 @@ describe('MiraCartesianGrid', () => {
     )
   }
 
+  // A home's usage in kWh on the left, and the price of a kWh on the right:
+  // 0 to 500 in 5 steps, and 0 to 0.35 in 7.
+  function renderSides({ usageHidden = false } = {}): Promise<RenderedChart> {
+    return renderChart(
+      `
+        <mira-line-chart [data]="months" [width]="400" [height]="200">
+          <mira-cartesian-grid />
+          <mira-line dataKey="usage" [hidden]="usageHidden" />
+          <mira-line dataKey="price" yAxis="right" />
+        </mira-line-chart>
+      `,
+      {
+        months: [
+          { usage: 410, price: 0.31 },
+          { usage: 380, price: 0.24 },
+        ],
+        usageHidden,
+      },
+    )
+  }
+
+  // Lines across at each tick of a scale, as the chart places them.
+  function acrossAt(
+    { chart }: RenderedChart,
+    ticks: ReadonlyArray<{ offset: number }>,
+  ): Line[] {
+    const { left, width } = chart.plot()
+
+    return ticks.map(({ offset }) => ({
+      x1: left,
+      x2: left + width,
+      y1: offset,
+      y2: offset,
+    }))
+  }
+
   it('draws a line across the plot at each tick of the y scale', async () => {
     const { chart, svg } = await render()
     const { left, width } = chart.plot()
@@ -58,6 +94,63 @@ describe('MiraCartesianGrid', () => {
         y2: offset,
       })),
     )
+  })
+
+  it("draws its lines across at the left y scale's ticks, not the right one's", async () => {
+    const rendered = await renderSides()
+
+    expect(gridOf(rendered.svg).across.length).toBe(6)
+    expect(gridOf(rendered.svg).across).toEqual(
+      acrossAt(rendered, rendered.chart.yScale().ticks),
+    )
+  })
+
+  it("draws its lines across at the right y scale's ticks while the left side has no values", async () => {
+    const rendered = await renderSides({ usageHidden: true })
+
+    expect(rendered.chart.yScale().ticks).toEqual([])
+    expect(gridOf(rendered.svg).across.length).toBe(8)
+    expect(gridOf(rendered.svg).across).toEqual(
+      acrossAt(rendered, rendered.chart.rightYScale().ticks),
+    )
+  })
+
+  it("draws its lines across at the right y scale's ticks while the left side's values are all zero", async () => {
+    const rendered = await renderChart(
+      `
+        <mira-line-chart [data]="months" [width]="400" [height]="200">
+          <mira-cartesian-grid />
+          <mira-line dataKey="usage" />
+          <mira-line dataKey="price" yAxis="right" />
+        </mira-line-chart>
+      `,
+      {
+        months: [
+          { usage: 0, price: 0.31 },
+          { usage: 0, price: 0.24 },
+        ],
+      },
+    )
+
+    expect(rendered.chart.yScale().ticks.map(({ value }) => value)).toEqual([0])
+    expect(gridOf(rendered.svg).across).toEqual(
+      acrossAt(rendered, rendered.chart.rightYScale().ticks),
+    )
+    expect(gridOf(rendered.svg).across.length).toBe(8)
+  })
+
+  it('draws no lines across without values on either side', async () => {
+    const { svg } = await renderChart(
+      `
+        <mira-line-chart [data]="[]" [width]="400" [height]="200">
+          <mira-cartesian-grid />
+          <mira-line dataKey="usage" />
+          <mira-line dataKey="price" yAxis="right" />
+        </mira-line-chart>
+      `,
+    )
+
+    expect(gridOf(svg).across).toEqual([])
   })
 
   it('draws a line down the plot at each datum', async () => {

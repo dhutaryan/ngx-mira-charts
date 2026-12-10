@@ -26,3 +26,7 @@ A stack takes one place in the band, and bars without a `stackId`, or with anoth
 {{ NgDocActions.demo("BarStackBesideDemo") }}
 
 Where a bar of a stack has no value, it has no bar, and the bars after it rest on the one before it, as [Missing values](/charts/bar-chart/missing-values) says.
+
+## On each side
+
+A stack takes in only the bars measured on its side. Bars measured on [a second y axis](/parts/cartesian/axes#a-second-y-axis), with `yAxis="right"`, stack apart from those on the left, even with the same `stackId`, and take a place of their own in the band, beside the left side's stack.

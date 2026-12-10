@@ -3,8 +3,9 @@ import { numberAt } from './data'
 
 /**
  * A series' value at a datum, and where it sits along y, in the values' own
- * units, for the chart's `yScale` to place: from `start`, where it rests, to
- * `end`. Alone, a value rests on zero; in a stack, on the values before it.
+ * units, for the y scale of the series' side to place, the chart's `yScale`
+ * or `rightYScale`: from `start`, where it rests, to `end`. Alone, a value
+ * rests on zero; in a stack, on the values before it.
  */
 export type Span = {
   /**

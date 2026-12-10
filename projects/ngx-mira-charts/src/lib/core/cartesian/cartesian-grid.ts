@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   booleanAttribute,
+  computed,
   forwardRef,
   inject,
   input,
@@ -11,7 +12,8 @@ import { MiraChartLayer, MiraLayerContent } from '../chart-layer'
 import { MiraCartesianContext } from './cartesian-context'
 
 /**
- * Grid lines across the plot: across at the ticks of the y scale, and down
+ * Grid lines across the plot: across at the ticks of the left y scale, or of
+ * the right one while the left side has no values other than zero, and down
  * at the ticks of the x scale, at each datum on categories, and on a number
  * axis at its round values or the ticks it's given. Write it before the
  * series, so they're drawn over it.
@@ -38,7 +40,7 @@ import { MiraCartesianContext } from './cartesian-context'
         [attr.stroke-dasharray]="strokeDasharray() ?? null"
       >
         @if (horizontal()) {
-          @for (tick of chart.yScale().ticks; track tick.value) {
+          @for (tick of acrossTicks(); track tick.value) {
             <svg:line
               [attr.x1]="chart.plot().left"
               [attr.x2]="chart.plot().left + chart.plot().width"
@@ -67,7 +69,10 @@ import { MiraCartesianContext } from './cartesian-context'
   `,
 })
 export class MiraCartesianGrid extends MiraChartLayer {
-  /** Lines across, at the ticks of the y scale. On by default. */
+  /**
+   * Lines across, at the ticks of the left y scale, or of the right one
+   * while the left side has no values other than zero. On by default.
+   */
   readonly horizontal = input(true, { transform: booleanAttribute })
   /** Lines down, at the ticks of the x scale. On by default. */
   readonly vertical = input(true, { transform: booleanAttribute })
@@ -75,4 +80,14 @@ export class MiraCartesianGrid extends MiraChartLayer {
   readonly strokeDasharray = input<string>()
 
   protected readonly chart = inject(MiraCartesianContext)
+
+  // Where the lines across run: at the left y scale's ticks, or at the right
+  // one's while the left side has no values other than zero. A side with
+  // values other than zero has two ticks or more; one with zeros only, a
+  // tick at zero alone, and one without values, none.
+  protected readonly acrossTicks = computed(() => {
+    const { ticks } = this.chart.yScale()
+
+    return ticks.length > 1 ? ticks : this.chart.rightYScale().ticks
+  })
 }
