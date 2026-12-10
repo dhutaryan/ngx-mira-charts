@@ -33,6 +33,7 @@ export type {
 } from './lib/core/legend'
 export { MiraLegend, MiraLegendItemContent } from './lib/core/legend'
 export { MiraXAxis } from './lib/core/cartesian/x-axis'
+export type { YAxisPosition } from './lib/core/cartesian/y-axis'
 export { MiraYAxis } from './lib/core/cartesian/y-axis'
 export { MiraLineChart } from './lib/line-chart/line-chart'
 export { MiraLine } from './lib/line-chart/line'

@@ -12,7 +12,7 @@ A `toggleable` legend makes each item a button: a click on it, or Enter or Space
 <mira-legend toggleable />
 ```
 
-The chart then fits its y axis to the series that are left, the bars that are left share the band, and the tooltip leaves the hidden series out. The item stays, grayed and struck through, and screen readers hear it as a toggle button, pressed while its series shows. A legend to read shows a series your app hides the same way, and there screen readers and the keyboard skip it, as the chart doesn't draw it.
+The chart then fits its y axes to the series that are left, the bars that are left share the band, and the tooltip leaves the hidden series out. The item stays, grayed and struck through, and screen readers hear it as a toggle button, pressed while its series shows. A legend to read shows a series your app hides the same way, and there screen readers and the keyboard skip it, as the chart doesn't draw it.
 
 The state is the series' own `hidden`. Write `[hidden]="true"` to start with a series hidden, or bind it both ways, `[(hidden)]`, to keep it in your app: a click in the legend then sets your signal, and your signal sets the legend. Here solar starts hidden, and the button and the legend both toggle it: the y axis fits usage alone until solar shows again.
 
@@ -36,7 +36,7 @@ The rest works as in any chart: a `position`, items of your own, and a legend ou
 
 {{ NgDocActions.demo("LegendPositionDemo") }}
 
-Left and right are the sides the chart is drawn with: in a page that runs right to left, the legend stays on the side you name, as the y axis stays on the left. A legend on a side leaves the plot no room on the server: its width is known only once the browser lays it out.
+Left and right are the sides the chart is drawn with: in a page that runs right to left, the legend stays on the side you name, as the y axes stay on theirs. A legend on a side leaves the plot no room on the server: its width is known only once the browser lays it out.
 
 ## Colors and size
 

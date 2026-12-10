@@ -101,6 +101,39 @@ describe('MiraLine', () => {
     )
   })
 
+  it('draws on the right y scale with yAxis="right", its dots and its bigger dot too, beside a line on the left', async () => {
+    const rendered = await render(
+      `
+        <mira-line dataKey="usage" />
+        <mira-line dataKey="price" yAxis="right" />
+      `,
+      [
+        { usage: 410, price: 0.31 },
+        { usage: 380, price: 0.24 },
+        { usage: 360, price: 0.27 },
+      ],
+    )
+    const { chart, svg } = rendered
+    const usages = [410, 380, 360].map((usage, index) =>
+      at(rendered, index, usage),
+    )
+    const prices = [0.31, 0.24, 0.27].map((price, index) => ({
+      x: chart.positions()[index]!,
+      y: chart.rightYScale()(price),
+    }))
+    const [left, right] = Array.from(
+      svg.querySelectorAll('path.mira-line-curve'),
+    )
+
+    expect(left.getAttribute('d')).toBe(linePath(usages, 'linear'))
+    expect(right.getAttribute('d')).toBe(linePath(prices, 'linear'))
+    expect(centers(svg, 'mira-line-dot').slice(3)).toEqual(prices)
+
+    await pointAt(rendered, 200, 100)
+
+    expect(centers(svg, 'mira-active-dot')[1]).toEqual(prices[1])
+  })
+
   it('breaks where a datum has no number to plot: none, null, NaN or text', async () => {
     const rendered = await render('<mira-line dataKey="solar" />', [
       { solar: 3 },

@@ -1,4 +1,5 @@
 import {
+  type Extent,
   type LinearTicks,
   categoryScale,
   linearScale,
@@ -6,6 +7,7 @@ import {
   nearestIndex,
   numberScale,
   ticksWithin,
+  zeroAlignedTicks,
 } from './scale'
 
 describe('linearScale', () => {
@@ -128,12 +130,13 @@ describe('linearTicks', () => {
     })
   })
 
-  it('takes a count below one, or one that is not a number, as one', () => {
+  it('takes a count below one, or one that is not a finite number, as one', () => {
     const one: LinearTicks = { domain: [0, 10], ticks: [0, 10] }
 
     expect(linearTicks([0, 10], 0)).toEqual(one)
     expect(linearTicks([0, 10], -3)).toEqual(one)
     expect(linearTicks([0, 10], NaN)).toEqual(one)
+    expect(linearTicks([0, 10], Infinity)).toEqual(one)
   })
 
   it('gives a domain of [0, 1] and no ticks for a domain that is not finite', () => {
@@ -141,6 +144,217 @@ describe('linearTicks', () => {
 
     expect(linearTicks([NaN, 10], 5)).toEqual(none)
     expect(linearTicks([0, Infinity], 5)).toEqual(none)
+  })
+})
+
+describe('zeroAlignedTicks', () => {
+  // A home's balance with the grid in kWh, below zero in winter, and the
+  // price of a kWh in €.
+  const balance: Extent = [-150, 300]
+  const price: Extent = [0, 0.31]
+
+  // Zero is at the bottom of both, at the top of both, and two fifths up
+  // both: 2 steps of 5, and 4 of 10.
+  it("keeps each side's own ticks where they put zero at the same height", () => {
+    expect(zeroAlignedTicks([0, 410], price, 5, 5)).toEqual({
+      left: { domain: [0, 500], ticks: [0, 100, 200, 300, 400, 500] },
+      right: {
+        domain: [0, 0.35],
+        ticks: [0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35],
+      },
+    })
+    expect(zeroAlignedTicks([-410, 0], [-0.31, 0], 5, 5)).toEqual({
+      left: { domain: [-500, 0], ticks: [-500, -400, -300, -200, -100, 0] },
+      right: {
+        domain: [-0.35, 0],
+        ticks: [-0.35, -0.3, -0.25, -0.2, -0.15, -0.1, -0.05, 0],
+      },
+    })
+    expect(zeroAlignedTicks(balance, [-0.4, 0.6], 5, 10)).toEqual({
+      left: { domain: [-200, 300], ticks: [-200, -100, 0, 100, 200, 300] },
+      right: {
+        domain: [-0.4, 0.6],
+        ticks: [-0.4, -0.3, -0.2, -0.1, 0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6],
+      },
+    })
+  })
+
+  // On their own, zero is 2 steps of 5 up the balance's ticks, [-200, 300],
+  // and at the bottom of the price's, [0, 0.35].
+  it('puts both sides on the same steps below zero and above it, each a round step of its own, where they do not', () => {
+    expect(zeroAlignedTicks(balance, price, 5, 5)).toEqual({
+      left: {
+        domain: [-200, 400],
+        ticks: [-200, -100, 0, 100, 200, 300, 400],
+      },
+      right: {
+        domain: [-0.2, 0.4],
+        ticks: [-0.2, -0.1, 0, 0.1, 0.2, 0.3, 0.4],
+      },
+    })
+  })
+
+  // Four steps of 0.5 fit [-1, 1] on the left, but put the right on
+  // [-1, 1] too, half of it empty.
+  it('fills as much as it can of the side whose values fill less of the height', () => {
+    expect(zeroAlignedTicks([-1, 1], [0, 1], 5, 5)).toEqual({
+      left: {
+        domain: [-1, 2.5],
+        ticks: [-1, -0.5, 0, 0.5, 1, 1.5, 2, 2.5],
+      },
+      right: {
+        domain: [-0.4, 1],
+        ticks: [-0.4, -0.2, 0, 0.2, 0.4, 0.6, 0.8, 1],
+      },
+    })
+  })
+
+  // Seven steps of 2, five below zero, put both sides on [-10, 4], where the
+  // right is half empty, as the left is on [-10, 10].
+  it('takes fewer steps on a tie', () => {
+    expect(zeroAlignedTicks([-10, 0], [-3, 4], 5, 5)).toEqual({
+      left: { domain: [-10, 10], ticks: [-10, -5, 0, 5, 10] },
+      right: { domain: [-4, 4], ticks: [-4, -2, 0, 2, 4] },
+    })
+  })
+
+  // Two of the four steps below zero put the left on [-10, 10] and the
+  // right on [-4, 4]: the right is as full.
+  it('takes fewer steps below zero on a tie of as many steps', () => {
+    expect(zeroAlignedTicks([-5, 10], [-2, 3], 5, 5)).toEqual({
+      left: { domain: [-5, 15], ticks: [-5, 0, 5, 10, 15] },
+      right: { domain: [-2, 6], ticks: [-2, 0, 2, 4, 6] },
+    })
+  })
+
+  // Three steps of 5, [-10, 5] on both sides, would leave less of the left
+  // empty, and 4 to 7 steps leave more of it empty than 8 do. linearTicks
+  // gives 4 to 7 steps for a count of 5.
+  it('takes 4 to 8 steps in all for counts of 5', () => {
+    const eightSteps: LinearTicks = {
+      domain: [-10, 6],
+      ticks: [-10, -8, -6, -4, -2, 0, 2, 4, 6],
+    }
+
+    expect(zeroAlignedTicks([-10, 0], [-10, 5], 5, 5)).toEqual({
+      left: eightSteps,
+      right: eightSteps,
+    })
+  })
+
+  it('takes about as many steps as the two counts ask for on average', () => {
+    const fiveAndFive = zeroAlignedTicks(balance, price, 5, 5)
+
+    expect(zeroAlignedTicks(balance, price, 2, 8)).toEqual(fiveAndFive)
+    expect(zeroAlignedTicks(balance, price, 8, 2)).toEqual(fiveAndFive)
+    expect(zeroAlignedTicks(balance, price, 2, 2)).toEqual({
+      left: { domain: [-200, 400], ticks: [-200, 0, 200, 400] },
+      right: { domain: [-0.2, 0.4], ticks: [-0.2, 0, 0.2, 0.4] },
+    })
+  })
+
+  // 4 to 7 steps for 4.5: 4 to 8 for 5 would take 8, and 3 to 6 for 4, 3.
+  it('takes as many steps as a fractional average asks for', () => {
+    expect(zeroAlignedTicks([-10, 0], [-10, 5], 4, 5)).toEqual({
+      left: { domain: [-10, 10], ticks: [-10, -5, 0, 5, 10] },
+      right: { domain: [-10, 10], ticks: [-10, -5, 0, 5, 10] },
+    })
+  })
+
+  it('takes a count below one, or one that is not a finite number, as one', () => {
+    const oneAndOne = zeroAlignedTicks(balance, price, 1, 1)
+
+    expect(oneAndOne).toEqual({
+      left: { domain: [-500, 500], ticks: [-500, 0, 500] },
+      right: { domain: [-0.5, 0.5], ticks: [-0.5, 0, 0.5] },
+    })
+    expect(zeroAlignedTicks(balance, price, 0, -3)).toEqual(oneAndOne)
+    expect(zeroAlignedTicks(balance, price, -3, 0)).toEqual(oneAndOne)
+    expect(zeroAlignedTicks(balance, price, NaN, NaN)).toEqual(oneAndOne)
+    expect(zeroAlignedTicks(balance, price, Infinity, -Infinity)).toEqual(
+      oneAndOne,
+    )
+    // One and 9, 5 on average.
+    expect(zeroAlignedTicks(balance, price, NaN, 9)).toEqual(
+      zeroAlignedTicks(balance, price, 5, 5),
+    )
+  })
+
+  // One step of 100 below zero holds -100, and not -102: that takes 200.
+  it('takes the next round step for values over one by more than noise', () => {
+    expect(zeroAlignedTicks([-100, 300], price, 5, 5).left).toEqual({
+      domain: [-100, 400],
+      ticks: [-100, 0, 100, 200, 300, 400],
+    })
+    expect(zeroAlignedTicks([-102, 300], price, 5, 5).left).toEqual({
+      domain: [-200, 400],
+      ticks: [-200, -100, 0, 100, 200, 300, 400],
+    })
+  })
+
+  // 0.1 + 0.2 is 0.30000000000000004, which pokes out over 0.3 by as much.
+  it('takes a round step that its values are over by noise only', () => {
+    expect(zeroAlignedTicks([-0.1, 0.3], [0, 0.1 + 0.2], 5, 5).right).toEqual({
+      domain: [-0.1, 0.3],
+      ticks: [-0.1, 0, 0.1, 0.2, 0.3],
+    })
+  })
+
+  // Nothing to mark: no ticks, rather than made-up values next to the
+  // other side's.
+  it("gives a side without values no ticks, and zero at the other side's height, the longer of its sides of zero 1 long", () => {
+    expect(zeroAlignedTicks(balance, null, 5, 5)).toEqual({
+      left: { domain: [-200, 300], ticks: [-200, -100, 0, 100, 200, 300] },
+      right: { domain: [-2 / 3, 1], ticks: [] },
+    })
+    expect(zeroAlignedTicks([-410, 0], null, 5, 5).right).toEqual({
+      domain: [-1, 0],
+      ticks: [],
+    })
+    expect(zeroAlignedTicks(null, balance, 5, 5)).toEqual({
+      left: { domain: [-2 / 3, 1], ticks: [] },
+      right: { domain: [-200, 300], ticks: [-200, -100, 0, 100, 200, 300] },
+    })
+    expect(zeroAlignedTicks(null, price, 5, 5)).toEqual({
+      left: { domain: [0, 1], ticks: [] },
+      right: {
+        domain: [0, 0.35],
+        ticks: [0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35],
+      },
+    })
+  })
+
+  // Zero is the one value it has to mark.
+  it("marks zero alone on a side whose values are all zero, at the other side's height", () => {
+    expect(zeroAlignedTicks([0, 0], balance, 5, 5).left).toEqual({
+      domain: [-2 / 3, 1],
+      ticks: [0],
+    })
+    expect(zeroAlignedTicks(price, [0, 0], 5, 5).right).toEqual({
+      domain: [0, 1],
+      ticks: [0],
+    })
+  })
+
+  it('starts a side without values at 0, not -0, beside one with no values below zero', () => {
+    const [bottom] = zeroAlignedTicks(null, price, 5, 5).left.domain
+
+    expect(Object.is(bottom, 0)).toBeTrue()
+  })
+
+  it('runs both sides from 0 to 1 with no values other than zero on either, zero alone marked on a side of zeros', () => {
+    expect(zeroAlignedTicks(null, null, 5, 2)).toEqual({
+      left: { domain: [0, 1], ticks: [] },
+      right: { domain: [0, 1], ticks: [] },
+    })
+    expect(zeroAlignedTicks([0, 0], null, 5, 5)).toEqual({
+      left: { domain: [0, 1], ticks: [0] },
+      right: { domain: [0, 1], ticks: [] },
+    })
+    expect(zeroAlignedTicks([0, 0], [0, 0], 5, 5)).toEqual({
+      left: { domain: [0, 1], ticks: [0] },
+      right: { domain: [0, 1], ticks: [0] },
+    })
   })
 })
 
@@ -193,14 +407,16 @@ describe('ticksWithin', () => {
     expect(ticksWithin([3, 3], 5)).toEqual([3])
   })
 
-  it('takes a count below one, or one that is not a number, as one', () => {
+  it('takes a count below one, or one that is not a finite number, as one', () => {
     expect(ticksWithin([0, 10], 0)).toEqual([0, 10])
     expect(ticksWithin([0, 10], -3)).toEqual([0, 10])
     expect(ticksWithin([0, 10], NaN)).toEqual([0, 10])
+    expect(ticksWithin([0, 10], Infinity)).toEqual([0, 10])
     // As one, then as two, as for any count under 2.
     expect(ticksWithin([1.1, 1.9], 0)).toEqual([1.5])
     expect(ticksWithin([1.1, 1.9], -3)).toEqual([1.5])
     expect(ticksWithin([1.1, 1.9], NaN)).toEqual([1.5])
+    expect(ticksWithin([1.1, 1.9], Infinity)).toEqual([1.5])
   })
 
   it('gives no ticks for a domain that is not finite', () => {

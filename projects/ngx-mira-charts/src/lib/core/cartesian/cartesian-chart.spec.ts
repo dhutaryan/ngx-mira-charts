@@ -11,6 +11,7 @@ import {
   renderChart,
 } from '../../../spec-helpers/chart'
 import type { MiraCartesianContext } from './cartesian-context'
+import type { YAxisPosition } from './y-axis'
 
 // The base of every chart with an x and a y axis, and what it takes from the
 // base of every chart (MiraChart): its size, its svg and its content, and the
@@ -19,6 +20,11 @@ import type { MiraCartesianContext } from './cartesian-context'
 // The svg's width and height, as it draws at them.
 function sizeOf(svg: SVGSVGElement): [string | null, string | null] {
   return [svg.getAttribute('width'), svg.getAttribute('height')]
+}
+
+// The values of a scale's ticks.
+function tickValues(ticks: ReadonlyArray<{ value: number }>): number[] {
+  return ticks.map((tick) => tick.value)
 }
 
 describe('MiraCartesianChart', () => {
@@ -298,6 +304,73 @@ describe('MiraCartesianChart', () => {
       })
     })
 
+    it('leaves room for a y axis on the right too, as wide as it asks', async () => {
+      const { chart } = await renderChart(`
+        <mira-line-chart [width]="400" [height]="200">
+          <mira-y-axis />
+          <mira-y-axis position="right" [width]="40" />
+        </mira-line-chart>
+      `)
+
+      expect(chart.plot()).toEqual({
+        left: 70,
+        top: 10,
+        width: 270,
+        height: 180,
+      })
+    })
+
+    it('leaves no room on the left for a y axis on the right', async () => {
+      const { chart } = await renderChart(`
+        <mira-line-chart [width]="400" [height]="200">
+          <mira-y-axis position="right" />
+        </mira-line-chart>
+      `)
+
+      expect(chart.plot()).toEqual({
+        left: 10,
+        top: 10,
+        width: 310,
+        height: 180,
+      })
+    })
+
+    // Nor are they a second axis of a kind, which throws.
+    it('leaves room for its own axes, not for those of a chart in its tooltip', async () => {
+      const rendered = await renderChart(
+        `
+          <mira-line-chart [data]="day" [width]="400" [height]="200">
+            <mira-x-axis />
+            <mira-y-axis />
+            <mira-line dataKey="solar" />
+            <mira-tooltip>
+              <ng-template miraTooltipContent>
+                <mira-line-chart [data]="day" [width]="100" [height]="50">
+                  <mira-x-axis />
+                  <mira-y-axis position="right" />
+                  <mira-line dataKey="solar" />
+                </mira-line-chart>
+              </ng-template>
+            </mira-tooltip>
+          </mira-line-chart>
+        `,
+        { day: [{ solar: 3 }, { solar: 87 }, { solar: 40 }] },
+      )
+
+      // The tooltip shows the chart in it while the pointer is on a datum.
+      await pointAt(rendered, 225, 100)
+
+      expect(
+        rendered.fixture.nativeElement.querySelectorAll('svg').length,
+      ).toBe(2)
+      expect(rendered.chart.plot()).toEqual({
+        left: 70,
+        top: 10,
+        width: 310,
+        height: 150,
+      })
+    })
+
     it('has no width or height left in a chart smaller than its margin and axes', async () => {
       const { chart } = await renderChart(`
         <mira-line-chart [width]="50" [height]="40">
@@ -307,6 +380,89 @@ describe('MiraCartesianChart', () => {
       `)
 
       expect(chart.plot()).toEqual({ left: 70, top: 10, width: 0, height: 0 })
+    })
+  })
+
+  // A second axis of a kind would be drawn over the first and count for
+  // nothing. Angular reports what a render throws, as well as rejecting it.
+  describe('axes', () => {
+    const tooManyOnTheLeft =
+      'A chart takes one <mira-y-axis> on the left, and one with position="right" on the right: it has 2 on the left.'
+
+    let report: jasmine.Spy
+
+    beforeEach(() => {
+      report = spyOn(console, 'error')
+    })
+
+    it('throws on a second x axis', async () => {
+      await expectAsync(
+        renderChart(`
+          <mira-line-chart [data]="[{ solar: 2 }]">
+            <mira-x-axis />
+            <mira-x-axis />
+          </mira-line-chart>
+        `),
+      ).toBeRejectedWithError('A chart takes one <mira-x-axis>: it has 2.')
+      expect(report).toHaveBeenCalled()
+    })
+
+    it('says how many x axes the chart has', async () => {
+      await expectAsync(
+        renderChart(`
+          <mira-line-chart [data]="[{ solar: 2 }]">
+            <mira-x-axis />
+            <mira-x-axis />
+            <mira-x-axis />
+          </mira-line-chart>
+        `),
+      ).toBeRejectedWithError('A chart takes one <mira-x-axis>: it has 3.')
+    })
+
+    it('throws on a second y axis on the left', async () => {
+      await expectAsync(
+        renderChart(`
+          <mira-line-chart [data]="[{ solar: 2 }]">
+            <mira-y-axis />
+            <mira-y-axis position="right" />
+            <mira-y-axis position="left" />
+          </mira-line-chart>
+        `),
+      ).toBeRejectedWithError(tooManyOnTheLeft)
+    })
+
+    it('throws on a second y axis on the right', async () => {
+      await expectAsync(
+        renderChart(`
+          <mira-line-chart [data]="[{ solar: 2 }]">
+            <mira-y-axis position="right" />
+            <mira-y-axis />
+            <mira-y-axis position="right" />
+            <mira-y-axis position="right" />
+          </mira-line-chart>
+        `),
+      ).toBeRejectedWithError(
+        'A chart takes one <mira-y-axis> on the left, and one with position="right" on the right: it has 3 on the right.',
+      )
+    })
+
+    it('throws as a y axis moves to a side that has one', async () => {
+      const position = signal<YAxisPosition>('right')
+      const { fixture } = await renderChart(
+        `
+          <mira-line-chart [data]="[{ solar: 2 }]">
+            <mira-y-axis />
+            <mira-y-axis [position]="position()" />
+          </mira-line-chart>
+        `,
+        { position },
+      )
+
+      position.set('left')
+
+      await expectAsync(fixture.whenStable()).toBeRejectedWithError(
+        tooManyOnTheLeft,
+      )
     })
   })
 
@@ -330,10 +486,6 @@ describe('MiraCartesianChart', () => {
         usageHidden: signal(usageHidden),
         tickCount: signal(tickCount),
       })
-    }
-
-    function tickValues(ticks: ReadonlyArray<{ value: number }>): number[] {
-      return ticks.map((tick) => tick.value)
     }
 
     // From 43 up: without zero, the axis would start at 40.
@@ -377,12 +529,21 @@ describe('MiraCartesianChart', () => {
       ])
     })
 
-    it('runs from 0 to 1 without data', async () => {
+    it('runs from 0 to 1, with no ticks, without data', async () => {
       const { chart } = await render([])
 
-      expect(tickValues(chart.yScale().ticks)).toEqual([
-        0, 0.2, 0.4, 0.6, 0.8, 1,
+      expect(chart.yScale().domain).toEqual([0, 1])
+      expect(chart.yScale().ticks).toEqual([])
+    })
+
+    it('marks zero alone, at the bottom of the plot, for values that are all zero', async () => {
+      const { chart } = await render([
+        { solar: 0, usage: 0 },
+        { solar: 0, usage: 0 },
       ])
+
+      expect(chart.yScale().domain).toEqual([0, 1])
+      expect(chart.yScale().ticks).toEqual([{ value: 0, offset: 160 }])
     })
 
     it('takes about as many ticks as the y axis asks for', async () => {
@@ -440,6 +601,298 @@ describe('MiraCartesianChart', () => {
     })
   })
 
+  describe('right y scale', () => {
+    // A home's usage of energy in kWh, and the price of a kWh in €: a plot
+    // from 10 to 160 down the svg, as above.
+    const template = `
+      <mira-line-chart [data]="data" [width]="400" [height]="200">
+        <mira-x-axis />
+        <mira-y-axis [tickCount]="tickCount" />
+        <mira-line dataKey="usage" [yAxis]="usageAxis()" />
+        <mira-line
+          dataKey="price"
+          [yAxis]="priceAxis()"
+          [hidden]="priceHidden"
+        />
+      </mira-line-chart>
+    `
+
+    const months = [
+      { usage: 410, price: 0.31 },
+      { usage: 380, price: 0.24 },
+    ]
+
+    function render({
+      usageAxis = 'left',
+      priceAxis = 'right',
+      priceHidden = false,
+      tickCount = 5,
+    }: {
+      usageAxis?: YAxisPosition
+      priceAxis?: YAxisPosition
+      priceHidden?: boolean
+      tickCount?: number
+    } = {}): ReturnType<typeof renderChart> {
+      return renderChart(template, {
+        data: months,
+        usageAxis: signal(usageAxis),
+        priceAxis: signal(priceAxis),
+        priceHidden,
+        tickCount,
+      })
+    }
+
+    const usageTicks = [0, 100, 200, 300, 400, 500]
+    const priceTicks = [0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35]
+
+    it('fits each side to the series measured on it, and zero, rounded out to round ticks', async () => {
+      const { chart } = await render()
+
+      expect(tickValues(chart.yScale().ticks)).toEqual(usageTicks)
+      expect(tickValues(chart.rightYScale().ticks)).toEqual(priceTicks)
+    })
+
+    it('maps zero onto the bottom of the plot, and the top tick onto its top', async () => {
+      const { chart } = await render()
+      const scale = chart.rightYScale()
+
+      expect(scale.type).toBe('number')
+      expect(scale(0)).toBe(160)
+      expect(scale(0.35)).toBe(10)
+      expect(scale.invert(10)).toBe(0.35)
+    })
+
+    it('measures a series on the left unless it says otherwise', async () => {
+      const { chart } = await renderChart(
+        `
+          <mira-line-chart [data]="data" [width]="400" [height]="200">
+            <mira-line dataKey="usage" />
+            <mira-line dataKey="price" yAxis="right" />
+          </mira-line-chart>
+        `,
+        { data: months },
+      )
+      const [usage] = chart.series()
+
+      expect(usage.yAxis()).toBe('left')
+      expect(tickValues(chart.yScale().ticks)).toEqual(usageTicks)
+      expect(tickValues(chart.rightYScale().ticks)).toEqual(priceTicks)
+    })
+
+    it('places values on the right as on the left while no series is measured on the right', async () => {
+      const { chart } = await render({ priceAxis: 'left' })
+
+      expect(chart.yScale().domain).toEqual([0, 500])
+      expect(chart.rightYScale().domain).toEqual([0, 500])
+      expect(chart.rightYScale().ticks).toEqual(chart.yScale().ticks)
+    })
+
+    it('places values on the left as on the right while no series is measured on the left', async () => {
+      const { chart } = await render({ usageAxis: 'right' })
+
+      expect(chart.rightYScale().domain).toEqual([0, 500])
+      expect(chart.yScale().domain).toEqual([0, 500])
+      expect(chart.yScale().ticks).toEqual(chart.rightYScale().ticks)
+    })
+
+    it("has no ticks on a side whose series are all hidden, rather than the other side's", async () => {
+      const { chart } = await render({ priceHidden: true })
+
+      expect(tickValues(chart.yScale().ticks)).toEqual(usageTicks)
+      expect(chart.rightYScale().domain).toEqual([0, 1])
+      expect(chart.rightYScale().ticks).toEqual([])
+    })
+
+    it("takes the left y axis' tickCount on the right too, without a right axis", async () => {
+      const { chart } = await render({ tickCount: 2 })
+
+      expect(tickValues(chart.yScale().ticks)).toEqual([0, 200, 400, 600])
+      expect(tickValues(chart.rightYScale().ticks)).toEqual([0, 0.2, 0.4])
+    })
+
+    it("takes the right y axis' tickCount on the right", async () => {
+      const { chart } = await renderChart(
+        `
+          <mira-line-chart [data]="data" [width]="400" [height]="200">
+            <mira-y-axis />
+            <mira-y-axis position="right" [tickCount]="2" />
+            <mira-line dataKey="usage" />
+            <mira-line dataKey="price" yAxis="right" />
+          </mira-line-chart>
+        `,
+        { data: months },
+      )
+
+      expect(tickValues(chart.yScale().ticks)).toEqual(usageTicks)
+      expect(tickValues(chart.rightYScale().ticks)).toEqual([0, 0.2, 0.4])
+    })
+
+    it('takes the tickCount of a lone right y axis on the side it marks', async () => {
+      const { chart } = await renderChart(
+        `
+          <mira-line-chart [data]="data" [width]="400" [height]="200">
+            <mira-y-axis position="right" [tickCount]="2" />
+            <mira-line dataKey="usage" />
+          </mira-line-chart>
+        `,
+        { data: months },
+      )
+
+      expect(tickValues(chart.rightYScale().ticks)).toEqual([0, 200, 400, 600])
+      expect(tickValues(chart.yScale().ticks)).toEqual([0, 200, 400, 600])
+    })
+
+    it('takes the tickCount of a lone left y axis on the side it marks', async () => {
+      const { chart } = await renderChart(
+        `
+          <mira-line-chart [data]="data" [width]="400" [height]="200">
+            <mira-y-axis [tickCount]="2" />
+            <mira-line dataKey="usage" yAxis="right" />
+          </mira-line-chart>
+        `,
+        { data: months },
+      )
+
+      expect(tickValues(chart.yScale().ticks)).toEqual([0, 200, 400, 600])
+    })
+
+    // On their own, -10 to 0 by 1 and -10 to 6 by 2: zero has to move. With
+    // 10 and 5, both sides would take 8 steps of 2.
+    it("takes the one y axis' tickCount for both sides where zero has to move", async () => {
+      const { chart } = await renderChart(
+        `
+          <mira-line-chart [data]="data" [width]="400" [height]="200">
+            <mira-y-axis [tickCount]="10" />
+            <mira-line dataKey="left" />
+            <mira-line dataKey="right" yAxis="right" />
+          </mira-line-chart>
+        `,
+        {
+          data: [
+            { left: -10, right: -10 },
+            { left: -3, right: 5 },
+          ],
+        },
+      )
+      const steps = Array.from({ length: 16 }, (_, index) => index - 10)
+
+      expect(tickValues(chart.yScale().ticks)).toEqual(steps)
+      expect(tickValues(chart.rightYScale().ticks)).toEqual(steps)
+    })
+
+    it('follows a series as it goes to the other side', async () => {
+      const priceAxis = signal<YAxisPosition>('right')
+      const rendered = await renderChart(template, {
+        data: months,
+        usageAxis: signal('left'),
+        priceAxis,
+        priceHidden: false,
+        tickCount: 5,
+      })
+
+      priceAxis.set('left')
+      await rendered.fixture.whenStable()
+
+      expect(tickValues(rendered.chart.rightYScale().ticks)).toEqual(usageTicks)
+
+      priceAxis.set('right')
+      await rendered.fixture.whenStable()
+
+      expect(tickValues(rendered.chart.rightYScale().ticks)).toEqual(priceTicks)
+    })
+
+    describe('with values below zero', () => {
+      // The home's balance with the grid in kWh, below zero in winter, on the
+      // left, and the price of a kWh on the right. On their own, the balance
+      // takes [-200, 300], zero two fifths up, and the price [0, 0.35].
+      const balanceTemplate = `
+        <mira-line-chart [data]="data" [width]="400" [height]="200">
+          <mira-x-axis />
+          <mira-y-axis [tickCount]="leftCount" />
+          <mira-y-axis position="right" [tickCount]="rightCount" />
+          <mira-line dataKey="balance" />
+          <mira-line dataKey="price" yAxis="right" [hidden]="priceHidden" />
+        </mira-line-chart>
+      `
+
+      const balanceMonths = [
+        { balance: -150, price: 0.31 },
+        { balance: 300, price: 0.24 },
+      ]
+
+      function renderBalance({
+        priceHidden = false,
+        leftCount = 5,
+        rightCount = 5,
+      } = {}): ReturnType<typeof renderChart> {
+        return renderChart(balanceTemplate, {
+          data: balanceMonths,
+          priceHidden,
+          leftCount,
+          rightCount,
+        })
+      }
+
+      const balanceTicks = [-200, -100, 0, 100, 200, 300, 400]
+      const alignedPriceTicks = [-0.2, -0.1, 0, 0.1, 0.2, 0.3, 0.4]
+
+      it('puts zero at the same height on both sides, as their own ticks would not', async () => {
+        const { chart } = await renderBalance()
+
+        expect(tickValues(chart.yScale().ticks)).toEqual(balanceTicks)
+        expect(tickValues(chart.rightYScale().ticks)).toEqual(alignedPriceTicks)
+        // A third of the way up the plot, from 160 to 10.
+        expect(chart.yScale()(0)).toBeCloseTo(110, 9)
+        expect(chart.rightYScale()(0)).toBeCloseTo(110, 9)
+      })
+
+      it("takes the two y axes' tickCount on average", async () => {
+        const { chart } = await renderBalance({ leftCount: 2, rightCount: 8 })
+
+        expect(tickValues(chart.yScale().ticks)).toEqual(balanceTicks)
+        expect(tickValues(chart.rightYScale().ticks)).toEqual(alignedPriceTicks)
+      })
+
+      it("keeps zero at the other side's height on a side whose series are all hidden, with no ticks", async () => {
+        const { chart } = await renderBalance({ priceHidden: true })
+
+        expect(tickValues(chart.yScale().ticks)).toEqual([
+          -200, -100, 0, 100, 200, 300,
+        ])
+        expect(chart.rightYScale().domain).toEqual([-2 / 3, 1])
+        expect(chart.rightYScale().ticks).toEqual([])
+        // Two fifths of the way up the plot, from 160 to 10.
+        expect(chart.yScale()(0)).toBeCloseTo(100, 9)
+        expect(chart.rightYScale()(0)).toBeCloseTo(100, 9)
+      })
+
+      // The x axis runs along the left scale's zero.
+      it("keeps the x axis at the right side's zero while the series on the left are all hidden", async () => {
+        const { chart, svg } = await renderChart(
+          `
+            <mira-line-chart [data]="data" [width]="400" [height]="200">
+              <mira-x-axis />
+              <mira-y-axis />
+              <mira-y-axis position="right" />
+              <mira-line dataKey="price" [hidden]="true" />
+              <mira-line dataKey="balance" yAxis="right" />
+            </mira-line-chart>
+          `,
+          { data: balanceMonths },
+        )
+        const xAxisLine = svg.querySelector('g.mira-x-axis > line')
+
+        expect(chart.yScale().domain).toEqual([-2 / 3, 1])
+        expect(chart.yScale().ticks).toEqual([])
+        expect(tickValues(chart.rightYScale().ticks)).toEqual([
+          -200, -100, 0, 100, 200, 300,
+        ])
+        // Two fifths of the way up the plot, from 160 to 10.
+        expect(Number(xAxisLine?.getAttribute('y1'))).toBeCloseTo(100, 9)
+      })
+    })
+  })
+
   describe('spans', () => {
     // solar and usage in one stack, and wind on its own: a plot from 10 to
     // 160 down the svg, as above.
@@ -471,10 +924,6 @@ describe('MiraCartesianChart', () => {
         stackId: signal(stackId),
         usageHidden: signal(usageHidden),
       })
-    }
-
-    function tickValues(ticks: ReadonlyArray<{ value: number }>): number[] {
-      return ticks.map((tick) => tick.value)
     }
 
     it('stacks the series that share a stackId, and rests the others on zero', async () => {
@@ -550,6 +999,52 @@ describe('MiraCartesianChart', () => {
       })
       expect(tickValues(chart.yScale().ticks)).toEqual([
         0, 20, 40, 60, 80, 100, 120,
+      ])
+    })
+
+    it('goes in the order the series are written, both sides together', async () => {
+      const { chart } = await renderChart(
+        `
+          <mira-line-chart [data]="data" [width]="400" [height]="200">
+            <mira-line dataKey="solar" yAxis="right" />
+            <mira-line dataKey="usage" />
+            <mira-line dataKey="wind" yAxis="right" />
+          </mira-line-chart>
+        `,
+        { data: day },
+      )
+
+      expect([...chart.spans().keys()]).toEqual(chart.visibleSeries())
+    })
+
+    it('stacks only the series measured on the same side', async () => {
+      const { chart } = await renderChart(
+        `
+          <mira-line-chart [data]="data" [width]="400" [height]="200">
+            <mira-line dataKey="solar" stackId="power" />
+            <mira-line dataKey="usage" stackId="power" yAxis="right" />
+            <mira-line dataKey="wind" stackId="power" yAxis="right" />
+          </mira-line-chart>
+        `,
+        { data: day },
+      )
+      const [solar, usage, wind] = chart.series()
+
+      expect(chart.spans().get(solar)).toEqual([
+        { value: 43, start: 0, end: 43 },
+        { value: 87, start: 0, end: 87 },
+      ])
+      expect(chart.spans().get(usage)).toEqual([
+        { value: 50, start: 0, end: 50 },
+        { value: 120, start: 0, end: 120 },
+      ])
+      expect(chart.spans().get(wind)).toEqual([
+        { value: 5, start: 50, end: 55 },
+        { value: 10, start: 120, end: 130 },
+      ])
+      expect(tickValues(chart.yScale().ticks)).toEqual([0, 20, 40, 60, 80, 100])
+      expect(tickValues(chart.rightYScale().ticks)).toEqual([
+        0, 20, 40, 60, 80, 100, 120, 140,
       ])
     })
   })

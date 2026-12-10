@@ -137,6 +137,35 @@ describe('MiraBar', () => {
     })
   })
 
+  it('draws on the right y scale with yAxis="right", and grows out of its zero there', async () => {
+    // The balance reaches below zero on the left, which puts zero a third of
+    // the way up on both sides.
+    const rendered = await render(
+      `
+        <mira-bar dataKey="balance" />
+        <mira-bar dataKey="price" yAxis="right" />
+      `,
+      [
+        { balance: -150, price: 0.31 },
+        { balance: 300, price: 0.24 },
+      ],
+    )
+    const y = rendered.chart.rightYScale()
+    const [, price] = bars(rendered.svg)
+    const [, group] = Array.from(
+      rendered.svg.querySelectorAll<SVGGElement>('g.mira-bar'),
+    )
+
+    expect(price).toEqual(
+      [0.31, 0.24].map((value, index) => {
+        const { x, width } = slotsAt(rendered, index, 2)[1]
+
+        return rect(x, y(value), width, y(0) - y(value))
+      }),
+    )
+    expect(group.style.getPropertyValue('--_mira-bar-zero')).toBe(`${y(0)}px`)
+  })
+
   it('draws no bar for a datum with no number to plot, and a flat one for zero', async () => {
     const rendered = await render('<mira-bar dataKey="solar" />', [
       { solar: 10 },
@@ -344,6 +373,21 @@ describe('MiraBar', () => {
       expect(solar).toEqual(place(0))
       expect(usage).toEqual(place(1))
       expect(wind).toEqual(place(0))
+    })
+
+    it('takes a place on each side its stackId is on', async () => {
+      const rendered = await render(`
+        <mira-bar dataKey="solar" stackId="a" />
+        <mira-bar dataKey="usage" stackId="a" yAxis="right" />
+        <mira-bar dataKey="wind" stackId="a" yAxis="right" />
+      `)
+      const [solar, usage, wind] = bars(rendered.svg).map(slots)
+      const place = (rank: number): Array<{ x: number; width: number }> =>
+        year.map((_, index) => slotsAt(rendered, index, 2)[rank])
+
+      expect(solar).toEqual(place(0))
+      expect(usage).toEqual(place(1))
+      expect(wind).toEqual(place(1))
     })
 
     it('takes its place after a bar without a stack written before it', async () => {

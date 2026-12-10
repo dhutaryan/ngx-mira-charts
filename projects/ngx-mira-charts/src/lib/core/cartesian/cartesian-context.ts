@@ -26,6 +26,22 @@ export type ActiveDatum = {
  */
 export const DEFAULT_TICK_COUNT = 5
 
+/**
+ * How far an axis' ticks reach out from its line, in px: as far as d3-axis
+ * draws them by default.
+ *
+ * @internal
+ */
+export const TICK_SIZE = 6
+
+/**
+ * The room between the end of a tick and its label, in px: as much as
+ * d3-axis leaves by default.
+ *
+ * @internal
+ */
+export const TICK_PADDING = 3
+
 // A class of its own rather than the chart's: the library's parts can't
 // import the chart, which imports the axes to leave them room. The way
 // Angular Material's tabs inject `MAT_TAB_GROUP`.
@@ -64,17 +80,18 @@ export abstract class MiraCartesianContext {
 
   /**
    * The series that aren't hidden, in the order they're written: the ones the
-   * chart draws, and fits its y scale to.
+   * chart draws, and fits its y scales to.
    */
   abstract readonly visibleSeries: Signal<readonly MiraSeries[]>
 
   /**
    * Where the values of each visible series sit along y: a `Span` per datum,
-   * in the order of the data, which `yScale` places. A series without a
-   * `stackId` runs from zero to each value, and has a null span where it has
-   * none. Series with the same `stackId` stack in the order they're written:
-   * a value above zero rests on the end of the last one above zero before
-   * it, and a value below zero on the last one below zero.
+   * in the order of the data, which the y scale of the series' side places,
+   * `yScale` or `rightYScale`. A series without a `stackId` runs from zero
+   * to each value, and has a null span where it has none. Series with the
+   * same `stackId`, measured on the same side, stack in the order they're
+   * written: a value above zero rests on the end of the last one above zero
+   * before it, and a value below zero on the last one below zero.
    *
    * In a stack, a zero, and a datum with no value, rest on the series' own
    * side: above zero for a series with a value above it, below for one with
@@ -116,16 +133,52 @@ export abstract class MiraCartesianContext {
   abstract readonly plot: Signal<PlotArea>
 
   /**
-   * Places values along y, from the bottom of the plot to its top: called
-   * with a value, it gives its y. It spans the `spans` of the visible series,
-   * their stacks included, and zero, rounded out to round ticks, or 0 to 1
-   * where there are none: a value past either end maps past the plot. Its
-   * `ticks` are those round values, each with its y, where the y axis puts
-   * its labels and the grid its lines across: about 5 of them, or about as
-   * many as the y axis' `tickCount` asks for. Its `invert` gives the value
-   * at a y, as a drag needs.
+   * Places values along y for the series measured on the left, as every series
+   * is unless it says `yAxis="right"`, from the bottom of the plot to its top:
+   * called with a value, it gives its y. It spans the `spans` of the visible
+   * ones, their stacks included, and zero, rounded out to round ticks: a value
+   * past either end maps past the plot. Its `ticks` are those round values,
+   * each with its y, where the left y axis puts its labels and the grid its
+   * lines across: about 5 of them, or about as many as the left y axis'
+   * `tickCount` asks for, or without one, the right axis'. With no values other
+   * than zero, it has a tick at zero alone where its values are all zero, and
+   * none without values, as while its series are all hidden, so the left y axis
+   * shows only its line; with no values other than zero on either side, it runs
+   * from 0 to 1. With series measured on the right too, it puts zero at the
+   * same height as `rightYScale` does, which tells how. Its `invert` gives the
+   * value at a y, as a drag needs. While no series is measured on the left,
+   * hidden or shown, it places values as `rightYScale` does.
    */
   abstract readonly yScale: Signal<AxisScale>
+
+  /**
+   * Places values along y for the series measured on the right, with
+   * `yAxis="right"`, as `yScale` does for those on the left: it spans the
+   * `spans` of the visible ones, and zero, rounded out to round ticks. Its
+   * `ticks` are where the right y axis, `<mira-y-axis position="right">`,
+   * puts its labels: about 5 of them, or about as many as its `tickCount`
+   * asks for, or without one, the left axis'.
+   *
+   * Zero is at the same height on both y scales. Where each side's own ticks
+   * put it there already, as when the values on both sides are all above
+   * zero, each side keeps them. Otherwise both take as many steps below zero,
+   * and as many above it, each side a round step of its own, so each tick on
+   * the right lines up with one on the left: about as many in all as the two
+   * y axes' `tickCount` ask for on average, laid out so that the side whose
+   * values fill less of the height fills as much of it as it can. A side
+   * with no values other than zero has a tick at zero alone where its values
+   * are all zero, and no ticks without values, as while its series are all
+   * hidden, so its y axis shows only its line. The grid draws its lines across
+   * at the right scale's ticks while the left side has no values other than
+   * zero. Such a side's domain puts zero at the same height as the other
+   * side's, and ends at 1, or at -1, on the longer of its two sides of zero.
+   * With no values other than zero on either side, both run from 0 to 1.
+   *
+   * While no series is measured on the right, hidden or shown, it places
+   * values as `yScale` does, so a right y axis then repeats the left one, and
+   * a layer of your own can read it in any chart.
+   */
+  abstract readonly rightYScale: Signal<AxisScale>
 
   /**
    * Places the data along x. On categories, called with a datum's index, it

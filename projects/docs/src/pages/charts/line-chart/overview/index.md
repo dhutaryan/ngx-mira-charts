@@ -19,4 +19,4 @@ Lines take a `stackId` too, as [bars](/charts/bar-chart/stacked-bars) and [areas
 <mira-line dataKey="fromGrid" stackId="energy" stroke="#3b82f6" />
 ```
 
-A line for a total takes no `stackId`: in the stack, it would be drawn at the total plus the parts under it.
+A line for a total takes no `stackId`: in the stack, it would be drawn at the total plus the parts under it. A stack takes in only the lines measured on its side: lines measured on [a second y axis](/parts/cartesian/axes#a-second-y-axis), with `yAxis="right"`, stack apart from those on the left, even with the same `stackId`.

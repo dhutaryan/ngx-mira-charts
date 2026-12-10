@@ -12,7 +12,12 @@ import {
 import { MiraChartLayer, MiraLayerContent } from '../chart-layer'
 import { tickValueFormat } from '../utils/format'
 import type { AxisScale } from '../utils/scale'
-import { DEFAULT_TICK_COUNT, MiraCartesianContext } from './cartesian-context'
+import {
+  DEFAULT_TICK_COUNT,
+  MiraCartesianContext,
+  TICK_PADDING,
+  TICK_SIZE,
+} from './cartesian-context'
 
 /**
  * The axis under the plot. On categories, as by default, a tick per datum,
@@ -21,7 +26,8 @@ import { DEFAULT_TICK_COUNT, MiraCartesianContext } from './cartesian-context'
  * to the highest, with ticks at round values or at the `ticks` given, read as
  * numbers in the app's locale (`LOCALE_ID`), or as `tickFormat` writes them.
  * Its line runs at zero, where values rise and fall from; the ticks and
- * labels stay under the plot, clear of values below zero.
+ * labels stay under the plot, clear of values below zero. A chart takes one
+ * x axis: a second one throws.
  *
  * @example
  * ```html
@@ -49,8 +55,8 @@ import { DEFAULT_TICK_COUNT, MiraCartesianContext } from './cartesian-context'
           <svg:g
             [attr.transform]="'translate(' + tick.offset + ',' + bottom() + ')'"
           >
-            <svg:line y2="6" />
-            <svg:text y="9" dy="0.71em" text-anchor="middle">
+            <svg:line [attr.y2]="tickEnd" />
+            <svg:text dy="0.71em" text-anchor="middle" [attr.y]="labelStart">
               {{ tick.label }}
             </svg:text>
           </svg:g>
@@ -127,6 +133,12 @@ export class MiraXAxis extends MiraChartLayer {
   readonly height = input(30, { transform: numberAttribute })
 
   protected readonly chart = inject(MiraCartesianContext)
+
+  // How far down from the bottom of the plot, where they hang, a tick ends,
+  // and its label starts.
+  protected readonly tickEnd = TICK_SIZE
+  protected readonly labelStart = TICK_SIZE + TICK_PADDING
+
   // Where the ticks and labels hang from: the bottom of the plot.
   protected readonly bottom = computed(
     () => this.chart.plot().top + this.chart.plot().height,

@@ -164,6 +164,37 @@ describe('MiraArea', () => {
     )
   })
 
+  it('draws on the right y scale with yAxis="right", and fills and fades to its zero there', async () => {
+    // The balance reaches below zero on the left, which puts zero a third of
+    // the way up on both sides.
+    const rendered = await render(
+      `
+        <mira-area dataKey="balance" />
+        <mira-area dataKey="price" yAxis="right" gradient />
+      `,
+      [
+        { balance: -150, price: 0.31 },
+        { balance: 300, price: 0.24 },
+        { balance: 120, price: 0.27 },
+      ],
+    )
+    const { chart, svg } = rendered
+    const y = chart.rightYScale()
+    const prices = [0.31, 0.24, 0.27].map((price, index) => ({
+      x: chart.positions()[index]!,
+      y: y(price),
+    }))
+    const [, curve] = Array.from(svg.querySelectorAll('path.mira-area-curve'))
+    const gradient = svg.querySelector('linearGradient')
+    // 0.31, the value farthest from zero.
+    const reach = y(0) - y(0.31)
+
+    expect(curve.getAttribute('d')).toBe(linePath(prices, 'linear'))
+    expect(fillsOf(svg)[1]).toBe(areaPath(onBase(prices, y(0)), 'linear'))
+    expect(Number(gradient?.getAttribute('y1'))).toBeCloseTo(y(0) - reach, 6)
+    expect(Number(gradient?.getAttribute('y2'))).toBeCloseTo(y(0) + reach, 6)
+  })
+
   it('breaks where a datum has no number to plot: none, null, NaN or text', async () => {
     const rendered = await render('<mira-area dataKey="solar" />', [
       { solar: 3 },

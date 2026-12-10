@@ -9,12 +9,16 @@ import {
   translation,
 } from '../../../spec-helpers/chart'
 
-// The axis's line, and each of its ticks with its label.
-function axisOf(svg: SVGSVGElement): {
+// The line of the axis drawn `index`th, the first by default, and each of
+// its ticks with its label.
+function axisOf(
+  svg: SVGSVGElement,
+  index = 0,
+): {
   line: Element | null
   ticks: Array<{ x: number; y: number; label: string | undefined }>
 } {
-  const axis = svg.querySelector('g.mira-y-axis')
+  const axis = svg.querySelectorAll('g.mira-y-axis').item(index)
 
   return {
     line: axis?.querySelector(':scope > line') ?? null,
@@ -78,6 +82,42 @@ describe('MiraYAxis', () => {
     )
   })
 
+  // Text in a page that runs right to left anchors its start on the right:
+  // the labels would cross the line, into the plot.
+  it('keeps its labels outside its line in a page that runs right to left', async () => {
+    const { svg } = await render(
+      '<mira-y-axis /><mira-y-axis position="right" />',
+      day,
+      'direction: rtl',
+    )
+    const [left, right] = Array.from(
+      svg.querySelectorAll('g.mira-y-axis'),
+      (axis) =>
+        axis.querySelector<SVGTextElement>(':scope > g text')!.getBBox(),
+    )
+
+    // In the tick's own place, where the axis' line runs at 0.
+    expect(left.x + left.width).toBeLessThanOrEqual(-6)
+    expect(right.x).toBeGreaterThanOrEqual(6)
+  })
+
+  it('marks zero alone with values that are all zero', async () => {
+    expect(await labels([{ solar: 0 }, { solar: 0 }])).toEqual(['0'])
+  })
+
+  it('shows only its line without data', async () => {
+    const { chart, svg } = await render(undefined, [])
+    const { left, top, height } = chart.plot()
+
+    expect(numbersOf(axisOf(svg).line, ['x1', 'x2', 'y1', 'y2'])).toEqual([
+      left,
+      left,
+      top,
+      top + height,
+    ])
+    expect(axisOf(svg).ticks).toEqual([])
+  })
+
   it('draws each tick 6px left, with its value right-aligned left of it', async () => {
     const { svg } = await render()
     const tick = svg.querySelector('g.mira-y-axis > g')
@@ -87,6 +127,136 @@ describe('MiraYAxis', () => {
     expect(Number(tick?.querySelector('text')?.getAttribute('x'))).toBe(-9)
     // Down by about half the height of a capital: centered on the tick.
     expect(tick?.querySelector('text')?.getAttribute('dy')).toBe('0.32em')
+  })
+
+  describe('on the right', () => {
+    // A home's usage of energy in kWh on the left, and the price of a kWh in
+    // € on the right, unless `priceAxis` puts it on the left too.
+    function renderBoth({
+      right = '<mira-y-axis position="right" [tickFormat]="euros" />',
+      priceAxis = 'right',
+      priceHidden = false,
+    } = {}): Promise<RenderedChart> {
+      return renderChart(
+        `
+          <mira-line-chart [data]="data" [width]="400" [height]="200">
+            <mira-y-axis />
+            ${right}
+            <mira-line dataKey="usage" />
+            <mira-line
+              dataKey="price"
+              [yAxis]="priceAxis"
+              [hidden]="priceHidden"
+            />
+          </mira-line-chart>
+        `,
+        {
+          data: [
+            { usage: 410, price: 0.31 },
+            { usage: 380, price: 0.24 },
+          ],
+          priceAxis,
+          priceHidden,
+          euros: (value: number) => `€${value.toFixed(2)}`,
+        },
+      )
+    }
+
+    it('draws its line down the right of the plot with position="right"', async () => {
+      const { chart, svg } = await renderBoth()
+      const { left, width, top, height } = chart.plot()
+
+      expect(numbersOf(axisOf(svg, 1).line, ['x1', 'x2', 'y1', 'y2'])).toEqual([
+        left + width,
+        left + width,
+        top,
+        top + height,
+      ])
+    })
+
+    it('marks each tick of the right y scale with a tick and its value, the left axis those of the left one', async () => {
+      const { chart, svg } = await renderBoth()
+      const { left, width } = chart.plot()
+
+      expect(axisOf(svg, 0).ticks).toEqual(
+        chart.yScale().ticks.map(({ value, offset }) => ({
+          x: left,
+          y: offset,
+          label: String(value),
+        })),
+      )
+      expect(axisOf(svg, 1).ticks).toEqual(
+        chart.rightYScale().ticks.map(({ value, offset }) => ({
+          x: left + width,
+          y: offset,
+          label: `€${value.toFixed(2)}`,
+        })),
+      )
+    })
+
+    it('draws each tick 6px right, with its value left-aligned right of it', async () => {
+      const { svg } = await renderBoth()
+      const tick = svg.querySelectorAll('g.mira-y-axis > g').item(0)
+      const rightTick = svg
+        .querySelectorAll('g.mira-y-axis')
+        .item(1)
+        .querySelector(':scope > g')
+
+      // The left axis' ticks stay as they are.
+      expect(tick.querySelector('line')?.getAttribute('x2')).toBe('-6')
+      expect(rightTick?.querySelector('line')?.getAttribute('x2')).toBe('6')
+      expect(
+        rightTick?.querySelector('text')?.getAttribute('text-anchor'),
+      ).toBe('start')
+      expect(Number(rightTick?.querySelector('text')?.getAttribute('x'))).toBe(
+        9,
+      )
+      expect(rightTick?.querySelector('text')?.getAttribute('dy')).toBe(
+        '0.32em',
+      )
+    })
+
+    // Rather than made-up values, such as 0 to 1, beside the left's.
+    it('shows only its line while the series on its side are all hidden', async () => {
+      const { chart, svg } = await renderBoth({ priceHidden: true })
+      const { left, width, top, height } = chart.plot()
+
+      expect(numbersOf(axisOf(svg, 1).line, ['x1', 'x2', 'y1', 'y2'])).toEqual([
+        left + width,
+        left + width,
+        top,
+        top + height,
+      ])
+      expect(axisOf(svg, 1).ticks).toEqual([])
+      expect(axisOf(svg, 0).ticks.map(({ label }) => label)).toEqual([
+        '0',
+        '100',
+        '200',
+        '300',
+        '400',
+        '500',
+      ])
+    })
+
+    it('marks the left y scale with no series of its own', async () => {
+      const { svg } = await renderBoth({
+        right: '<mira-y-axis position="right" />',
+        priceAxis: 'left',
+      })
+      const [leftTicks, rightTicks] = [0, 1].map((index) =>
+        axisOf(svg, index).ticks.map(({ y, label }) => ({ y, label })),
+      )
+
+      expect(rightTicks).toEqual(leftTicks)
+      expect(rightTicks.map(({ label }) => label)).toEqual([
+        '0',
+        '100',
+        '200',
+        '300',
+        '400',
+        '500',
+      ])
+    })
   })
 
   it('writes its values with as many decimals as the step between them has', async () => {
