@@ -1,10 +1,10 @@
 > In a pie chart, it shows the name under the pointer and a row for each pie: [In a pie chart](/parts/general/tooltip#in-a-pie-chart).
 
-`<mira-tooltip>` shows the values at the datum under the pointer, in a box beside it: the datum's label along x, then a row for each visible series with a value there, in the order the series are written. Each row shows the series' own value, in a stack too, not the stack's sum. A row has the series' color, its name and the value, as a number in the app's locale (`LOCALE_ID`), with three decimals at most, or three digits of its own below 1: 0.0004 rather than 0. Where no visible series has a value, it doesn't show. Write it anywhere in the chart.
+`<mira-tooltip>` shows the values at the datum under the pointer, in a box beside it: the datum's label, then a row for each visible series with a value there, in the order the series are written. Each row shows the series' own value, in a stack too, not the stack's sum. A row has the series' color, its name and the value, as a number in the app's locale (`LOCALE_ID`), with three decimals at most, or three digits of its own below 1: 0.0004 rather than 0. Where no visible series has a value, it doesn't show. Write it anywhere in the chart.
 
-The label is the one the x axis gives the datum: its value under the axis' `dataKey`. In a chart without an x axis, or with one without a `dataKey`, it's the datum's index; a box of your own can show something else. On a [number axis](/parts/cartesian/axes#numbers-along-x), it's the value as the axis' `labelFormat` writes it, or else its `tickFormat`, or else as a number in the app's locale, as a row's value is.
+The label is the one the x axis gives the datum: its value under the axis' `dataKey`, or in a [horizontal bar chart](/charts/bar-chart/horizontal-bars), the one the y axis gives it. In a chart without an x axis, or with one without a `dataKey`, it's the datum's index; a box of your own can show something else. On a [number axis](/parts/cartesian/axes#numbers-along-x), it's the value as the axis' `labelFormat` writes it, or else its `tickFormat`, or else as a number in the app's locale, as a row's value is.
 
-The box goes beside the datum, past the edge of its band in a bar chart, so it doesn't cover what the pointer is on, and it follows the pointer up and down. It goes right of the datum and below the pointer where it fits, on the other side where it doesn't, and where it fits on neither, it's pressed onto the plot, over the datum. A box bigger than the plot starts at its edge and runs past it.
+The box goes beside the datum, past the edge of its band in a bar chart, so it doesn't cover what the pointer is on, and it follows the pointer up and down. It goes right of the datum and below the pointer where it fits, on the other side where it doesn't, and where it fits on neither, it's pressed onto the plot, over the datum. In a [horizontal bar chart](/charts/bar-chart/horizontal-bars), the other way round: it goes below the datum's band, or above it, and follows the pointer left and right. A box bigger than the plot starts at its edge and runs past it.
 
 Point at the charts to see it. Both plot the same sunny day at a home with solar panels, in kW.
 
@@ -37,7 +37,7 @@ Write a template inside the tooltip, an `<ng-template miraTooltipContent>`, and 
 The template's context is typed, so a misspelt field fails the build under `strictTemplates`, which new Angular projects turn on:
 
 - `let-items`: a `TooltipItem` for each visible series with a value at the datum, with its `name`, `dataKey`, `color` and `value`. A `color` from the [palette](/theming#series-colors) is a `var()`: use it in CSS;
-- `let-label="label"`: the datum's label along x;
+- `let-label="label"`: the datum's label;
 - `let-datum="datum"` and `let-index="index"`: the datum itself, and its index in the data. The datum is typed as any row: read a field of yours as `$any(datum).solar`, or in a method that knows your row's type.
 
 The values come as numbers, for you to format: here with Angular's `number` pipe and a unit.
@@ -73,4 +73,4 @@ export class AppTooltip {}
 </mira-line-chart>
 ```
 
-HTML in a chart, whatever isn't drawn in its svg, is laid over the svg, in the svg's px, and lets the pointer through to it. So a component of your own can show anything there: inject `MiraCartesianContext`, and `active()` gives you the datum under the pointer, with its index, its x as `position` and its label, or null while the pointer is off the plot. In a pie chart, inject `MiraPieContext`: its `active()` gives the datum whose slice is under the pointer, with its name and the middle of its slice. It's stacked within the chart: a `z-index` in it doesn't lift it over the page around, so a menu that has to show over the page is better in a popover or an overlay. To draw in the svg itself, write a [layer of your own](/parts/cartesian/layers).
+HTML in a chart, whatever isn't drawn in its svg, is laid over the svg, in the svg's px, and lets the pointer through to it. So a component of your own can show anything there: inject `MiraCartesianContext`, and `active()` gives you the datum under the pointer, with its index, its x as `position`, its y in a horizontal bar chart, and its label, or null while the pointer is off the plot. In a pie chart, inject `MiraPieContext`: its `active()` gives the datum whose slice is under the pointer, with its name and the middle of its slice. It's stacked within the chart: a `z-index` in it doesn't lift it over the page around, so a menu that has to show over the page is better in a popover or an overlay. To draw in the svg itself, write a [layer of your own](/parts/cartesian/layers).

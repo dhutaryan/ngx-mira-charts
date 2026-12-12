@@ -1,6 +1,7 @@
 import { LOCALE_ID, signal } from '@angular/core'
 import { TestBed } from '@angular/core/testing'
 
+import { MiraBarChart } from '../bar-chart/bar-chart'
 import { MiraLineChart } from '../line-chart/line-chart'
 
 import {
@@ -546,6 +547,69 @@ describe('MiraTooltip', () => {
       const place = placeOf(shownTooltip(rendered))
 
       expect(place.left).toBe(306 - TOOLTIP_GAP - place.width)
+    })
+
+    describe('in a horizontal bar chart', () => {
+      // A plot from 10 to 380 across and from 10 to 310 down: a band 100px
+      // tall for each datum, the second from 110 to 210, the last from 210
+      // to 310.
+      function renderAcross(): Promise<RenderedChart> {
+        return renderChart(
+          `
+            <mira-bar-chart horizontal [data]="data" [width]="400" [height]="320">
+              <mira-bar dataKey="solar" />
+              <mira-tooltip />
+            </mira-bar-chart>
+          `,
+          { data: [{ solar: 3 }, { solar: 8 }, { solar: 5 }] },
+        )
+      }
+
+      it("goes below the datum's band, and right of the pointer", async () => {
+        const rendered = await renderAcross()
+
+        await pointAt(rendered, 100, 150)
+
+        const place = placeOf(shownTooltip(rendered))
+
+        expect({ left: place.left, top: place.top }).toEqual({
+          left: 100 + TOOLTIP_GAP,
+          top: 210 + TOOLTIP_GAP,
+        })
+      })
+
+      it("goes above the datum's band where it doesn't fit below it, and left of the pointer where it doesn't fit right of it", async () => {
+        const rendered = await renderAcross()
+
+        await pointAt(rendered, 370, 260)
+
+        const place = placeOf(shownTooltip(rendered))
+
+        expect({ left: place.left, top: place.top }).toEqual({
+          left: 370 - TOOLTIP_GAP - place.width,
+          top: 210 - TOOLTIP_GAP - place.height,
+        })
+      })
+
+      it('follows the pointer left and right, and keeps what it goes beside as the pointer moves along the band', async () => {
+        const rendered = await renderAcross()
+        const source = rendered.fixture.debugElement
+          .query((debug) => debug.componentInstance instanceof MiraBarChart)
+          .injector.get(TooltipSource)
+
+        await pointAt(rendered, 100, 150)
+
+        const anchor = source.anchor()
+
+        await pointAt(rendered, 100, 180)
+
+        expect(source.anchor()).toBe(anchor)
+
+        await pointAt(rendered, 150, 180)
+
+        expect(placeOf(shownTooltip(rendered)).left).toBe(150 + TOOLTIP_GAP)
+        expect(placeOf(shownTooltip(rendered)).top).toBe(210 + TOOLTIP_GAP)
+      })
     })
 
     it('follows the pointer up and down, and stays put as it moves along the datum', async () => {

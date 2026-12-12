@@ -270,21 +270,21 @@ export function categoryScale(
 }
 
 /**
- * The index of the position nearest `x`, the first one on a tie; null where
- * there's none. The positions may come in any order, as data along a number
- * axis may, and a null one is passed over.
+ * The index of the position nearest `offset`, along either axis, the first
+ * one on a tie; null where there's none. The positions may come in any
+ * order, as data along a number axis may, and a null one is passed over.
  *
  * @internal
  */
 export function nearestIndex(
   positions: ReadonlyArray<number | null>,
-  x: number,
+  offset: number,
 ): number | null {
   const nearest = positions.reduce<{ index: number; distance: number } | null>(
     (found, position, index) => {
       if (position === null) return found
 
-      const distance = Math.abs(position - x)
+      const distance = Math.abs(position - offset)
 
       return found === null || distance < found.distance
         ? { index, distance }

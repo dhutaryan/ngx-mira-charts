@@ -10,12 +10,13 @@ import {
 } from '@angular/core'
 
 import { MiraChartLayer, MiraLayerContent } from '../chart-layer'
-import { tickValueFormat } from '../utils/format'
+import { labelTicks } from '../utils/format'
 import type { AxisScale } from '../utils/scale'
 import {
+  AXIS_FONT_SIZE,
   DEFAULT_TICK_COUNT,
+  LABEL_OFFSET,
   MiraCartesianContext,
-  TICK_PADDING,
   TICK_SIZE,
 } from './cartesian-context'
 
@@ -28,6 +29,12 @@ import {
  * Its line runs at zero, where values rise and fall from; the ticks and
  * labels stay under the plot, clear of values below zero. A chart takes one
  * x axis: a second one throws.
+ *
+ * In a horizontal bar chart, it marks the values instead, as a y axis does:
+ * about `tickCount` round values from zero, read as numbers in the app's
+ * locale, or as `tickFormat` writes them, and its line runs along the bottom
+ * of the plot. Its `type`, `dataKey`, `ticks` and `labelFormat` count for
+ * nothing there.
  *
  * @example
  * ```html
@@ -66,7 +73,7 @@ import {
   `,
   styles: `
     .mira-x-axis {
-      font-size: 12px;
+      font-size: ${AXIS_FONT_SIZE}px;
     }
 
     line {
@@ -82,20 +89,24 @@ export class MiraXAxis extends MiraChartLayer {
   /**
    * The key of each datum's category, or of its value on a number axis: a
    * number, or a date, as its time in ms. Without one, the data's indexes.
+   * In a horizontal bar chart, where the x axis marks the values, it counts
+   * for nothing: the y axis' `dataKey` labels the data.
    */
   readonly dataKey = input<string>()
 
   /**
    * What the axis lays out: categories, a place per datum, by default, or
    * numbers, each datum at its value. A chart with a band per datum, such as
-   * the bar chart, takes categories only.
+   * the bar chart, takes categories only. In a horizontal bar chart, the axis
+   * marks the values, whatever its type.
    */
   readonly type = input<AxisScale['type']>('category')
 
   /**
    * On a number axis, the values to put ticks at, numbers or dates: those
    * outside the data's lowest and highest value are left out. Unset, about
-   * `tickCount` round values.
+   * `tickCount` round values. In a horizontal bar chart, they count for
+   * nothing: the axis takes round values there.
    */
   readonly ticks = input<
     readonly number[] | undefined,
@@ -106,7 +117,8 @@ export class MiraXAxis extends MiraChartLayer {
    * On a number axis without `ticks`, about how many ticks to show, 5 by
    * default: round values, 1, 2 or 5 times a power of ten apart, within the
    * data's lowest and highest value, so it may show a few more or a few
-   * fewer.
+   * fewer. In a horizontal bar chart, about how many to show along the
+   * values, from zero, rounded out to round ticks as a y axis' are.
    */
   readonly tickCount = input(DEFAULT_TICK_COUNT, {
     transform: numberAttribute,
@@ -117,7 +129,8 @@ export class MiraXAxis extends MiraChartLayer {
    * time in ms too, as `Intl.DateTimeFormat`'s `format` takes it. It labels
    * the ticks, and each datum unless `labelFormat` does. Unset, a number in
    * the app's locale: at a tick, with as many decimals as the ticks have; at
-   * a datum, with three at most, or below 1, three digits of its own.
+   * a datum, with three at most, or below 1, three digits of its own. In a
+   * horizontal bar chart, it labels the ticks of the values.
    */
   readonly tickFormat = input<(value: number) => string>()
 
@@ -125,7 +138,9 @@ export class MiraXAxis extends MiraChartLayer {
    * On a number axis, writes each datum's value as its label:
    * `(value) => string`. The labels title the tooltip, and parts of your own
    * read them from the chart's `labels`. Unset, `tickFormat` writes them. Give
-   * it a finer format than the ticks', as a day under ticks a month apart.
+   * it a finer format than the ticks', as a day under ticks a month apart. In
+   * a horizontal bar chart, it counts for nothing: the y axis' `dataKey`
+   * labels the data there.
    */
   readonly labelFormat = input<(value: number) => string>()
 
@@ -137,39 +152,41 @@ export class MiraXAxis extends MiraChartLayer {
   // How far down from the bottom of the plot, where they hang, a tick ends,
   // and its label starts.
   protected readonly tickEnd = TICK_SIZE
-  protected readonly labelStart = TICK_SIZE + TICK_PADDING
+  protected readonly labelStart = LABEL_OFFSET
 
   // Where the ticks and labels hang from: the bottom of the plot.
   protected readonly bottom = computed(
     () => this.chart.plot().top + this.chart.plot().height,
   )
 
-  // Where the axis line runs: at zero, kept on the plot.
+  // Where the axis line runs: at zero, kept on the plot; in a horizontal
+  // chart, where the y scale lays the data out and the axis marks the
+  // values, along the bottom of the plot.
   protected readonly baseline = computed(() => {
-    const zero = this.chart.yScale()(0)
+    const yScale = this.chart.yScale()
+
+    if (yScale.type === 'category') return this.bottom()
+
+    const zero = yScale(0)
 
     return Math.min(this.bottom(), Math.max(this.chart.plot().top, zero))
   })
 
   // The x scale's ticks, labelled. On categories, a tick at each datum, its
   // value the datum's index, with the datum's label: the chart makes the
-  // labels from the `dataKey` of its x axis. On a number axis, its values, as
-  // `tickFormat` writes them, or as numbers in the app's locale. The ticks
-  // are keyed by their value, not by their label, which can repeat, nor by
-  // their place in the list, which shifts once some are left out.
-  protected readonly labelledTicks = computed(() => {
-    const { type, ticks } = this.chart.xScale()
-
-    if (type === 'category') {
-      const labels = this.chart.labels()
-
-      return ticks.map((tick) => ({ ...tick, label: labels[tick.value] }))
-    }
-
-    const format = this.tickFormat() ?? tickValueFormat(ticks, this.#locale)
-
-    return ticks.map((tick) => ({ ...tick, label: format(tick.value) }))
-  })
+  // labels from the `dataKey` of its x axis. On a number axis, and in a
+  // horizontal chart, its values, as `tickFormat` writes them, or as numbers
+  // in the app's locale. The ticks are keyed by their value, not by their
+  // label, which can repeat, nor by their place in the list, which shifts
+  // once some are left out.
+  protected readonly labelledTicks = computed(() =>
+    labelTicks(
+      this.chart.xScale(),
+      this.chart.labels(),
+      this.tickFormat(),
+      this.#locale,
+    ),
+  )
 
   readonly #locale = inject(LOCALE_ID)
 }

@@ -31,6 +31,7 @@ import {
 import { AverageLine } from './average-line'
 import { CardTooltip } from './card-tooltip'
 import { ComboCharts } from './combo-charts'
+import { HorizontalBars } from './horizontal-bars'
 import { NumberAxisCases } from './number-axis-cases'
 
 type Visits = {
@@ -348,6 +349,7 @@ function randomValue(): number {
     NgTemplateOutlet,
     NumberAxisCases,
     ComboCharts,
+    HorizontalBars,
   ],
   templateUrl: './app.html',
   styleUrl: './app.scss',

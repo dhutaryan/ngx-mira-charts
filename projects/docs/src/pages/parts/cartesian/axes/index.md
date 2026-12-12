@@ -4,7 +4,9 @@
 
 `<mira-y-axis>` runs left of the plot, or right of it with `position="right"`, for [a second y axis](/parts/cartesian/axes#a-second-y-axis). It fits the values of the series measured on its side that aren't [hidden](/parts/general/legend#hiding-a-series), and zero, rounded out to round ticks, and prints them as numbers in the app's locale (`LOCALE_ID`), or as its [`tickFormat`](/parts/cartesian/axes#formats) writes them. Without values to show, as while its series are all hidden, it shows only its line, and with values that are all zero, zero alone.
 
-An axis takes room from the plot: `height` under it for the x axis, 30px by default, and `width` beside it for a y axis, 60px by default. All take their color from `--mira-axis-color`. A chart takes one x axis, and one y axis on each side: a second one of a kind throws.
+In a [horizontal bar chart](/charts/bar-chart/horizontal-bars), the axes trade roles: the y axis labels the data, by its `dataKey`, with its line at zero on the left, or along the plot's right edge on the right, and the x axis marks the values, with its line at the bottom.
+
+An axis takes room from the plot: `height` under it for the x axis, 30px by default, and `width` beside it for a y axis, 60px by default, or in a horizontal bar chart, as much as its [labels](/charts/bar-chart/horizontal-bars#long-labels) take, up to a third of the chart's width. All take their color from `--mira-axis-color`. A chart takes one x axis, and one y axis on each side: a second one of a kind throws.
 
 ## Ticks
 

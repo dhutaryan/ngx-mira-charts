@@ -52,15 +52,18 @@ describe('MiraCursor', () => {
     const { top, height } = rendered.chart.plot()
     const x = rendered.chart.positions()[1]!
 
+    const line = rendered.svg.querySelector('line.mira-cursor')
+
     expect(cursorOf(rendered.svg).length).toBe(1)
-    expect(
-      numbersOf(rendered.svg.querySelector('line.mira-cursor'), [
-        'x1',
-        'x2',
-        'y1',
-        'y2',
-      ]),
-    ).toEqual([x, x, top, top + height])
+    expect(numbersOf(line, ['x1', 'x2', 'y1', 'y2'])).toEqual([
+      x,
+      x,
+      top,
+      top + height,
+    ])
+    // A hairline, of the svg's own width.
+    expect(line?.getAttribute('stroke-width')).toBeNull()
+    expect(line?.classList.contains('mira-cursor-band')).toBeFalse()
   })
 
   it('covers the band of the datum under the pointer, in a chart with bands', async () => {
@@ -72,15 +75,46 @@ describe('MiraCursor', () => {
     const bandwidth = (rendered.chart as MiraBarChart).bandwidth()
     const x = rendered.chart.positions()[1]!
 
+    // A line down the middle of the band, as thick as the band, with a class
+    // of its own, apart from the line's.
+    expect(cursorOf(rendered.svg).length).toBe(1)
+    expect(rendered.svg.querySelector('.mira-cursor')).toBeNull()
+    expect(
+      numbersOf(rendered.svg.querySelector('line.mira-cursor-band'), [
+        'x1',
+        'x2',
+        'y1',
+        'y2',
+        'stroke-width',
+      ]),
+    ).toEqual([x, x, top, top + height, bandwidth])
+  })
+
+  it('covers the band across the plot in a horizontal bar chart', async () => {
+    // A plot from 10 to 380 across and from 10 to 190 down: a band 60px
+    // tall for each datum, the second from 70 to 130.
+    const rendered = await renderChart(
+      `
+        <mira-bar-chart horizontal [data]="day" [width]="400" [height]="200">
+          <mira-cursor />
+          <mira-bar dataKey="solar" />
+        </mira-bar-chart>
+      `,
+      { day },
+    )
+
+    await pointAt(rendered, 200, 128)
+
     expect(cursorOf(rendered.svg).length).toBe(1)
     expect(
-      numbersOf(rendered.svg.querySelector('rect.mira-cursor-band'), [
-        'x',
-        'y',
-        'width',
-        'height',
+      numbersOf(rendered.svg.querySelector('line.mira-cursor-band'), [
+        'x1',
+        'x2',
+        'y1',
+        'y2',
+        'stroke-width',
       ]),
-    ).toEqual([x - bandwidth / 2, top, bandwidth, height])
+    ).toEqual([10, 380, 100, 100, 60])
   })
 
   it('follows the pointer to another datum, and goes once it leaves', async () => {
@@ -112,6 +146,16 @@ describe('MiraCursor', () => {
     })
   }
 
+  it('keeps the ends of its band square with the plot, whatever caps the page gives lines', async () => {
+    const rendered = await render('bar', 'stroke-linecap: round')
+
+    await pointAt(rendered, 200, 100)
+
+    expect(styleOf(rendered.svg, 'line.mira-cursor-band').strokeLinecap).toBe(
+      'butt',
+    )
+  })
+
   it('draws its line in --mira-cursor-color', async () => {
     const rendered = await render('line', '--mira-cursor-color: rgb(1, 2, 3)')
 
@@ -127,10 +171,10 @@ describe('MiraCursor', () => {
 
     await pointAt(rendered, 200, 100)
 
-    const band = styleOf(rendered.svg, 'rect.mira-cursor-band')
+    const band = styleOf(rendered.svg, 'line.mira-cursor-band')
 
-    expect(band.fill).toBe('rgb(1, 2, 3)')
-    expect(band.fillOpacity).toBe('0.25')
+    expect(band.stroke).toBe('rgb(1, 2, 3)')
+    expect(band.strokeOpacity).toBe('0.25')
   })
 
   for (const [scheme, color] of [
@@ -150,7 +194,7 @@ describe('MiraCursor', () => {
 
       await pointAt(rendered, 200, 100)
 
-      expect(styleOf(rendered.svg, 'rect.mira-cursor-band').fill).toBe(color)
+      expect(styleOf(rendered.svg, 'line.mira-cursor-band').stroke).toBe(color)
     })
   }
 })

@@ -452,3 +452,8 @@ export function translation(element: Element): { x: number; y: number } {
 export function numbersOf(element: Element | null, names: string[]): number[] {
   return names.map((name) => Number(element?.getAttribute(name)))
 }
+
+/** The values of a scale's ticks. */
+export function tickValues(ticks: ReadonlyArray<{ value: number }>): number[] {
+  return ticks.map((tick) => tick.value)
+}

@@ -1154,4 +1154,34 @@ describe('MiraLine', () => {
       expect(chart.series()[0].displayName()).toBe('solar')
     })
   })
+
+  it('throws in a horizontal bar chart, hidden too', async () => {
+    spyOn(console, 'error')
+
+    await expectAsync(
+      renderChart(`
+        <mira-bar-chart horizontal [data]="[{ solar: 2 }]">
+          <mira-bar dataKey="solar" />
+          <mira-line dataKey="solar" [hidden]="true" />
+        </mira-bar-chart>
+      `),
+    ).toBeRejectedWithError(
+      'A horizontal <mira-bar-chart> takes series that lie across, such as <mira-bar>: a line or an area lays its data out along x.',
+    )
+  })
+
+  it('throws in a horizontal bar chart, which lays its data out down y', async () => {
+    const report = spyOn(console, 'error')
+
+    await expectAsync(
+      renderChart(`
+        <mira-bar-chart horizontal [data]="[{ solar: 2 }]">
+          <mira-line dataKey="solar" />
+        </mira-bar-chart>
+      `),
+    ).toBeRejectedWithError(
+      'A horizontal <mira-bar-chart> takes series that lie across, such as <mira-bar>: a line or an area lays its data out along x.',
+    )
+    expect(report).toHaveBeenCalled()
+  })
 })

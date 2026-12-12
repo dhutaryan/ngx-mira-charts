@@ -23,7 +23,8 @@ export type TooltipDatum = {
 /**
  * What a tooltip's box goes beside, in px within the chart's svg: the box
  * keeps clear of `left` to `right` along x, and of `top` to `bottom` along y.
- * A point has the same two of each; the band of a datum, a width along x.
+ * A point has the same two of each; the band of a datum, a width along x,
+ * or a height down y in a horizontal bar chart.
  *
  * @internal
  */

@@ -51,7 +51,8 @@ const DEFAULT_MARGIN: ChartMargin = { top: 10, right: 20, bottom: 10, left: 10 }
  * zero at the same height on both, an x scale that places the data, a label
  * for each datum, and the datum under the pointer. A kind of chart only says
  * how its data are laid out along x: a point per datum in a line chart and an
- * area chart, and a band per datum in a bar chart.
+ * area chart, and a band per datum in a bar chart, which can lay them down y
+ * instead, and place their values along x.
  *
  * Parts of your own, a layer (`MiraChartLayer`) that draws in the svg or a
  * component that shows something in HTML over it, inject
@@ -97,8 +98,8 @@ export abstract class MiraCartesianChart
   readonly plot = computed<PlotArea>(() => {
     const { width, height } = this.size()
     const margin = this.marginWithLegend(DEFAULT_MARGIN)
-    const left = margin.left + (this.leftYAxis()?.width() ?? 0)
-    const right = margin.right + (this.rightYAxis()?.width() ?? 0)
+    const left = margin.left + this.#yAxisRoom(this.leftYAxis())
+    const right = margin.right + this.#yAxisRoom(this.rightYAxis())
     const bottom = margin.bottom + (this.xAxis()?.height() ?? 0)
 
     return {
@@ -109,17 +110,27 @@ export abstract class MiraCartesianChart
     }
   })
 
-  readonly yScale = computed<AxisScale>(() => this.#yScaleOn('left'))
-  readonly rightYScale = computed<AxisScale>(() => this.#yScaleOn('right'))
+  readonly yScale = computed<AxisScale>(() =>
+    this.horizontal() ? this.#categoryScale() : this.#yScaleOn('left'),
+  )
+
+  readonly rightYScale = computed<AxisScale>(() =>
+    this.horizontal() ? this.yScale() : this.#yScaleOn('right'),
+  )
 
   readonly xScale = computed<AxisScale>(() => {
     const { left, width } = this.plot()
     const range: Extent = [left, left + width]
+
+    if (this.horizontal()) {
+      const { domain, ticks } = this.#xNice()
+
+      return numberScale(domain, range, ticks)
+    }
+
     const axis = this.xAxis()
 
-    if (axis?.type() !== 'number') {
-      return categoryScale(this.data().length, range, this.categoryLayout)
-    }
+    if (axis?.type() !== 'number') return this.#categoryScale()
 
     if (this.categoryLayout === 'bands') {
       throw new Error(
@@ -141,7 +152,7 @@ export abstract class MiraCartesianChart
   // the same ticks, leave the series where they are, and a move runs on.
   readonly positions = computed<ReadonlyArray<number | null>>(
     () => {
-      const scale = this.xScale()
+      const scale = this.dataScale()
 
       return scale.type === 'category'
         ? this.data().map((_, index) => scale(index))
@@ -150,12 +161,12 @@ export abstract class MiraCartesianChart
     { equal: samePositions },
   )
 
-  // The x axis marks its ticks with them on categories, and the tooltip
-  // titles its box with one.
+  // The axis that lays the data out marks its ticks with them on categories,
+  // and the tooltip titles its box with one.
   readonly labels = computed<readonly string[]>(() => {
     const axis = this.xAxis()
 
-    if (axis?.type() === 'number') {
+    if (!this.horizontal() && axis?.type() === 'number') {
       const format =
         axis.labelFormat() ?? axis.tickFormat() ?? this.#valueFormat
 
@@ -164,7 +175,12 @@ export abstract class MiraCartesianChart
       )
     }
 
-    const key = axis?.dataKey()
+    // In a horizontal chart, the y axes lay the data out, and either can
+    // label them: a right one alone, or a right one with a left one that
+    // has no key.
+    const key = this.horizontal()
+      ? (this.leftYAxis()?.dataKey() ?? this.rightYAxis()?.dataKey())
+      : axis?.dataKey()
 
     return this.data().map((datum, index) =>
       key === undefined ? String(index) : String(valueAt(datum, key) ?? ''),
@@ -185,7 +201,10 @@ export abstract class MiraCartesianChart
 
     if (!onPlot) return null
 
-    return nearestIndex(this.#findablePositions(), pointer.x)
+    return nearestIndex(
+      this.#findablePositions(),
+      this.horizontal() ? pointer.y : pointer.x,
+    )
   })
 
   readonly active = computed<ActiveDatum | null>(() => {
@@ -204,15 +223,15 @@ export abstract class MiraCartesianChart
 
   readonly series = contentChildren(MiraSeries)
 
-  // The y axis fits their values, the bars share their bands, and the tooltip
-  // shows them.
+  // The scales of the values fit their values, the bars share their bands,
+  // and the tooltip shows them.
   readonly visibleSeries = computed<readonly MiraSeries[]>(() =>
     this.series().filter((series) => !series.hidden()),
   )
 
   // Worked out once for every visible series, stacked or not, each side's
-  // apart, so that a stack takes in no series of the other side: the y
-  // scales fit them, and each series draws its own. The map goes in the
+  // apart, so that a stack takes in no series of the other side: the scales
+  // of the values fit them, and each series draws its own. The map goes in the
   // order the series are written, both sides together.
   readonly spans = computed<
     ReadonlyMap<MiraSeries, ReadonlyArray<Span | null>>
@@ -270,10 +289,26 @@ export abstract class MiraCartesianChart
   )
 
   /**
-   * How the kind of chart lays its data out along x: a point per datum, as a
-   * line chart does, or a band per datum, as a bar chart does.
+   * How the kind of chart lays its data out, along x, or down y in a
+   * horizontal chart: a point per datum, as a line chart does, or a band per
+   * datum, as a bar chart does.
    */
   protected abstract readonly categoryLayout: CategoryLayout
+
+  /**
+   * Whether the kind of chart lays its data out down y, the first datum at
+   * the top, and places their values along x: a bar chart does with
+   * `horizontal`. Every other kind lays them out along x.
+   */
+  protected readonly horizontal: Signal<boolean> = signal(false).asReadonly()
+
+  /**
+   * The scale that lays the data out: the x scale, or in a horizontal chart,
+   * the y scale.
+   */
+  protected readonly dataScale = computed<AxisScale>(() =>
+    this.horizontal() ? this.yScale() : this.xScale(),
+  )
 
   /** The chart's axes, if it has them: the plot leaves room for them. */
   protected readonly xAxes = contentChildren(MiraXAxis, { descendants: false })
@@ -304,14 +339,15 @@ export abstract class MiraCartesianChart
   )
 
   // The move the series make to where the chart's latest values put them. A
-  // new one starts whenever the spans, the positions along x, a y scale or
-  // the size change: what each series works its points out from, so the series
+  // new one starts whenever the spans, the positions of the data, a y scale,
+  // the x scale in a horizontal chart, or the size change: what each series works its points out from, so the series
   // all start it as their points change. Only a change of the spans, the
   // values and the series drawn, takes time, at the size the chart had.
   // Anything else puts the series straight in place, along with the axes: the
-  // first render, another size, and the chart laid out again, as its legend
-  // takes its room after the first render, or a margin or the ticks change;
-  // and on the server, where nothing plays. How long a move takes is read as
+  // first render, another size, the chart turned, laying its data out the
+  // other way, along with new values too, and the chart laid out again, as
+  // its legend takes its room after the first render, or a margin or the
+  // ticks change; and on the server, where nothing plays. How long a move takes is read as
   // it plays.
   protected readonly move: Signal<ChartMove> = linkedSignal({
     source: () => ({
@@ -319,13 +355,19 @@ export abstract class MiraCartesianChart
       positions: this.positions(),
       yScale: this.yScale(),
       rightYScale: this.rightYScale(),
+      // The scale of the values in a horizontal chart. Elsewhere the
+      // positions follow the x scale, and keep the series where they are
+      // as new ticks come with the same places.
+      xScale: this.horizontal() ? this.xScale() : null,
       size: this.size(),
+      horizontal: this.horizontal(),
     }),
     computation: (source, previous): ChartMove => ({
       timed:
         this.canAnimate(previous) &&
         previous.source.spans !== source.spans &&
-        previous.source.size === source.size,
+        previous.source.size === source.size &&
+        previous.source.horizontal === source.horizontal,
     }),
   })
 
@@ -375,14 +417,49 @@ export abstract class MiraCartesianChart
     ]
   })
 
-  // Where the pointer finds each datum along x: at its position, and on a
-  // number axis only where a visible series has a value at it, as a datum
-  // measured for another series has nothing to show. On categories each
-  // datum is a place on the axis, shown with a value or not.
+  // The data's places by category: their points or their bands across the
+  // plot, or in a horizontal chart, down it from its top.
+  readonly #categoryScale = computed<AxisScale>(() => {
+    const { left, top, width, height } = this.plot()
+    const range: Extent = this.horizontal()
+      ? [top, top + height]
+      : [left, left + width]
+
+    return categoryScale(this.data().length, range, this.categoryLayout)
+  })
+
+  // In a horizontal chart, the values' round ticks along x, by the x axis'
+  // tickCount, and the values rounded out to them, by the rules of a y axis
+  // with nothing on the other side. Every series lies across, measured on
+  // that one scale: one that can't, as a line, or one measured on the right
+  // throws, hidden too, or it would throw only once it's shown.
+  readonly #xNice = computed<LinearTicks>(() => {
+    if (this.series().some((series) => !series.liesAcross)) {
+      throw new Error(
+        'A horizontal <mira-bar-chart> takes series that lie across, such as <mira-bar>: a line or an area lays its data out along x.',
+      )
+    }
+
+    if (this.series().some((series) => series.yAxis() === 'right')) {
+      throw new Error(
+        'A horizontal <mira-bar-chart> measures every series along x, on one scale: give its series no yAxis="right".',
+      )
+    }
+
+    const count = this.xAxis()?.tickCount() ?? DEFAULT_TICK_COUNT
+
+    return zeroAlignedTicks(this.#valueExtentOn('left'), null, count, count)
+      .left
+  })
+
+  // Where the pointer finds each datum, along x or down y: at its position,
+  // and on a number axis only where a visible series has a value at it, as a
+  // datum measured for another series has nothing to show. On categories
+  // each datum is a place on the axis, shown with a value or not.
   readonly #findablePositions = computed<ReadonlyArray<number | null>>(() => {
     const positions = this.positions()
 
-    if (this.xScale().type === 'category') return positions
+    if (this.dataScale().type === 'category') return positions
 
     const spans = [...this.spans().values()]
 
@@ -403,8 +480,8 @@ export abstract class MiraCartesianChart
     const leftCount = this.leftYAxis()?.tickCount()
     const rightCount = this.rightYAxis()?.tickCount()
     const { left, right } = zeroAlignedTicks(
-      this.#yExtentOn('left'),
-      this.#yExtentOn('right'),
+      this.#valueExtentOn('left'),
+      this.#valueExtentOn('right'),
       leftCount ?? rightCount ?? DEFAULT_TICK_COUNT,
       rightCount ?? leftCount ?? DEFAULT_TICK_COUNT,
     )
@@ -424,6 +501,16 @@ export abstract class MiraCartesianChart
     // browser only, as every hook after a render: on the server, the series
     // take the slots in the order they're written, as on a first render.
     afterRenderEffect(() => this.#drawnSlots.set(this.#paletteSlots()))
+  }
+
+  // The room a y axis takes beside the plot: as it marks values, or in a
+  // horizontal chart, as it labels the data. The chart picks, as it knows
+  // which way it lays its data out: the axis can't tell by its own scale,
+  // which is laid out on the plot this room makes.
+  #yAxisRoom(axis: MiraYAxis | undefined): number {
+    if (axis === undefined) return 0
+
+    return this.horizontal() ? axis.labelRoom() : axis.valueRoom()
   }
 
   // The y axis on a side, if there's one.
@@ -453,7 +540,7 @@ export abstract class MiraCartesianChart
   // them has a value. Their starts can't reach further: each is zero, or
   // another end. A series in a stack has a span without a value only where it
   // has a value elsewhere, and that span rests on another end, or on zero.
-  #yExtentOn(side: YAxisPosition): Extent | null {
+  #valueExtentOn(side: YAxisPosition): Extent | null {
     const ends = [...this.spans()]
       .filter(([series]) => series.yAxis() === side)
       .flatMap(([, spans]) =>

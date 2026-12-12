@@ -9,6 +9,7 @@ import {
   nextFrame,
   pointAt,
   renderChart,
+  tickValues,
 } from '../../../spec-helpers/chart'
 import type { MiraCartesianContext } from './cartesian-context'
 import type { YAxisPosition } from './y-axis'
@@ -20,11 +21,6 @@ import type { YAxisPosition } from './y-axis'
 // The svg's width and height, as it draws at them.
 function sizeOf(svg: SVGSVGElement): [string | null, string | null] {
   return [svg.getAttribute('width'), svg.getAttribute('height')]
-}
-
-// The values of a scale's ticks.
-function tickValues(ticks: ReadonlyArray<{ value: number }>): number[] {
-  return ticks.map((tick) => tick.value)
 }
 
 describe('MiraCartesianChart', () => {

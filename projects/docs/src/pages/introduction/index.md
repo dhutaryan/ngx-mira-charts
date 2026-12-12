@@ -21,7 +21,7 @@ It's deliberately focused: a few kinds of chart, drawn in SVG. If you need many 
 ## At a glance
 
 - 📈 [Line charts](/charts/line-chart/overview): straight or smooth lines, with a dot on each value
-- 📊 [Bar charts](/charts/bar-chart/overview): one series, or several side by side
+- 📊 [Bar charts](/charts/bar-chart/overview): one series, or several side by side, standing up or [lying across](/charts/bar-chart/horizontal-bars)
 - ⛰️ [Area charts](/charts/area-chart/overview): filled to zero, with a gradient if you like, and lines among them
 - 🥧 [Pie charts](/charts/pie-chart/overview): a slice per datum, in a pie, a donut or rings
 - 🥞 Stacks: [bars](/charts/bar-chart/stacked-bars), [areas](/charts/area-chart/stacked-areas) or [lines](/charts/line-chart/overview#stacked-lines) that share a `stackId` stand on each other, above zero and below
@@ -37,7 +37,7 @@ It's deliberately focused: a few kinds of chart, drawn in SVG. If you need many 
 - 🖥️ [Server rendering](/sizing#before-its-measured): a chart draws at a set size until the browser can measure it
 - 🎞️ [Animations](/animations): lines draw in, areas open, bars grow and pies sweep in as they come, and series and slices move to their new values; off with one input, and nothing moves for readers who ask for reduced motion
 
-Not here yet: stacks that add up to 100%, horizontal bars and keyboard access to the data. The plan is in the [issues](https://github.com/dhutaryan/ngx-mira-charts/issues).
+Not here yet: stacks that add up to 100% and keyboard access to the data. The plan is in the [issues](https://github.com/dhutaryan/ngx-mira-charts/issues).
 
 ## A quick taste
 

@@ -15,8 +15,10 @@ import { MiraCartesianContext } from './cartesian-context'
  * Grid lines across the plot: across at the ticks of the left y scale, or of
  * the right one while the left side has no values other than zero, and down
  * at the ticks of the x scale, at each datum on categories, and on a number
- * axis at its round values or the ticks it's given. Write it before the
- * series, so they're drawn over it.
+ * axis at its round values or the ticks it's given. In a horizontal bar
+ * chart, where the y scale lays the data out, across at each datum, and down
+ * at the round values along x. Write it before the series, so they're drawn
+ * over it.
  *
  * @example
  * ```html
@@ -84,7 +86,8 @@ export class MiraCartesianGrid extends MiraChartLayer {
   // Where the lines across run: at the left y scale's ticks, or at the right
   // one's while the left side has no values other than zero. A side with
   // values other than zero has two ticks or more; one with zeros only, a
-  // tick at zero alone, and one without values, none.
+  // tick at zero alone, and one without values, none. In a horizontal chart
+  // they're a tick at each datum, and the right scale is the same one.
   protected readonly acrossTicks = computed(() => {
     const { ticks } = this.chart.yScale()
 

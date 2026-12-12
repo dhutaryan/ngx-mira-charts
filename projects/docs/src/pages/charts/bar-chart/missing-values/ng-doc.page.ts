@@ -7,7 +7,7 @@ const BarMissingValuesPage: NgDocPage = {
   title: 'Missing values',
   mdFile: './index.md',
   category: BarChart,
-  order: 4,
+  order: 5,
   demos: { BarGapsDemo },
 }
 

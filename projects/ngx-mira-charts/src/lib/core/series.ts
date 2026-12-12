@@ -19,14 +19,16 @@ export type LegendIcon = 'circle' | 'line' | 'square'
  * A layer that plots the values under a key of the chart's data: a line,
  * bars or an area. The chart fits a y scale on each side to the values of
  * the series measured on that side, `yAxis`, that aren't hidden, whatever
- * kind they are, stacked where they share a `stackId`.
+ * kind they are, stacked where they share a `stackId`; a horizontal bar
+ * chart fits its x scale to them all.
  *
  * A series extends this class, and provides itself under it as well as under
  * `MiraChartLayer`. It also implements `ownColor`, the color it's given, if
  * any, and `color`, the color it's drawn in: that one, or else its own entry
  * of `MiraCartesianContext.palette`. It draws its values where the chart puts
  * them, its own entry of `MiraCartesianContext.spans`, placed by its
- * `yScale`, so it stacks along with the rest when it's given a `stackId`.
+ * `valueScale`, so it stacks along with the rest when it's given a
+ * `stackId`.
  */
 @Directive()
 export abstract class MiraSeries extends MiraChartLayer {
@@ -61,7 +63,9 @@ export abstract class MiraSeries extends MiraChartLayer {
    * position="right">` marks, as for a measure of another size than the
    * series on the left, such as a price beside amounts of energy. The series
    * on each side make that side's y scale, the chart's `yScale` or
-   * `rightYScale`, and stack only with the series on their own side.
+   * `rightYScale`, and stack only with the series on their own side. A
+   * horizontal bar chart measures every series along x, on one scale: there,
+   * `'right'` throws.
    */
   readonly yAxis = input<YAxisPosition>('left')
 
@@ -90,6 +94,15 @@ export abstract class MiraSeries extends MiraChartLayer {
   readonly legendIcon: LegendIcon = 'circle'
 
   /**
+   * Whether the series can lie across a horizontal bar chart, with its
+   * values along x, as bars do. A horizontal bar chart with a series that
+   * can't, as a line or an area, hidden or shown, throws. A series of your own
+   * that can draws its values by `valueScale` there, along x, and says so by
+   * overriding the field: `override readonly liesAcross = true`.
+   */
+  readonly liesAcross: boolean = false
+
+  /**
    * The color the series is given, if it is: a line's `stroke`, a bar's
    * `fill`, and an area's `stroke`, the color of its line. Without one, or
    * with `''`, the series takes a color from the chart's palette; with one,
@@ -109,14 +122,27 @@ export abstract class MiraSeries extends MiraChartLayer {
   abstract readonly color: Signal<string>
 
   /**
-   * The y scale that places the series' values, and the zero they rest on:
-   * the chart's `yScale` on the left, and its `rightYScale` with
-   * `yAxis="right"`. Named apart from the chart's `yScale`, which is the
-   * left one's only.
+   * Whether the series is in a horizontal bar chart, which lays its data out
+   * down y and places their values along x: its y scale is then the one of
+   * categories.
    */
-  protected readonly valueScale = computed<AxisScale>(() =>
-    this.yAxis() === 'right' ? this.#chart.rightYScale() : this.#chart.yScale(),
+  protected readonly horizontal = computed(
+    () => this.#chart.yScale().type === 'category',
   )
+
+  /**
+   * The scale that places the series' values, and the zero they rest on:
+   * the chart's `yScale` on the left, and its `rightYScale` with
+   * `yAxis="right"`; in a horizontal bar chart, its `xScale`. Named apart
+   * from the chart's `yScale`, which is the left one's only.
+   */
+  protected readonly valueScale = computed<AxisScale>(() => {
+    if (this.horizontal()) return this.#chart.xScale()
+
+    return this.yAxis() === 'right'
+      ? this.#chart.rightYScale()
+      : this.#chart.yScale()
+  })
 
   readonly #chart = inject(MiraCartesianContext)
 }

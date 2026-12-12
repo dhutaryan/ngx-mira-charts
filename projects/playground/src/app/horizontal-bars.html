@@ -1,0 +1,122 @@
+<p>
+  With horizontal, a bar chart lays its data out down the y axis, the first
+  datum at the top, and their values along x. The y axis labels the data by its
+  dataKey, taking as much room as its widest label, up to a third of the chart.
+  Each chart here gives both axes the dataKey: the one that holds the data
+  counts, so the button turns them with one binding.
+</p>
+
+<button type="button" (click)="horizontal.set(!horizontal())">
+  bars: {{ horizontal() ? 'across' : 'up' }}
+</button>
+
+<div class="cases">
+  <figure>
+    <figcaption>
+      1. A year's use of each appliance, in kWh. The names are long, so the bars
+      lie across; the x axis asks for 3 ticks, as 5 run into each other in a
+      chart this narrow (#27). The dashed line, a layer of the playground's own,
+      marks the average along the values
+    </figcaption>
+    <mira-bar-chart
+      [horizontal]="horizontal()"
+      [data]="appliances"
+      [height]="260"
+    >
+      <mira-cartesian-grid strokeDasharray="3 3" />
+      <mira-cursor />
+      <mira-x-axis dataKey="appliance" [tickCount]="3" />
+      <mira-y-axis dataKey="appliance" />
+      <mira-bar dataKey="usage" fill="#3b82f6" />
+      <app-average-line dataKey="usage" />
+      <mira-tooltip />
+    </mira-bar-chart>
+  </figure>
+
+  <figure>
+    <figcaption>
+      2. A name longer than a third of the chart is cut short with an ellipsis;
+      the pointer shows it whole on the axis, and the tooltip too
+    </figcaption>
+    <mira-bar-chart [horizontal]="horizontal()" [data]="pool" [height]="260">
+      <mira-cartesian-grid strokeDasharray="3 3" />
+      <mira-cursor />
+      <mira-x-axis dataKey="appliance" [tickCount]="3" />
+      <mira-y-axis dataKey="appliance" />
+      <mira-bar dataKey="usage" fill="#3b82f6" />
+      <mira-tooltip />
+    </mira-bar-chart>
+  </figure>
+
+  <figure>
+    <figcaption>
+      3. Solar (orange) and usage (blue) by month, side by side: the first
+      series written at the top of each band, as in the legend
+    </figcaption>
+    <mira-bar-chart [horizontal]="horizontal()" [data]="months" [height]="260">
+      <mira-cartesian-grid strokeDasharray="3 3" />
+      <mira-cursor />
+      <mira-x-axis dataKey="month" />
+      <mira-y-axis dataKey="month" />
+      <mira-bar dataKey="solar" fill="#d97706" />
+      <mira-bar dataKey="usage" fill="#3b82f6" />
+      <mira-legend position="right" />
+      <mira-tooltip />
+    </mira-bar-chart>
+  </figure>
+
+  <figure>
+    <figcaption>
+      4. The usage by where it came from, stacked: the panels' own (orange),
+      then the grid (blue), running from zero to the right
+    </figcaption>
+    <mira-bar-chart [horizontal]="horizontal()" [data]="months" [height]="260">
+      <mira-cartesian-grid strokeDasharray="3 3" />
+      <mira-cursor />
+      <mira-x-axis dataKey="month" />
+      <mira-y-axis dataKey="month" />
+      <mira-bar
+        dataKey="ownSolar"
+        name="own solar"
+        stackId="usage"
+        fill="#d97706"
+      />
+      <mira-bar dataKey="grid" stackId="usage" fill="#3b82f6" />
+      <mira-tooltip />
+    </mira-bar-chart>
+  </figure>
+
+  <figure>
+    <figcaption>
+      5. The balance, usage less solar (pink): below zero, to the left. The y
+      axis' line runs at zero, its labels stay beside the plot
+    </figcaption>
+    <mira-bar-chart [horizontal]="horizontal()" [data]="months" [height]="260">
+      <mira-cartesian-grid strokeDasharray="3 3" />
+      <mira-cursor />
+      <mira-x-axis dataKey="month" />
+      <mira-y-axis dataKey="month" />
+      <mira-bar dataKey="balance" fill="#db2777" />
+      <mira-tooltip />
+    </mira-bar-chart>
+  </figure>
+
+  <figure>
+    <figcaption>
+      6. A y axis 70px wide, its width given: the names that don't fit are cut
+      short, across; up, the axis marks the values in its 70px
+    </figcaption>
+    <mira-bar-chart
+      [horizontal]="horizontal()"
+      [data]="appliances"
+      [height]="260"
+    >
+      <mira-cartesian-grid strokeDasharray="3 3" />
+      <mira-cursor />
+      <mira-x-axis dataKey="appliance" [tickCount]="3" />
+      <mira-y-axis dataKey="appliance" width="70" />
+      <mira-bar dataKey="usage" fill="#3b82f6" />
+      <mira-tooltip />
+    </mira-bar-chart>
+  </figure>
+</div>

@@ -1,10 +1,53 @@
-import type { Tick } from './scale'
-import { tickValueFormat, valueFormat } from './format'
+import { type AxisScale, type Tick, categoryScale, numberScale } from './scale'
+import { labelTicks, tickValueFormat, valueFormat } from './format'
 
 // Ticks at these values: where they are doesn't change how they read.
 function ticksAt(...values: number[]): Tick[] {
   return values.map((value) => ({ value, offset: 0 }))
 }
+
+describe('labelTicks', () => {
+  const labels = ['Heat pump', 'Car', '1000']
+
+  // A scale of 3 categories, and one of numbers from 0 to 1000.
+  const categories: AxisScale = categoryScale(3, [0, 300], 'bands')
+  const numbers: AxisScale = numberScale([0, 1000], [0, 300], [0, 500, 1000])
+
+  it('labels a tick of categories with the label of its datum, as it is', () => {
+    expect(
+      labelTicks(categories, labels, (value) => `#${value}`, 'en').map(
+        ({ label }) => label,
+      ),
+    ).toEqual(['Heat pump', 'Car', '1000'])
+  })
+
+  it('labels a tick of numbers as the format writes its value', () => {
+    expect(
+      labelTicks(numbers, labels, (value) => `${value} kWh`, 'en').map(
+        ({ label }) => label,
+      ),
+    ).toEqual(['0 kWh', '500 kWh', '1000 kWh'])
+  })
+
+  it('labels a tick of numbers in the locale without a format', () => {
+    expect(
+      labelTicks(numbers, labels, undefined, 'de').map(({ label }) => label),
+    ).toEqual(['0', '500', '1.000'])
+  })
+
+  it('keeps each tick where the scale puts it', () => {
+    expect(
+      labelTicks(numbers, labels, undefined, 'en').map(({ value, offset }) => [
+        value,
+        offset,
+      ]),
+    ).toEqual([
+      [0, 0],
+      [500, 150],
+      [1000, 300],
+    ])
+  })
+})
 
 describe('tickValueFormat', () => {
   it('gives as many decimals as the ticks have', () => {

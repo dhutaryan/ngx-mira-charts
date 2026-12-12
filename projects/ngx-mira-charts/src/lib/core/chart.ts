@@ -13,7 +13,6 @@ import {
   contentChildren,
   inject,
   input,
-  numberAttribute,
   signal,
   viewChild,
 } from '@angular/core'
@@ -26,6 +25,7 @@ import {
 } from './legend-source'
 import { CHART_THEME } from './theme'
 import type { ChartDatum, ChartMargin, ChartSize } from './types'
+import { optionalNumber } from './utils/input'
 import type { Point } from './utils/path'
 import { millisecondsOf } from './utils/tween'
 
@@ -451,14 +451,4 @@ export abstract class MiraChart implements LegendSource {
 
 function sameSize(a: ChartSize | null, b: ChartSize | null): boolean {
   return a?.width === b?.width && a?.height === b?.height
-}
-
-// Takes `width="640"` as well as `[width]="640"`, and no value at all. A value
-// that isn't a number, like `width="auto"`, counts as none.
-function optionalNumber(value: unknown): number | undefined {
-  if (value == null || value === '') return undefined
-
-  const number = numberAttribute(value)
-
-  return Number.isNaN(number) ? undefined : number
 }

@@ -3,7 +3,9 @@ import type { SliceAngles } from './pie'
 
 /**
  * A point a series draws: where it is; for an area or a bar, `base`, the y
- * it reaches to from there; and for a bar, `width`, from `x` on.
+ * it reaches to from there; and for a bar, `width`, from `x` on. A bar lying
+ * across, in a horizontal chart, takes the same turned over: its `x` and
+ * `width` run down the bands, and its `y` and `base` along the values.
  *
  * @internal
  */

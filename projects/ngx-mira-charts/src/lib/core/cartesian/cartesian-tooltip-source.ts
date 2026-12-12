@@ -13,7 +13,9 @@ import { MiraCartesianContext } from './cartesian-context'
  * What a chart with an x and a y axis tells its tooltip: the datum under the
  * pointer and the value of each visible series there; the box goes beside
  * the datum along x, past the edge of its band in a chart with bands, and
- * beside the pointer along y, on the plot.
+ * beside the pointer along y, on the plot. In a horizontal bar chart, the
+ * other way round: beside the datum's band along y, and beside the pointer
+ * along x.
  *
  * @internal
  */
@@ -48,22 +50,37 @@ export class CartesianTooltipSource implements TooltipSource {
 
   readonly anchor = computed<TooltipAnchor | null>(() => {
     const active = this.#chart.active()
-    const y = this.#pointerY()
+    const pointer = this.#pointerAlongValues()
 
-    if (active === null || y === null) return null
+    if (active === null || pointer === null) return null
 
-    // From the datum's x to the edge of its band, where it has one.
+    // From the datum's place to the edges of its band, where it has one.
     const half = (this.#chart.bandwidth?.() ?? 0) / 2
-    const { position } = active
+    const start = active.position - half
+    const end = active.position + half
 
-    return { left: position - half, right: position + half, top: y, bottom: y }
+    return this.#horizontal()
+      ? { left: pointer, right: pointer, top: start, bottom: end }
+      : { left: start, right: end, top: pointer, bottom: pointer }
   })
 
   readonly bounds = computed(() => this.#chart.plot())
 
   readonly #chart = inject(MiraCartesianContext)
 
-  // The pointer's height: a move along x within the datum leaves it as it
-  // is, and the box where it is.
-  readonly #pointerY = computed(() => this.#chart.pointer()?.y ?? null)
+  // Whether the chart is horizontal, laying its data out down y.
+  readonly #horizontal = computed(
+    () => this.#chart.yScale().type === 'category',
+  )
+
+  // Where the pointer is along the axis of the values: its height, or in a
+  // horizontal chart, its x. A move along the data within the datum leaves
+  // it as it is, and the box where it is.
+  readonly #pointerAlongValues = computed(() => {
+    const pointer = this.#chart.pointer()
+
+    if (pointer === null) return null
+
+    return this.#horizontal() ? pointer.x : pointer.y
+  })
 }

@@ -59,8 +59,8 @@ export type TooltipContext = {
    */
   readonly $implicit: readonly TooltipItem[]
   /**
-   * The datum's label along x, or in a pie chart its name: the title of the
-   * tooltip's own box.
+   * The datum's label, as the chart's `labels` has it, or in a pie chart its
+   * name: the title of the tooltip's own box.
    */
   readonly label: string
   /**
@@ -111,10 +111,10 @@ export class MiraTooltipContent {
 
 /**
  * Shows the values at the datum under the pointer, in a box beside it: the
- * datum's label along x, then a row for each visible series with a value
- * there, in the order the series are written. In a pie chart, the name of the
- * slice under the pointer, then a row for each pie with a slice for it, in
- * the order the pies are written. A row has its color, the series' or the
+ * datum's label, then a row for each visible series with a value there, in
+ * the order the series are written. In a pie chart, the name of the slice
+ * under the pointer, then a row for each pie with a slice for it, in the
+ * order the pies are written. A row has its color, the series' or the
  * datum's, its name and the value, as a number in the app's locale
  * (`LOCALE_ID`), with three decimals at most, or three digits of its own below
  * 1: 0.0004 rather than 0. Where there's no value, the tooltip doesn't show.
@@ -122,7 +122,10 @@ export class MiraTooltipContent {
  * The box goes past the datum, or past the edge of its band in a chart with
  * bands: on its right where it fits, else on its left. It follows the pointer
  * up and down: below it where it fits, else above. Where it fits on neither
- * side, it's pressed onto the plot, over the datum.
+ * side, it's pressed onto the plot, over the datum. In a horizontal bar
+ * chart, the other way round: below the datum's band where it fits, else
+ * above it, and it follows the pointer left and right, right of it where it
+ * fits, else left of it.
  *
  * In a pie chart, it goes beside the pie, on the side of the slice under the
  * pointer, so it doesn't cover the pie: on the pie's right for a slice in its

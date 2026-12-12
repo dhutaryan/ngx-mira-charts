@@ -1,4 +1,4 @@
-`<mira-bar-chart>` plots its data over categories along x, a band per datum. Each `<mira-bar>` in it is a series: a bar in each band, from zero to the value under its `dataKey`. The cursor marks the whole band under the pointer. With more than one `<mira-bar>`, the bars of each band stand side by side: see [Grouped bars](/charts/bar-chart/grouped-bars).
+`<mira-bar-chart>` plots its data over categories along x, a band per datum. Each `<mira-bar>` in it is a series: a bar in each band, from zero to the value under its `dataKey`. The cursor marks the whole band under the pointer. With more than one `<mira-bar>`, the bars of each band stand side by side: see [Grouped bars](/charts/bar-chart/grouped-bars). With `horizontal`, the bands go down the y axis and the bars lie across: see [Horizontal bars](/charts/bar-chart/horizontal-bars).
 
 The demos on these pages follow a year at a home with solar panels, in kWh. Here the amber bars are what the panels made each month.
 

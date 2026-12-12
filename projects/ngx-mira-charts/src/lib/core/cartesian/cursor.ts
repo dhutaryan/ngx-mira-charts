@@ -9,27 +9,22 @@ import {
 import { MiraChartLayer, MiraLayerContent } from '../chart-layer'
 import { MiraCartesianContext } from './cartesian-context'
 
-// What the cursor draws. A type of its own, so the template can't take a
-// field of one shape for the other.
-type CursorShape =
-  | {
-      readonly kind: 'line'
-      readonly x: number
-      readonly top: number
-      readonly bottom: number
-    }
-  | {
-      readonly kind: 'band'
-      readonly x: number
-      readonly y: number
-      readonly width: number
-      readonly height: number
-    }
+// The line the cursor draws through the datum under the pointer, from edge
+// to edge of the plot, and how thick it is: as thick as the datum's band,
+// which it covers, in a chart with bands, or else a hairline.
+type CursorLine = {
+  readonly x1: number
+  readonly y1: number
+  readonly x2: number
+  readonly y2: number
+  readonly thickness: number | null
+}
 
 /**
  * Marks the datum under the pointer across the plot: a vertical line at its
- * x, or its whole band in a chart with bands, such as the bar chart. Write it
- * after the grid and before the series, so it's drawn between them.
+ * x, or its whole band in a chart with bands, such as the bar chart, lying
+ * across the plot in a horizontal bar chart. Write it after the grid and
+ * before the series, so it's drawn between them.
  *
  * @example
  * ```html
@@ -49,61 +44,55 @@ type CursorShape =
   ],
   template: `
     <ng-template miraLayerContent>
-      @if (shape(); as shape) {
-        @if (shape.kind === 'band') {
-          <svg:rect
-            class="mira-cursor-band"
-            [attr.x]="shape.x"
-            [attr.y]="shape.y"
-            [attr.width]="shape.width"
-            [attr.height]="shape.height"
-          />
-        } @else {
-          <svg:line
-            class="mira-cursor"
-            [attr.x1]="shape.x"
-            [attr.x2]="shape.x"
-            [attr.y1]="shape.top"
-            [attr.y2]="shape.bottom"
-          />
-        }
+      @if (line(); as line) {
+        <svg:line
+          [class.mira-cursor]="line.thickness === null"
+          [class.mira-cursor-band]="line.thickness !== null"
+          [attr.x1]="line.x1"
+          [attr.x2]="line.x2"
+          [attr.y1]="line.y1"
+          [attr.y2]="line.y2"
+          [attr.stroke-width]="line.thickness"
+        />
       }
     </ng-template>
   `,
   styles: `
-    /* The pointer goes through, to whatever is drawn under the cursor. */
+    /* The pointer goes through, to whatever is drawn under the cursor. Its
+       ends are square with the plot's edges, whatever caps the page gives
+       lines: a band's would reach past them by half its width. A line and a
+       band each have a class of their own, so a rule for one leaves the
+       other as it is. */
     .mira-cursor,
     .mira-cursor-band {
       pointer-events: none;
-    }
-
-    .mira-cursor {
       stroke: var(--_mira-cursor-color);
+      stroke-linecap: butt;
     }
 
-    /* The line's color, faint: the grid shows through, and it doesn't vie
-       with the bars. */
+    /* A band, the line as thick as the band, in its color, faint: the grid
+       shows through, and it doesn't vie with the bars. */
     .mira-cursor-band {
-      fill: var(--_mira-cursor-color);
-      fill-opacity: 0.25;
+      stroke-opacity: 0.25;
     }
   `,
 })
 export class MiraCursor extends MiraChartLayer {
-  // What to draw while the pointer is on the plot: the datum's band where the
-  // chart has bands, a line at its x where each datum is a point.
-  protected readonly shape = computed<CursorShape | null>(() => {
+  // What to draw while the pointer is on the plot: a line through the datum,
+  // down the plot, or in a horizontal chart, where the data go down y,
+  // across it.
+  protected readonly line = computed<CursorLine | null>(() => {
     const active = this.#chart.active()
 
     if (active === null) return null
 
-    const { position: x } = active
-    const { top, height } = this.#chart.plot()
-    const bandwidth = this.#chart.bandwidth?.()
+    const { position } = active
+    const { left, top, width, height } = this.#chart.plot()
+    const thickness = this.#chart.bandwidth?.() ?? null
 
-    return bandwidth === undefined
-      ? { kind: 'line', x, top, bottom: top + height }
-      : { kind: 'band', x: x - bandwidth / 2, y: top, width: bandwidth, height }
+    return this.#chart.yScale().type === 'category'
+      ? { x1: left, x2: left + width, y1: position, y2: position, thickness }
+      : { x1: position, x2: position, y1: top, y2: top + height, thickness }
   })
 
   readonly #chart = inject(MiraCartesianContext)

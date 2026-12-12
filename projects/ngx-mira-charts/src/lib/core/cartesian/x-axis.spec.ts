@@ -464,4 +464,92 @@ describe('MiraXAxis', () => {
       expect(styleOf(svg, 'g.mira-x-axis text').fill).toBe(color)
     })
   }
+
+  describe('in a horizontal bar chart', () => {
+    const appliances = [
+      { appliance: 'Heat pump', usage: 43 },
+      { appliance: 'Car', usage: 87 },
+      { appliance: 'Fridge', usage: 60 },
+    ]
+
+    // Renders `axis` in a 400 by 200 horizontal bar chart of `data`: a plot
+    // from 10 to 380 across and from 10 to 160 down, over the x axis.
+    function renderAcross(
+      axis = '<mira-x-axis />',
+      data: object[] = appliances,
+    ): Promise<RenderedChart> {
+      return renderChart(
+        `
+          <mira-bar-chart horizontal [data]="data" [width]="400" [height]="200">
+            ${axis}
+            <mira-bar dataKey="usage" />
+          </mira-bar-chart>
+        `,
+        { data, kwh: (value: number) => `${value} kWh` },
+      )
+    }
+
+    it('marks the values with round ticks from zero, read as numbers, under the plot', async () => {
+      const { chart, svg } = await renderAcross()
+      const x = chart.xScale()
+
+      expect(axisOf(svg).ticks).toEqual(
+        [0, 20, 40, 60, 80, 100].map((value) => ({
+          x: x(value),
+          y: 160,
+          label: String(value),
+        })),
+      )
+    })
+
+    it('writes its values as tickFormat writes them', async () => {
+      const { svg } = await renderAcross('<mira-x-axis [tickFormat]="kwh" />')
+
+      expect(axisOf(svg).ticks.map(({ label }) => label)).toEqual([
+        '0 kWh',
+        '20 kWh',
+        '40 kWh',
+        '60 kWh',
+        '80 kWh',
+        '100 kWh',
+      ])
+    })
+
+    it('marks round values, whatever its type, its dataKey and the ticks it is given', async () => {
+      const { svg } = await renderAcross(
+        `
+          <mira-x-axis
+            type="number"
+            dataKey="usage"
+            [ticks]="[43, 87]"
+            [labelFormat]="kwh"
+          />
+        `,
+      )
+
+      expect(axisOf(svg).ticks.map(({ label }) => label)).toEqual([
+        '0',
+        '20',
+        '40',
+        '60',
+        '80',
+        '100',
+      ])
+    })
+
+    it('draws its line along the bottom of the plot, with values below zero too', async () => {
+      const { chart, svg } = await renderAcross(undefined, [
+        { appliance: 'Solar', usage: -35 },
+        { appliance: 'Car', usage: 87 },
+      ])
+      const { left, width } = chart.plot()
+
+      expect(numbersOf(axisOf(svg).line, ['x1', 'x2', 'y1', 'y2'])).toEqual([
+        left,
+        left + width,
+        160,
+        160,
+      ])
+    })
+  })
 })

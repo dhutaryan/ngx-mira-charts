@@ -1,4 +1,27 @@
-import type { Tick } from './scale'
+import type { AxisScale, Tick } from './scale'
+
+/**
+ * The ticks of an axis' scale, each with its label: on categories, the
+ * label of the datum at the tick, from `labels`, as it is; on numbers, the
+ * tick's value as `format` writes it, or else in the locale, with as many
+ * decimals as the ticks have.
+ *
+ * @internal
+ */
+export function labelTicks(
+  { type, ticks }: AxisScale,
+  labels: readonly string[],
+  format: ((value: number) => string) | undefined,
+  locale: string,
+): Array<Tick & { readonly label: string }> {
+  if (type === 'category') {
+    return ticks.map((tick) => ({ ...tick, label: labels[tick.value] }))
+  }
+
+  const write = format ?? tickValueFormat(ticks, locale)
+
+  return ticks.map((tick) => ({ ...tick, label: write(tick.value) }))
+}
 
 /**
  * Formats the values of an axis' ticks as numbers in the locale, with as

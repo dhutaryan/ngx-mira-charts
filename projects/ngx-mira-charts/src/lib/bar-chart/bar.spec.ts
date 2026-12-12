@@ -44,6 +44,51 @@ function slots(series: Rect[]): Array<{ x: number; width: number }> {
   return series.map(({ x, width }) => ({ x, width }))
 }
 
+// The rects of each series, as elements.
+function rectsIn(svg: SVGSVGElement): SVGRectElement[][] {
+  return Array.from(svg.querySelectorAll('g.mira-bar'), (group) =>
+    Array.from(group.querySelectorAll('rect')),
+  )
+}
+
+// What a rect plays in CSS, its growing, while it's under way.
+function growingOf(element: Element): Animation[] {
+  return element.getAnimations()
+}
+
+// Where the page paints a rect, its growing included, in the svg's px.
+function painted(
+  rendered: RenderedChart,
+  element: Element,
+): { top: number; bottom: number; left: number; right: number } {
+  const svg = rendered.svg.getBoundingClientRect()
+  const box = element.getBoundingClientRect()
+
+  return {
+    top: box.top - svg.top,
+    bottom: box.bottom - svg.top,
+    left: box.left - svg.left,
+    right: box.right - svg.left,
+  }
+}
+
+// Every growing rect paused at `time`.
+function pauseGrowing(rendered: RenderedChart, time: number): void {
+  for (const animation of rectsIn(rendered.svg).flat().flatMap(growingOf)) {
+    animation.pause()
+    animation.currentTime = time
+  }
+}
+
+// Every bar grown, which it has given up by the next frame.
+async function grown(rendered: RenderedChart): Promise<void> {
+  for (const element of rectsIn(rendered.svg).flat()) {
+    growingOf(element).forEach((animation) => animation.finish())
+  }
+
+  await nextFrame(rendered)
+}
+
 describe('MiraBar', () => {
   const year = [
     { month: 'Jan', solar: 10, usage: 30, wind: 5 },
@@ -722,46 +767,6 @@ describe('MiraBar', () => {
       }
     }
 
-    // The rects of each series, as elements.
-    function rectsIn(svg: SVGSVGElement): SVGRectElement[][] {
-      return Array.from(svg.querySelectorAll('g.mira-bar'), (group) =>
-        Array.from(group.querySelectorAll('rect')),
-      )
-    }
-
-    // What a rect plays in CSS, its growing, while it's under way.
-    function growingOf(element: Element): Animation[] {
-      return element.getAnimations()
-    }
-
-    // Where the page paints a rect, its growing included, in the svg's px.
-    function painted(
-      rendered: RenderedChart,
-      element: Element,
-    ): { top: number; bottom: number } {
-      const svg = rendered.svg.getBoundingClientRect()
-      const box = element.getBoundingClientRect()
-
-      return { top: box.top - svg.top, bottom: box.bottom - svg.top }
-    }
-
-    // Every growing rect paused at `time`.
-    function pauseGrowing(rendered: RenderedChart, time: number): void {
-      for (const animation of rectsIn(rendered.svg).flat().flatMap(growingOf)) {
-        animation.pause()
-        animation.currentTime = time
-      }
-    }
-
-    // Every bar grown, which it has given up by the next frame.
-    async function grown(rendered: RenderedChart): Promise<void> {
-      for (const element of rectsIn(rendered.svg).flat()) {
-        growingOf(element).forEach((animation) => animation.finish())
-      }
-
-      await nextFrame(rendered)
-    }
-
     it("grow from where they rest on the chart's first render, over --mira-animation-duration", async () => {
       const rendered = await renderGrowing()
       const [[bar]] = rectsIn(rendered.svg)
@@ -960,6 +965,231 @@ describe('MiraBar', () => {
     ).toBeRejectedWithError(
       '<mira-bar> must be inside a chart with bands, such as <mira-bar-chart>.',
     )
+  })
+
+  describe('lying across, in a horizontal chart', () => {
+    // Renders `content` in a 400 by 200 horizontal bar chart of `data`,
+    // whose moves and growing take `duration`: a plot from 10 to 380 across
+    // and from 10 to 190 down, a band 36px tall for each of the year's five
+    // months.
+    async function renderAcross(
+      content: string,
+      data: object[] = year,
+      duration = '0s',
+    ) {
+      const rows = signal<object[]>(data)
+      const horizontal = signal(true)
+      const rendered = await renderChart(
+        `
+          <mira-bar-chart
+            [horizontal]="horizontal()"
+            [data]="rows()"
+            [width]="400"
+            [height]="200"
+            [style.--mira-animation-duration]="duration"
+          >
+            ${content}
+          </mira-bar-chart>
+        `,
+        { rows, horizontal, duration },
+      )
+
+      return { ...rendered, rows, horizontal }
+    }
+
+    // Where a datum's band starts down the plot, how tall the bands are, and
+    // where the chart puts a value along x.
+    function across({ chart }: RenderedChart): {
+      top: (index: number) => number
+      bandwidth: number
+      x: (value: number) => number
+    } {
+      const bandwidth = (chart as MiraBarChart).bandwidth()
+      const ys = chart.positions()
+
+      return {
+        top: (index) => ys[index]! - bandwidth / 2,
+        bandwidth,
+        x: chart.xScale(),
+      }
+    }
+
+    it('draws a bar from zero across to each value, in the middle 80% of its band', async () => {
+      const rendered = await renderAcross('<mira-bar dataKey="solar" />')
+      const { top, bandwidth, x } = across(rendered)
+
+      expect(bars(rendered.svg)).toEqual([
+        year.map(({ solar }, index) =>
+          rect(
+            x(0),
+            top(index) + 0.1 * bandwidth,
+            x(solar) - x(0),
+            0.8 * bandwidth,
+          ),
+        ),
+      ])
+    })
+
+    it('draws a bar from zero to the left for a value below zero', async () => {
+      const rendered = await renderAcross('<mira-bar dataKey="solar" />', [
+        { solar: -30 },
+        { solar: 60 },
+      ])
+      const { x } = across(rendered)
+      const [[below, above]] = bars(rendered.svg)
+
+      expect({ x: below.x, width: below.width }).toEqual({
+        x: round(x(-30)),
+        width: round(x(0) - x(-30)),
+      })
+      expect({ x: above.x, width: above.width }).toEqual({
+        x: round(x(0)),
+        width: round(x(60) - x(0)),
+      })
+    })
+
+    it('shares the band with other bars, one under the other, the first at its top', async () => {
+      const rendered = await renderAcross(`
+        <mira-bar dataKey="solar" />
+        <mira-bar dataKey="usage" />
+      `)
+      const { top, bandwidth } = across(rendered)
+      const height = (0.8 * bandwidth - 4) / 2
+      const [solar, usage] = bars(rendered.svg)
+
+      expect(solar.map(({ y, height }) => ({ y, height }))).toEqual(
+        year.map((_, index) => ({
+          y: round(top(index) + 0.1 * bandwidth),
+          height: round(height),
+        })),
+      )
+      expect(usage.map(({ y }) => y)).toEqual(
+        year.map((_, index) =>
+          round(top(index) + 0.1 * bandwidth + height + 4),
+        ),
+      )
+    })
+
+    it('stacks from zero outward, each bar on the end of the one before it', async () => {
+      const rendered = await renderAcross(`
+        <mira-bar dataKey="solar" stackId="power" />
+        <mira-bar dataKey="usage" stackId="power" />
+      `)
+      const { top, bandwidth, x } = across(rendered)
+      const [, usage] = bars(rendered.svg)
+
+      expect(usage).toEqual(
+        year.map((row, index) =>
+          rect(
+            x(row.solar),
+            top(index) + 0.1 * bandwidth,
+            x(row.solar + row.usage) - x(row.solar),
+            0.8 * bandwidth,
+          ),
+        ),
+      )
+    })
+
+    it('grow across out of zero, to the right, and to the left for a value below it', async () => {
+      const rendered = await renderAcross(
+        `
+          <mira-bar dataKey="solar" />
+          <mira-bar dataKey="usage" />
+        `,
+        [
+          { solar: 10, usage: -5 },
+          { solar: 30, usage: 20 },
+        ],
+        '1000ms',
+      )
+      const [[bar], [below]] = rectsIn(rendered.svg)
+      const zero = rendered.chart.xScale()(0)
+
+      pauseGrowing(rendered, 500)
+
+      const width = Number(bar.getAttribute('width'))
+      const belowWidth = Number(below.getAttribute('width'))
+
+      expect(getComputedStyle(bar).transform).toBe('matrix(0.5, 0, 0, 1, 0, 0)')
+      expect(painted(rendered, bar).left).toBeCloseTo(zero, 3)
+      expect(painted(rendered, bar).right).toBeCloseTo(zero + width / 2, 3)
+      expect(painted(rendered, below).right).toBeCloseTo(zero, 3)
+      expect(painted(rendered, below).left).toBeCloseTo(
+        zero - belowWidth / 2,
+        3,
+      )
+    })
+
+    it('move across from where they were drawn to their new places', async () => {
+      const rendered = await renderAcross(
+        '<mira-bar dataKey="solar" />',
+        [{ solar: 10 }, { solar: 50 }],
+        '1000ms',
+      )
+
+      await grown(rendered)
+
+      const [from] = bars(rendered.svg)
+
+      rendered.rows.set([{ solar: 40 }, { solar: 20 }])
+      await rendered.fixture.whenStable()
+      await moveTo(rendered, 'end')
+
+      const [to] = bars(rendered.svg)
+
+      rendered.rows.set([{ solar: 10 }, { solar: 50 }])
+      await rendered.fixture.whenStable()
+      await moveTo(rendered, 'end')
+      rendered.rows.set([{ solar: 40 }, { solar: 20 }])
+      await rendered.fixture.whenStable()
+      await moveTo(rendered, 500)
+
+      // Halfway at half the duration: down their bands as they were, from
+      // zero halfway to their new ends.
+      expect(bars(rendered.svg)[0]).toEqual(
+        from.map((bar, index) =>
+          rect(bar.x, bar.y, (bar.width + to[index].width) / 2, bar.height),
+        ),
+      )
+    })
+
+    it('lie across at once as the chart turns horizontal, and stand up again as it turns back, without growing again', async () => {
+      const rendered = await renderAcross(
+        '<mira-bar dataKey="solar" />',
+        [{ solar: 10 }, { solar: 50 }],
+        '1000ms',
+      )
+
+      await grown(rendered)
+
+      const [lying] = bars(rendered.svg)
+      const [elements] = rectsIn(rendered.svg)
+
+      rendered.horizontal.set(false)
+      await rendered.fixture.whenStable()
+
+      const [standing] = bars(rendered.svg)
+
+      expect(standing.map(({ width }) => width)).not.toEqual(
+        lying.map(({ width }) => width),
+      )
+      expect(rendered.chart.animationProgress()).toBe(1)
+
+      rendered.horizontal.set(true)
+      await rendered.fixture.whenStable()
+
+      expect(bars(rendered.svg)).toEqual([lying])
+
+      const [kept] = rectsIn(rendered.svg)
+
+      expect(kept.every((element, index) => element === elements[index])).toBe(
+        true,
+      )
+      expect(kept.flatMap(growingOf)).toEqual([])
+      expect(
+        kept.filter((element) => element.classList.contains('mira-entering')),
+      ).toEqual([])
+    })
   })
 
   describe('as a series', () => {

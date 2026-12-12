@@ -12,9 +12,12 @@ export type ActiveDatum = {
   readonly index: number
   /** The row itself. */
   readonly datum: ChartDatum
-  /** Its x in px within the chart's svg, as `positions` has it. */
+  /**
+   * Its place in px within the chart's svg, as `positions` has it: its x, or
+   * its y in a horizontal bar chart.
+   */
   readonly position: number
-  /** Its label along x. */
+  /** Its label, as `labels` has it. */
   readonly label: string
 }
 
@@ -42,16 +45,36 @@ export const TICK_SIZE = 6
  */
 export const TICK_PADDING = 3
 
+/**
+ * How far from an axis' line its labels start, in px: past its ticks, and the
+ * room beside them.
+ *
+ * @internal
+ */
+export const LABEL_OFFSET = TICK_SIZE + TICK_PADDING
+
+/**
+ * The size of the font the axes write their labels in, in px.
+ *
+ * @internal
+ */
+export const AXIS_FONT_SIZE = 12
+
 // A class of its own rather than the chart's: the library's parts can't
 // import the chart, which imports the axes to leave them room. The way
 // Angular Material's tabs inject `MAT_TAB_GROUP`.
 /**
  * What a chart with an x and a y axis tells the parts in it: its data and
- * series, its size and plot area, its scales, the labels along x, and the
+ * series, its size and plot area, its scales, the labels of the data, and the
  * pointer and the datum under it. Every kind of chart provides itself under
  * it, and the library's own parts inject it. Inject it in a part of your own:
  * a layer that draws in the chart's svg (`MiraChartLayer`), or a component
  * that shows something in HTML over it.
+ *
+ * A chart lays its data out along x and places their values along y, but a
+ * horizontal bar chart turns that around: its data go down y, and their
+ * values along x. A part that places values tells which by the y scale's
+ * `type`, which is then `'category'`.
  *
  * Each value is a signal: a template or a `computed` that reads it follows
  * the chart as its data, series and size change. Places are in px within the
@@ -80,18 +103,19 @@ export abstract class MiraCartesianContext {
 
   /**
    * The series that aren't hidden, in the order they're written: the ones the
-   * chart draws, and fits its y scales to.
+   * chart draws, and fits its scales of values to.
    */
   abstract readonly visibleSeries: Signal<readonly MiraSeries[]>
 
   /**
-   * Where the values of each visible series sit along y: a `Span` per datum,
-   * in the order of the data, which the y scale of the series' side places,
-   * `yScale` or `rightYScale`. A series without a `stackId` runs from zero
-   * to each value, and has a null span where it has none. Series with the
-   * same `stackId`, measured on the same side, stack in the order they're
-   * written: a value above zero rests on the end of the last one above zero
-   * before it, and a value below zero on the last one below zero.
+   * Where the values of each visible series sit: a `Span` per datum, in the
+   * order of the data, which the y scale of the series' side places,
+   * `yScale` or `rightYScale`, or in a horizontal bar chart, `xScale`. A
+   * series without a `stackId` runs from zero to each value, and has a null
+   * span where it has none. Series with the same `stackId`, measured on the
+   * same side, stack in the order they're written: a value above zero rests
+   * on the end of the last one above zero before it, and a value below zero
+   * on the last one below zero.
    *
    * In a stack, a zero, and a datum with no value, rest on the series' own
    * side: above zero for a series with a value above it, below for one with
@@ -148,6 +172,12 @@ export abstract class MiraCartesianContext {
    * same height as `rightYScale` does, which tells how. Its `invert` gives the
    * value at a y, as a drag needs. While no series is measured on the left,
    * hidden or shown, it places values as `rightYScale` does.
+   *
+   * In a horizontal bar chart, it places the data instead, as `xScale` does
+   * on categories, and its `type` is `'category'`: called with a datum's
+   * index, it gives the y of the middle of its band, the bands edge to edge
+   * down the plot, the first datum's at the top. Its `ticks` are a tick per
+   * datum, its value the datum's index.
    */
   abstract readonly yScale: Signal<AxisScale>
 
@@ -176,7 +206,8 @@ export abstract class MiraCartesianContext {
    *
    * While no series is measured on the right, hidden or shown, it places
    * values as `yScale` does, so a right y axis then repeats the left one, and
-   * a layer of your own can read it in any chart.
+   * a layer of your own can read it in any chart. In a horizontal bar chart,
+   * where every series is measured along x, it's `yScale`.
    */
   abstract readonly rightYScale: Signal<AxisScale>
 
@@ -195,29 +226,41 @@ export abstract class MiraCartesianContext {
    * puts its labels at the ticks, and the grid its lines down. Its `invert`
    * gives the value at an x, on categories an index with a fraction; the
    * datum under the pointer is `activeIndex`.
+   *
+   * In a horizontal bar chart, it places the values of the series instead,
+   * from the left edge of the plot to its right edge, as `yScale` does in
+   * other charts: it spans the `spans` of the visible series, and zero,
+   * rounded out to about 5 round ticks, or about as many as the x axis'
+   * `tickCount` asks for. It has a tick at zero alone where the values are
+   * all zero, and none without values; with no values other than zero, it
+   * runs from 0 to 1.
    */
   abstract readonly xScale: Signal<AxisScale>
 
   /**
    * The x of each datum, in the order of the data: its index placed by
    * `xScale` on categories, and its value on a number axis, where a datum
-   * without a number or a date under the x axis' `dataKey` has null.
+   * without a number or a date under the x axis' `dataKey` has null. In a
+   * horizontal bar chart, the y of each datum: its index placed by `yScale`.
    */
   abstract readonly positions: Signal<ReadonlyArray<number | null>>
 
   /**
-   * The label of each datum along x, in the order of the data: its value under
-   * the x axis' `dataKey`, as text, or empty where it has none. Without an x
-   * axis or its `dataKey`, the datum's index: "0", "1"… On a number axis, its
+   * The label of each datum, in the order of the data: its value under the x
+   * axis' `dataKey`, as text, or empty where it has none. Without an x axis
+   * or its `dataKey`, the datum's index: "0", "1"… On a number axis, its
    * value as the axis' `labelFormat`, or else its `tickFormat`, writes it, or
-   * as a number in the app's locale.
+   * as a number in the app's locale. In a horizontal bar chart, its value
+   * under the `dataKey` of the y axis instead, the left one's, or else the
+   * right one's.
    */
   abstract readonly labels: Signal<readonly string[]>
 
   /**
-   * The width of each datum's band, centered on its x. Only a chart with a
-   * band per datum has it, as the bar chart does: in a line or an area chart,
-   * where each datum is a point, it's undefined. Read it as `bandwidth?.()`.
+   * The width of each datum's band, centered on its x; in a horizontal bar
+   * chart, its height, centered on its y. Only a chart with a band per datum
+   * has it, as the bar chart does: in a line or an area chart, where each
+   * datum is a point, it's undefined. Read it as `bandwidth?.()`.
    */
   abstract readonly bandwidth?: Signal<number>
 
@@ -250,17 +293,18 @@ export abstract class MiraCartesianContext {
   abstract readonly pointer: Signal<Point | null>
 
   /**
-   * The index of the active datum: the one nearest the pointer along x, the
-   * first in the data on a tie, while the pointer is on the plot; null while
-   * there's none. On a number axis, it's one with a position and a value in
-   * a visible series: a datum with nothing to show isn't found. It follows
-   * the data and the size as they change under a pointer that stays put.
+   * The index of the active datum: the one nearest the pointer along x, or
+   * down y in a horizontal bar chart, the first in the data on a tie, while
+   * the pointer is on the plot; null while there's none. On a number axis,
+   * it's one with a position and a value in a visible series: a datum with
+   * nothing to show isn't found. It follows the data and the size as they
+   * change under a pointer that stays put.
    */
   abstract readonly activeIndex: Signal<number | null>
 
   /**
-   * The active datum, the one at `activeIndex`: its index, its row, its x and
-   * its label; null while there's none.
+   * The active datum, the one at `activeIndex`: its index, its row, its place
+   * and its label; null while there's none.
    */
   abstract readonly active: Signal<ActiveDatum | null>
 }

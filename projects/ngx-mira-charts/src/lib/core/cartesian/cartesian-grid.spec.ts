@@ -248,4 +248,34 @@ describe('MiraCartesianGrid', () => {
       expect(styleOf(svg, 'g.mira-cartesian-grid line').stroke).toBe(color)
     })
   }
+
+  it('draws lines across at each band and lines down at the round values in a horizontal bar chart', async () => {
+    const { chart, svg } = await renderChart(
+      `
+        <mira-bar-chart
+          horizontal
+          [data]="appliances"
+          [width]="400"
+          [height]="200"
+        >
+          <mira-cartesian-grid />
+          <mira-bar dataKey="usage" />
+        </mira-bar-chart>
+      `,
+      { appliances: [{ usage: 43 }, { usage: 87 }, { usage: 60 }] },
+    )
+    const x = chart.xScale()
+
+    // A plot from 10 to 380 across and from 10 to 190 down, a band 60px
+    // tall for each datum.
+    expect(gridOf(svg)).toEqual({
+      across: [40, 100, 160].map((y) => ({ x1: 10, x2: 380, y1: y, y2: y })),
+      down: [0, 20, 40, 60, 80, 100].map((value) => ({
+        x1: x(value),
+        x2: x(value),
+        y1: 10,
+        y2: 190,
+      })),
+    })
+  })
 })

@@ -1,8 +1,14 @@
-import { LOCALE_ID } from '@angular/core'
+import {
+  LOCALE_ID,
+  PLATFORM_ID,
+  type WritableSignal,
+  signal,
+} from '@angular/core'
 import { TestBed } from '@angular/core/testing'
 
 import {
   type RenderedChart,
+  nextFrame,
   numbersOf,
   renderChart,
   styleOf,
@@ -259,6 +265,20 @@ describe('MiraYAxis', () => {
     })
   })
 
+  it('never cuts its values short, however narrow it is', async () => {
+    const { svg } = await render('<mira-y-axis width="10" />')
+
+    expect(axisOf(svg).ticks.map(({ label }) => label)).toEqual([
+      '0',
+      '20',
+      '40',
+      '60',
+      '80',
+      '100',
+    ])
+    expect(svg.querySelector('g.mira-y-axis title')).toBeNull()
+  })
+
   it('writes its values with as many decimals as the step between them has', async () => {
     // Steps of 0.05: two decimals, where one would read 0.05 as 0.1.
     expect(await labels([{ solar: -0.17 }, { solar: 0.08 }])).toEqual([
@@ -403,4 +423,432 @@ describe('MiraYAxis', () => {
       expect(styleOf(svg, 'g.mira-y-axis text').fill).toBe(color)
     })
   }
+
+  describe('in a horizontal bar chart', () => {
+    const appliances = [
+      { appliance: 'Heat pump', usage: 43 },
+      { appliance: 'Car', usage: 87 },
+      { appliance: 'Fridge', usage: 60 },
+    ]
+
+    // Renders `axes` in a 400 by 200 horizontal bar chart of `data`, a
+    // signal: a plot from 10 to 190 down, a band 60px tall for each of three
+    // data, across from the room the y axis takes.
+    async function renderAcross(
+      axes = '<mira-y-axis dataKey="appliance" />',
+      data: object[] = appliances,
+      style = '',
+      className = '',
+    ): Promise<RenderedChart & { data: WritableSignal<object[]> }> {
+      const rows = signal(data)
+      const rendered = await renderChart(
+        `
+          <mira-bar-chart
+            horizontal
+            [data]="rows()"
+            [width]="400"
+            [height]="200"
+            [style]="style"
+            [class]="className"
+          >
+            ${axes}
+            <mira-bar dataKey="usage" />
+          </mira-bar-chart>
+        `,
+        { rows, style, className, kwh: (value: number) => `${value} kWh` },
+      )
+
+      return { ...rendered, data: rows }
+    }
+
+    // The width of each label as the svg lays it out.
+    function labelWidths(svg: SVGSVGElement): number[] {
+      return Array.from(
+        svg.querySelectorAll<SVGTextElement>('g.mira-y-axis text'),
+        (text) => text.getComputedTextLength(),
+      )
+    }
+
+    it('labels the data at the middle of their bands, by its dataKey', async () => {
+      const { chart, svg } = await renderAcross()
+      const { left } = chart.plot()
+
+      expect(axisOf(svg).ticks).toEqual([
+        { x: left, y: 40, label: 'Heat pump' },
+        { x: left, y: 100, label: 'Car' },
+        { x: left, y: 160, label: 'Fridge' },
+      ])
+    })
+
+    it('takes as much room as its widest label and its tick: the label starts at the margin', async () => {
+      const { chart, svg } = await renderAcross()
+      const widest = Math.max(...labelWidths(svg))
+      // The label ends 9px left of the axis, 6 for the tick and 3 beside it.
+      const start = chart.plot().left - 9 - widest
+
+      // The chart's margin is 10px; the room is rounded up to a whole px.
+      expect(start).toBeGreaterThanOrEqual(9.5)
+      expect(start).toBeLessThan(11.5)
+      expect(Number.isInteger(chart.plot().left)).toBeTrue()
+    })
+
+    it('takes the room of its ticks alone without data', async () => {
+      const { chart } = await renderAcross(undefined, [])
+
+      expect(chart.plot().left).toBe(10 + 9)
+    })
+
+    it('measures its labels again as they change', async () => {
+      const rendered = await renderAcross()
+      const before = rendered.chart.plot().left
+
+      rendered.data.set([
+        { appliance: 'Heat pump and boiler', usage: 43 },
+        { appliance: 'Car', usage: 87 },
+      ])
+      await rendered.fixture.whenStable()
+
+      const widest = Math.max(...labelWidths(rendered.svg))
+
+      expect(rendered.chart.plot().left).toBeGreaterThan(before)
+      expect(rendered.chart.plot().left - 9 - widest).toBeLessThan(11.5)
+    })
+
+    it('measures its labels in the font the page gives them', async () => {
+      const { chart, svg } = await renderAcross(
+        undefined,
+        appliances,
+        'font-family: monospace',
+      )
+      const start = chart.plot().left - 9 - Math.max(...labelWidths(svg))
+
+      expect(start).toBeGreaterThanOrEqual(9.5)
+      expect(start).toBeLessThan(11.5)
+    })
+
+    it("takes at most a third of the chart's width", async () => {
+      const { chart } = await renderAcross(undefined, [
+        { appliance: 'Pool pump, filter and heating system', usage: 43 },
+      ])
+
+      expect(chart.plot().left).toBe(10 + 400 / 3)
+    })
+
+    it('cuts a label past a third of the chart short with an ellipsis, and keeps its whole text for the pointer', async () => {
+      const pool = 'Pool pump, filter and heating system'
+      const { chart, svg } = await renderAcross(undefined, [
+        { appliance: 'Heat pump', usage: 43 },
+        { appliance: pool, usage: 20 },
+      ])
+      const [heat, cut] = Array.from(svg.querySelectorAll('g.mira-y-axis > g'))
+      const text = cut.querySelector<SVGTextElement>('text')!
+      const label = text.textContent!.trim()
+      // It starts at the chart's margin, or after it by less than the letter
+      // and the space a longer start would have: the longest start that fits.
+      const start = chart.plot().left - 9 - text.getComputedTextLength()
+
+      expect(label).toMatch(/…$/)
+      expect(pool.startsWith(label.slice(0, -1))).toBeTrue()
+      expect(cut.querySelector('title')?.textContent).toBe(pool)
+      expect(start).toBeGreaterThanOrEqual(9.5)
+      expect(start).toBeLessThan(10 + 12)
+      // A label that fits stays whole, without a title.
+      expect(heat.querySelector('text')?.textContent?.trim()).toBe('Heat pump')
+      expect(heat.querySelector('title')).toBeNull()
+    })
+
+    it('cuts labels short to the width it is given', async () => {
+      const { svg } = await renderAcross(
+        '<mira-y-axis dataKey="appliance" width="40" />',
+        [
+          { appliance: 'Heat pump', usage: 43 },
+          { appliance: 'TV', usage: 5 },
+          { appliance: 'Washing machine', usage: 20 },
+        ],
+      )
+      const ticks = Array.from(svg.querySelectorAll('g.mira-y-axis > g'))
+
+      // 31px for each label, beside the 9 of its tick.
+      for (const tick of ticks) {
+        expect(
+          tick.querySelector<SVGTextElement>('text')!.getComputedTextLength(),
+        ).toBeLessThanOrEqual(31.5)
+      }
+
+      expect(
+        ticks.map((tick) => tick.querySelector('title')?.textContent),
+      ).toEqual(['Heat pump', undefined, 'Washing machine'])
+    })
+
+    it('cuts labels short by their characters on the server', async () => {
+      TestBed.configureTestingModule({
+        providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
+      })
+
+      const { svg } = await renderAcross(undefined, [
+        { appliance: 'Pool pump, filter and heating system', usage: 20 },
+      ])
+
+      // A third of the chart, less the 9 of the tick: 17 characters of 7.2px.
+      expect(axisOf(svg).ticks.map(({ label }) => label)).toEqual([
+        'Pool pump, filte…',
+      ])
+    })
+
+    it('cuts labels short by their characters on the server, to the width it is given too', async () => {
+      TestBed.configureTestingModule({
+        providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
+      })
+
+      const { svg } = await renderAcross(
+        '<mira-y-axis dataKey="appliance" width="64" />',
+        [{ appliance: 'Electric car charger', usage: 20 }],
+      )
+
+      // 55px beside the 9 of the tick: 7 characters of 7.2px.
+      expect(axisOf(svg).ticks.map(({ label }) => label)).toEqual(['Electr…'])
+    })
+
+    it('takes the room it is given, whatever its labels', async () => {
+      const { chart } = await renderAcross(
+        '<mira-y-axis dataKey="appliance" width="100" />',
+      )
+
+      expect(chart.plot().left).toBe(110)
+    })
+
+    it('measures the labels on the right too, with position="right"', async () => {
+      const { chart, svg } = await renderAcross(
+        '<mira-y-axis position="right" dataKey="appliance" />',
+      )
+      const { left, width } = chart.plot()
+      const widest = Math.max(...labelWidths(svg))
+      // The label starts 9px right of the axis.
+      const end = left + width + 9 + widest
+
+      // The chart's margin on the right is 20px.
+      expect(400 - 20 - end).toBeGreaterThanOrEqual(-0.5)
+      expect(400 - 20 - end).toBeLessThan(1.5)
+    })
+
+    it('estimates its room by the number of characters on the server', async () => {
+      TestBed.configureTestingModule({
+        providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
+      })
+
+      const { chart } = await renderAcross()
+
+      // 'Heat pump': 9 characters, 7.2px each at 12px, rounded up, and 9 for
+      // the tick and beside it.
+      expect(chart.plot().left).toBe(10 + 65 + 9)
+    })
+
+    it('estimates its room by the number of characters where the page cannot measure text, as a test DOM cannot', async () => {
+      spyOn(HTMLCanvasElement.prototype, 'getContext').and.returnValue(null)
+
+      const { chart } = await renderAcross()
+
+      // 'Heat pump': 9 characters, 7.2px each at 12px, rounded up, and 9 for
+      // the tick and beside it.
+      expect(chart.plot().left).toBe(10 + 65 + 9)
+    })
+
+    it('stops watching its labels once it goes, as the chart stops watching its size', async () => {
+      const { fixture } = await renderAcross()
+      const disconnect = spyOn(
+        ResizeObserver.prototype,
+        'disconnect',
+      ).and.callThrough()
+
+      fixture.destroy()
+
+      expect(disconnect).toHaveBeenCalledTimes(2)
+    })
+
+    it('measures its labels again as the page restyles them', async () => {
+      const family = signal('serif')
+      const rendered = await renderChart(
+        `
+          <div [style.font-family]="family()">
+            <mira-bar-chart
+              horizontal
+              [data]="appliances"
+              [width]="400"
+              [height]="200"
+            >
+              <mira-y-axis dataKey="appliance" />
+              <mira-bar dataKey="usage" />
+            </mira-bar-chart>
+          </div>
+        `,
+        { appliances, family },
+      )
+
+      family.set('monospace')
+      await nextFrame(rendered)
+      await nextFrame(rendered)
+
+      const start =
+        rendered.chart.plot().left - 9 - Math.max(...labelWidths(rendered.svg))
+
+      expect(start).toBeGreaterThanOrEqual(9.5)
+      expect(start).toBeLessThan(11.5)
+    })
+
+    it('measures its labels again as they change size in the same style, as a web font that arrives makes them', async () => {
+      const caps = signal('normal')
+      const rendered = await renderChart(
+        `
+          <div [style.font-variant-caps]="caps()">
+            <mira-bar-chart
+              horizontal
+              [data]="appliances"
+              [width]="400"
+              [height]="200"
+            >
+              <mira-y-axis dataKey="appliance" />
+              <mira-bar dataKey="usage" />
+            </mira-bar-chart>
+          </div>
+        `,
+        { appliances, caps },
+      )
+      const measure = spyOn(
+        CanvasRenderingContext2D.prototype,
+        'measureText',
+      ).and.callThrough()
+
+      // Small capitals change the labels' size, but not the font they're
+      // measured in.
+      caps.set('small-caps')
+      await nextFrame(rendered)
+      await nextFrame(rendered)
+
+      expect(measure).toHaveBeenCalledWith('Heat pump')
+    })
+
+    it('measures its labels with the room between letters the page gives them', async () => {
+      const { chart, svg } = await renderAcross(
+        undefined,
+        appliances,
+        'letter-spacing: 3px',
+      )
+      const start = chart.plot().left - 9 - Math.max(...labelWidths(svg))
+
+      expect(start).toBeGreaterThanOrEqual(9.5)
+      expect(start).toBeLessThan(11.5)
+    })
+
+    it('measures its labels as a rule of the page for text draws them', async () => {
+      const rule = document.createElement('style')
+
+      rule.textContent = '.mira-spec-bold text { font-weight: 700 }'
+      document.head.append(rule)
+
+      try {
+        const { chart, svg } = await renderAcross(
+          undefined,
+          [
+            { appliance: 'Washing machine', usage: 43 },
+            { appliance: 'Car', usage: 87 },
+          ],
+          '',
+          'mira-spec-bold',
+        )
+        const start = chart.plot().left - 9 - Math.max(...labelWidths(svg))
+
+        expect(start).toBeGreaterThanOrEqual(9.5)
+        expect(start).toBeLessThan(11.5)
+      } finally {
+        rule.remove()
+      }
+    })
+
+    it('moves the bars as new labels change its room, along with their values', async () => {
+      const rendered = await renderAcross(
+        undefined,
+        appliances,
+        '--mira-animation-duration: 1000ms',
+      )
+      const before = rendered.chart.plot().left
+
+      rendered.data.set([
+        { appliance: 'Heat pump and boiler', usage: 30 },
+        { appliance: 'Car', usage: 87 },
+        { appliance: 'Fridge', usage: 60 },
+      ])
+      await rendered.fixture.whenStable()
+
+      expect(rendered.chart.plot().left).toBeGreaterThan(before)
+      expect(rendered.chart.animationProgress()).toBe(0)
+    })
+
+    it('labels the data as they are, with or without a tickFormat', async () => {
+      const { svg } = await renderAcross(
+        '<mira-y-axis dataKey="usage" [tickFormat]="kwh" />',
+      )
+
+      expect(axisOf(svg).ticks.map(({ label }) => label)).toEqual([
+        '43',
+        '87',
+        '60',
+      ])
+    })
+
+    it('labels the data by their indexes without a dataKey', async () => {
+      const { svg } = await renderAcross('<mira-y-axis />')
+
+      expect(axisOf(svg).ticks.map(({ label }) => label)).toEqual([
+        '0',
+        '1',
+        '2',
+      ])
+    })
+
+    it('draws its line down the plot at zero: along its left edge for values above zero', async () => {
+      const { chart, svg } = await renderAcross()
+      const { left } = chart.plot()
+
+      expect(chart.xScale()(0)).toBe(left)
+      expect(numbersOf(axisOf(svg).line, ['x1', 'x2', 'y1', 'y2'])).toEqual([
+        left,
+        left,
+        10,
+        190,
+      ])
+    })
+
+    it('draws its line at zero, where values below it run left from, its ticks and labels beside the plot', async () => {
+      const { chart, svg } = await renderAcross(undefined, [
+        { appliance: 'Solar', usage: -35 },
+        { appliance: 'Car', usage: 87 },
+      ])
+      const zero = chart.xScale()(0)
+      const { left } = chart.plot()
+
+      expect(zero).toBeGreaterThan(left)
+      expect(numbersOf(axisOf(svg).line, ['x1', 'x2'])).toEqual([zero, zero])
+      expect(axisOf(svg).ticks.map(({ x }) => x)).toEqual([left, left])
+    })
+
+    it('labels the data right of the plot with position="right", its line along the right edge', async () => {
+      const { chart, svg } = await renderAcross(
+        '<mira-y-axis position="right" dataKey="appliance" />',
+        [
+          { appliance: 'Solar', usage: -35 },
+          { appliance: 'Car', usage: 87 },
+        ],
+      )
+      const { left, width } = chart.plot()
+
+      expect(axisOf(svg).ticks).toEqual([
+        { x: left + width, y: 55, label: 'Solar' },
+        { x: left + width, y: 145, label: 'Car' },
+      ])
+      expect(numbersOf(axisOf(svg).line, ['x1', 'x2'])).toEqual([
+        left + width,
+        left + width,
+      ])
+    })
+  })
 })
