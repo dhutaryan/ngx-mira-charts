@@ -6,7 +6,7 @@ The demos on these pages follow a sunny day at a home with solar panels, in kW: 
 
 ## Values below zero
 
-The y axis always takes in zero, and the x axis runs along it, with its labels at the bottom. Here the line is what the home trades with the grid: above zero it draws power, below zero it sends the panels' surplus.
+The y axis takes in zero, unless you [leave it out](/parts/cartesian/axes#without-zero), and the x axis runs along it, with its labels at the bottom. Here the line is what the home trades with the grid: above zero it draws power, below zero it sends the panels' surplus.
 
 {{ NgDocActions.demo("LineBelowZeroDemo") }}
 

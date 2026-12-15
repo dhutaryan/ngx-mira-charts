@@ -2,7 +2,7 @@ An area is filled in its line's color, its `stroke` or one from the [palette](/t
 
 ## Gradient
 
-With `gradient`, an area fades out toward zero: from its value farthest from zero, at `fillOpacity`, 0.4 by default here, to nothing at zero. It fades as fast below zero as above, so on the side where the area stays nearer zero, it's fainter.
+With `gradient`, an area fades out toward zero: from its value farthest from zero, at `fillOpacity`, 0.4 by default here, to nothing at zero, or at the edge of the plot where zero is [left out](/parts/cartesian/axes#without-zero). It fades as fast below zero as above, so on the side where the area stays nearer zero, it's fainter.
 
 {{ NgDocActions.demo("AreaGradientDemo") }}
 

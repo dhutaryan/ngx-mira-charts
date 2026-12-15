@@ -52,6 +52,6 @@ The first datum goes at the top, as a list reads. To rank the bars, sort the dat
 
 ## Bars only
 
-A horizontal chart takes bars only: a `<mira-line>` or a `<mira-area>` in it throws, hidden or shown, as does a series measured on [a second y axis](/parts/cartesian/axes#a-second-y-axis), with `yAxis="right"`. There, the x axis marks round values from zero, by its `tickCount` and its `tickFormat`; its `type`, `ticks` and `labelFormat` count for nothing.
+A horizontal chart takes bars only: a `<mira-line>` or a `<mira-area>` in it throws, hidden or shown, as does a series measured on [a second y axis](/parts/cartesian/axes#a-second-y-axis), with `yAxis="right"`. There, the x axis marks round values from zero, or between the [`min` and `max`](/parts/cartesian/axes#a-range-of-your-own) it's given, by its `tickCount` and its `tickFormat`; its `type`, `ticks` and `labelFormat` count for nothing.
 
 A layer of your own tells a horizontal chart by its y scale: see [Layers of your own](/parts/cartesian/layers#in-a-horizontal-chart).

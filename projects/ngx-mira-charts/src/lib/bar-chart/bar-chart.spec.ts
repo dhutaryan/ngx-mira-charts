@@ -149,6 +149,34 @@ describe('MiraBarChart', () => {
       expect(tickValues(chart.xScale().ticks)).toEqual([0, 50, 100])
     })
 
+    it('runs the values between the ends of the x axis', async () => {
+      const { chart } = await renderAcross(
+        appliances,
+        `
+          <mira-x-axis min="20" max="100" />
+          <mira-bar dataKey="usage" />
+        `,
+      )
+      const scale = chart.xScale()
+
+      expect(scale.domain).toEqual([20, 100])
+      expect(tickValues(scale.ticks)).toEqual([20, 40, 60, 80, 100])
+      expect(scale(20)).toBe(10)
+      expect(scale(100)).toBe(380)
+    })
+
+    it('rounds the values out at an end the x axis is not given, with zero', async () => {
+      const { chart } = await renderAcross(
+        appliances,
+        `
+          <mira-x-axis max="90" />
+          <mira-bar dataKey="usage" />
+        `,
+      )
+
+      expect(chart.xScale().domain).toEqual([0, 90])
+    })
+
     it('marks zero alone along x for values that are all zero', async () => {
       const { chart } = await renderAcross([{ usage: 0 }, { usage: 0 }])
 
@@ -176,6 +204,20 @@ describe('MiraBarChart', () => {
       // 150px down the plot, over the x axis: 50 a band.
       expect(chart.positions()).toEqual([35, 85, 135])
       expect(chart.labels()).toEqual(['0', '1', '2'])
+    })
+
+    it('takes no ends from the y axis, which labels the data', async () => {
+      const { chart } = await renderAcross(
+        appliances,
+        `
+          <mira-x-axis />
+          <mira-y-axis min="1" max="2" [includeZero]="false" />
+          <mira-bar dataKey="usage" />
+        `,
+      )
+
+      expect(tickValues(chart.xScale().ticks)).toEqual([0, 20, 40, 60, 80, 100])
+      expect(tickValues(chart.yScale().ticks)).toEqual([0, 1, 2])
     })
 
     it('gives the right y scale the places of the y scale', async () => {

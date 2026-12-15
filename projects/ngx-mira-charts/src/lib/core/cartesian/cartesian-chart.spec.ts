@@ -1,4 +1,4 @@
-import { PLATFORM_ID, signal } from '@angular/core'
+import { PLATFORM_ID, type WritableSignal, signal } from '@angular/core'
 import { TestBed } from '@angular/core/testing'
 
 import {
@@ -594,6 +594,321 @@ describe('MiraCartesianChart', () => {
       expect(tickValues(rendered.chart.yScale().ticks)).toEqual([
         0, 1, 2, 3, 4, 5, 6, 7,
       ])
+    })
+  })
+
+  describe('y scale of an axis with ends of its own', () => {
+    // A room's temperature through the day, in °C, in a plot from 10 to 160
+    // down the svg.
+    const template = `
+      <mira-line-chart [data]="data()" [width]="400" [height]="200">
+        <mira-x-axis />
+        <mira-y-axis
+          [min]="min()"
+          [max]="max()"
+          [includeZero]="includeZero()"
+        />
+        <mira-line dataKey="room" [hidden]="hidden()" />
+      </mira-line-chart>
+    `
+
+    const day = [{ room: 19.3 }, { room: 23.4 }, { room: 21 }]
+
+    type Fields = {
+      data: WritableSignal<object[]>
+      min: WritableSignal<number | undefined>
+      max: WritableSignal<number | undefined>
+      includeZero: WritableSignal<boolean>
+      hidden: WritableSignal<boolean>
+    }
+
+    async function render(
+      asked: { min?: number; max?: number; includeZero?: boolean } = {},
+      data: object[] = day,
+    ): Promise<RenderedChart & { fields: Fields }> {
+      const fields: Fields = {
+        data: signal(data),
+        min: signal(asked.min),
+        max: signal(asked.max),
+        includeZero: signal(asked.includeZero ?? true),
+        hidden: signal(false),
+      }
+
+      return { ...(await renderChart(template, fields)), fields }
+    }
+
+    it('runs between them, whatever its values', async () => {
+      const { chart } = await render({ min: 0, max: 60 })
+      const scale = chart.yScale()
+
+      expect(scale.domain).toEqual([0, 60])
+      expect(tickValues(scale.ticks)).toEqual([0, 10, 20, 30, 40, 50, 60])
+      expect(scale(0)).toBe(160)
+      expect(scale(60)).toBe(10)
+    })
+
+    it('rounds out the end it is not given, with zero unless it leaves it out', async () => {
+      const { chart, fields, fixture } = await render({ max: 25 })
+
+      expect(chart.yScale().domain).toEqual([0, 25])
+
+      fields.includeZero.set(false)
+      await fixture.whenStable()
+
+      expect(chart.yScale().domain).toEqual([19, 25])
+
+      fields.max.set(undefined)
+      await fixture.whenStable()
+
+      expect(chart.yScale().domain).toEqual([19, 24])
+      expect(tickValues(chart.yScale().ticks)).toEqual([19, 20, 21, 22, 23, 24])
+    })
+
+    it('keeps its ticks without data, and while its series are all hidden', async () => {
+      const { chart, fields, fixture } = await render({ min: 18, max: 24 }, [])
+      const ticks = [18, 19, 20, 21, 22, 23, 24]
+
+      expect(tickValues(chart.yScale().ticks)).toEqual(ticks)
+
+      fields.data.set(day)
+      fields.hidden.set(true)
+      await fixture.whenStable()
+
+      expect(chart.yScale().domain).toEqual([18, 24])
+      expect(tickValues(chart.yScale().ticks)).toEqual(ticks)
+    })
+
+    // 12 kWh from the panels, and 5 and 9 from the grid on top: the stacks
+    // end at 12, 17 and 21.
+    it('fits stacks by their ends alone with zero left out', async () => {
+      const { chart } = await renderChart(
+        `
+          <mira-line-chart [data]="data" [width]="400" [height]="200">
+            <mira-y-axis [includeZero]="false" />
+            <mira-line dataKey="solar" stackId="usage" />
+            <mira-line dataKey="grid" stackId="usage" />
+          </mira-line-chart>
+        `,
+        {
+          data: [
+            { solar: 12, grid: 5 },
+            { solar: 12, grid: 9 },
+          ],
+        },
+      )
+
+      expect(chart.yScale().domain).toEqual([12, 22])
+    })
+
+    // Nothing from the panels at noon: the 19 kWh from the grid rest on zero
+    // there, and end at 19.
+    it('leaves zero out of stacks with a gap in their first series too', async () => {
+      const { chart } = await renderChart(
+        `
+          <mira-line-chart [data]="data" [width]="400" [height]="200">
+            <mira-y-axis [includeZero]="false" />
+            <mira-line dataKey="solar" stackId="usage" />
+            <mira-line dataKey="grid" stackId="usage" />
+          </mira-line-chart>
+        `,
+        {
+          data: [{ solar: 12, grid: 5 }, { grid: 19 }, { solar: 12, grid: 9 }],
+        },
+      )
+
+      expect(chart.yScale().domain).toEqual([12, 22])
+    })
+
+    describe('beside another side', () => {
+      // What a home used, in kWh, and the price of a kWh, in €.
+      const months = [
+        { usage: 410, price: 0.31 },
+        { usage: 380, price: 0.24 },
+      ]
+
+      // The two y scales of a chart with `axes` and `lines` in it.
+      async function domainsOf(
+        axes: string,
+        lines: string,
+      ): Promise<{
+        left: readonly [number, number]
+        right: readonly [number, number]
+      }> {
+        const { chart } = await renderChart(
+          `
+            <mira-line-chart [data]="data" [width]="400" [height]="200">
+              ${axes}
+              ${lines}
+            </mira-line-chart>
+          `,
+          { data: months },
+        )
+
+        return {
+          left: chart.yScale().domain,
+          right: chart.rightYScale().domain,
+        }
+      }
+
+      const usage = '<mira-line dataKey="usage" />'
+      const both = `${usage}<mira-line dataKey="price" yAxis="right" />`
+
+      it('runs each side between the ends of its own axis', async () => {
+        expect(
+          await domainsOf(
+            `
+              <mira-y-axis min="0" max="450" />
+              <mira-y-axis position="right" min="0.2" max="0.4" />
+            `,
+            both,
+          ),
+        ).toEqual({ left: [0, 450], right: [0.2, 0.4] })
+      })
+
+      // Its labels would part from the line, drawn over 0 to 500.
+      it('runs the left side between the ends of a lone axis on the right, which marks it', async () => {
+        expect(
+          await domainsOf(
+            '<mira-y-axis position="right" min="300" max="450" />',
+            usage,
+          ),
+        ).toEqual({ left: [300, 450], right: [300, 450] })
+      })
+
+      it('runs the right side between the ends of a lone axis on the left, which marks it', async () => {
+        expect(
+          await domainsOf(
+            '<mira-y-axis min="300" max="450" />',
+            '<mira-line dataKey="usage" yAxis="right" />',
+          ),
+        ).toEqual({ left: [300, 450], right: [300, 450] })
+      })
+
+      it('leaves zero out of the left side with a lone axis on the right, which marks it', async () => {
+        expect(
+          await domainsOf(
+            '<mira-y-axis position="right" [includeZero]="false" />',
+            usage,
+          ),
+        ).toEqual({ left: [380, 410], right: [380, 410] })
+      })
+
+      it('keeps the ends of a lone left axis to its side while series are measured on both', async () => {
+        expect(
+          await domainsOf('<mira-y-axis min="300" max="450" />', both),
+        ).toEqual({ left: [300, 450], right: [0, 0.35] })
+      })
+
+      it('keeps the ends of a lone right axis to its side while series are measured on both', async () => {
+        expect(
+          await domainsOf(
+            '<mira-y-axis position="right" min="0.2" max="0.4" />',
+            both,
+          ),
+        ).toEqual({ left: [0, 500], right: [0.2, 0.4] })
+      })
+
+      it('repeats the left side on the right with no series there, and one end given', async () => {
+        expect(
+          await domainsOf(
+            '<mira-y-axis /><mira-y-axis position="right" min="100" />',
+            usage,
+          ),
+        ).toEqual({ left: [0, 500], right: [0, 500] })
+      })
+
+      // The same usage in kWh on the left, and in MWh on the right.
+      it('runs the right side between its own ends with no series there, and both given', async () => {
+        expect(
+          await domainsOf(
+            `
+              <mira-y-axis min="0" max="450" />
+              <mira-y-axis position="right" min="0" max="0.45" />
+            `,
+            usage,
+          ),
+        ).toEqual({ left: [0, 450], right: [0, 0.45] })
+      })
+
+      // The balance with the grid on the left, below zero in winter.
+      it('puts the zero of the right side where the ends of the left axis put it', async () => {
+        const { chart } = await renderChart(
+          `
+            <mira-line-chart [data]="data" [width]="400" [height]="200">
+              <mira-x-axis />
+              <mira-y-axis min="-500" max="500" />
+              <mira-y-axis position="right" />
+              <mira-line dataKey="balance" />
+              <mira-line dataKey="price" yAxis="right" />
+            </mira-line-chart>
+          `,
+          {
+            data: [
+              { balance: -150, price: 0.31 },
+              { balance: 300, price: 0.24 },
+            ],
+          },
+        )
+
+        expect(chart.yScale().domain).toEqual([-500, 500])
+        expect(chart.rightYScale().domain).toEqual([-0.4, 0.4])
+        // Half way down the plot, from 10 to 160.
+        expect(chart.yScale()(0)).toBe(85)
+        expect(chart.rightYScale()(0)).toBe(85)
+      })
+
+      it('puts it there while the series on the left are all hidden too', async () => {
+        const { chart } = await renderChart(
+          `
+            <mira-line-chart [data]="data" [width]="400" [height]="200">
+              <mira-y-axis min="-500" max="500" />
+              <mira-y-axis position="right" />
+              <mira-line dataKey="usage" [hidden]="true" />
+              <mira-line dataKey="price" yAxis="right" />
+            </mira-line-chart>
+          `,
+          { data: months },
+        )
+
+        expect(chart.rightYScale().domain).toEqual([-0.4, 0.4])
+      })
+
+      it('leaves the zero of the values where it is beside an axis with ends and no series', async () => {
+        expect(
+          await domainsOf(
+            `
+              <mira-y-axis />
+              <mira-y-axis position="right" min="-50" max="50" />
+            `,
+            usage,
+          ),
+        ).toEqual({ left: [0, 500], right: [-50, 50] })
+      })
+
+      // The left axis waits for values of its own, which may be of another size.
+      it('keeps the ends of a right axis to its side before any series comes', async () => {
+        expect(
+          await domainsOf(
+            `
+              <mira-y-axis />
+              <mira-y-axis position="right" min="0" max="100" />
+            `,
+            '',
+          ),
+        ).toEqual({ left: [0, 1], right: [0, 100] })
+      })
+
+      it('runs the left side between its own ends with no series there, and both given', async () => {
+        expect(
+          await domainsOf(
+            `
+              <mira-y-axis min="0" max="0.45" />
+              <mira-y-axis position="right" />
+            `,
+            '<mira-line dataKey="usage" yAxis="right" />',
+          ),
+        ).toEqual({ left: [0, 0.45], right: [0, 500] })
+      })
     })
   })
 
@@ -1640,6 +1955,229 @@ describe('MiraCartesianChart', () => {
       await pointAt(rendered, 102.5, 50)
 
       expect(rendered.chart.activeIndex()).toBe(0)
+    })
+
+    describe('between ends of its own', () => {
+      // What a home's panels made in an hour, at hours of the day: a plot
+      // from 10 to 380 across, and from 10 to 160 down.
+      const hours = [
+        { hour: 6, solar: 1 },
+        { hour: 9, solar: 8 },
+        { hour: 12, solar: 3 },
+        { hour: 15, solar: 2 },
+      ]
+
+      function renderBetween(
+        ends: string,
+        {
+          data = hours,
+          lines = '<mira-line dataKey="solar" />',
+        }: { data?: object[]; lines?: string } = {},
+      ): ReturnType<typeof renderChart> {
+        return renderChart(
+          `
+            <mira-line-chart [data]="data" [width]="400" [height]="200">
+              <mira-x-axis type="number" dataKey="hour" ${ends} />
+              ${lines}
+            </mira-line-chart>
+          `,
+          { data, noon: new Date(12), two: new Date(14) },
+        )
+      }
+
+      it('runs between them, past the data', async () => {
+        const { chart } = await renderBetween('min="0" max="24"')
+
+        expect(chart.xScale().domain).toEqual([0, 24])
+        expect(tickValues(chart.xScale().ticks)).toEqual([0, 5, 10, 15, 20])
+        expect(chart.positions()[2]).toBe(195)
+      })
+
+      it('places the data past them past the plot', async () => {
+        const { chart } = await renderBetween('min="9" max="12"')
+
+        expect(chart.positions()).toEqual([-360, 10, 380, 750])
+      })
+
+      it('runs to the data at an end it is not given', async () => {
+        const { chart } = await renderBetween('min="9"')
+
+        expect(chart.xScale().domain).toEqual([9, 15])
+      })
+
+      // As on an axis from midnight on, while the last reading is midnight's.
+      it('starts with the last datum where it is given its place, with the others past the plot', async () => {
+        const { chart } = await renderBetween('min="15"')
+
+        expect(chart.positions()).toEqual([-3320, -2210, -1100, 10])
+        expect(tickValues(chart.xScale().ticks)).toEqual([15])
+        expect(chart.yScale().domain).toEqual([0, 2])
+      })
+
+      // 0.1 * 3 is 0.30000000000000004.
+      it('has a datum that is past an end by the noise of floating point right at it', async () => {
+        const rendered = await renderBetween('max="0.3"', {
+          data: [0, 1, 2, 3, 4].map((step) => ({
+            hour: step * 0.1,
+            solar: step,
+          })),
+        })
+
+        expect(rendered.chart.yScale().domain).toEqual([0, 3])
+
+        await pointAt(rendered, 375, 50)
+
+        expect(rendered.chart.activeIndex()).toBe(3)
+      })
+
+      it('takes dates as their time in ms', async () => {
+        const { chart } = await renderBetween('[min]="noon" [max]="two"')
+
+        expect(chart.xScale().domain).toEqual([12, 14])
+      })
+
+      it('keeps its ticks without data', async () => {
+        const { chart } = await renderBetween('min="0" max="24"', { data: [] })
+
+        expect(tickValues(chart.xScale().ticks)).toEqual([0, 5, 10, 15, 20])
+      })
+
+      it('marks the ticks it is given past the data, between its ends', async () => {
+        const { chart } = await renderBetween(
+          'min="0" max="24" [ticks]="[-6, 0, 6, 12, 18, 24, 30]"',
+        )
+
+        expect(tickValues(chart.xScale().ticks)).toEqual([0, 6, 12, 18, 24])
+      })
+
+      it('finds no datum past its ends under the pointer', async () => {
+        const rendered = await renderBetween('min="7" max="14"')
+
+        // Nearer to 6 o'clock's place, off the plot, than to 9's.
+        await pointAt(rendered, 30, 50)
+
+        expect(rendered.chart.activeIndex()).toBe(1)
+
+        await pointAt(rendered, 375, 50)
+
+        expect(rendered.chart.activeIndex()).toBe(2)
+      })
+
+      it('finds the data right at its ends under the pointer', async () => {
+        const rendered = await renderBetween('min="9" max="12"')
+
+        await pointAt(rendered, 15, 50)
+
+        expect(rendered.chart.activeIndex()).toBe(1)
+
+        await pointAt(rendered, 375, 50)
+
+        expect(rendered.chart.activeIndex()).toBe(2)
+      })
+
+      it('fits the y axis to the data between its ends, those right at them too', async () => {
+        const { chart } = await renderBetween('min="12" max="15"')
+
+        // From 3 and 2, not from 8.
+        expect(chart.yScale().domain).toEqual([0, 3])
+      })
+
+      it('fits each y axis, and stacks, to the data between its ends', async () => {
+        const { chart } = await renderBetween('min="10"', {
+          data: [
+            { hour: 6, solar: 40, grid: 40, price: 4 },
+            { hour: 12, solar: 3, grid: 4, price: 0.3 },
+            { hour: 15, solar: 2, grid: 5, price: 0.2 },
+          ],
+          lines: `
+            <mira-line dataKey="solar" stackId="usage" />
+            <mira-line dataKey="grid" stackId="usage" />
+            <mira-line dataKey="price" yAxis="right" />
+          `,
+        })
+
+        expect(chart.yScale().domain).toEqual([0, 7])
+        expect(chart.rightYScale().domain).toEqual([0, 0.3])
+      })
+
+      // The price runs across from 0.4 at 6 to 0.2 at 15, with none between.
+      it('fits each y axis by itself, to all of its data with none between its ends', async () => {
+        const { chart } = await renderBetween('min="8" max="13"', {
+          data: [
+            { hour: 6, usage: 40, price: 0.4 },
+            { hour: 9, usage: 3 },
+            { hour: 12, usage: 2 },
+            { hour: 15, usage: 50, price: 0.2 },
+          ],
+          lines: `
+            <mira-line dataKey="usage" />
+            <mira-line dataKey="price" yAxis="right" connectGaps />
+          `,
+        })
+
+        expect(chart.yScale().domain).toEqual([0, 3])
+        expect(chart.rightYScale().domain).toEqual([0, 0.4])
+      })
+
+      // A line still runs across, from 8 at 9 o'clock to 3 at noon.
+      it('fits the y axis to all the data with none between its ends, and finds none', async () => {
+        const rendered = await renderBetween('min="10" max="11"')
+
+        expect(rendered.chart.yScale().domain).toEqual([0, 8])
+
+        await pointAt(rendered, 200, 50)
+
+        expect(rendered.chart.activeIndex()).toBeNull()
+      })
+
+      it('moves the data straight to their places as its ends change', async () => {
+        const min = signal<number | undefined>(undefined)
+        const { chart, fixture } = await renderChart(
+          `
+            <mira-line-chart
+              [data]="data"
+              [width]="400"
+              [height]="200"
+              style="--mira-animation-duration: 1000ms"
+            >
+              <mira-x-axis type="number" dataKey="hour" [min]="min()" />
+              <mira-line dataKey="solar" />
+            </mira-line-chart>
+          `,
+          { data: hours, min },
+        )
+
+        min.set(12)
+        await fixture.whenStable()
+
+        expect(chart.animationProgress()).toBe(1)
+        expect(chart.positions()).toEqual([-730, -360, 10, 380])
+      })
+
+      it('counts for nothing on categories', async () => {
+        const { chart } = await renderChart(
+          `
+            <mira-line-chart [data]="data" [width]="400" [height]="200">
+              <mira-x-axis dataKey="hour" min="12" max="15" />
+              <mira-line dataKey="solar" />
+            </mira-line-chart>
+          `,
+          { data: hours },
+        )
+
+        expect(chart.xScale().domain).toEqual([0, 3])
+        expect(chart.yScale().domain).toEqual([0, 8])
+      })
+    })
+
+    it('fits the y axis to the data with a place along x alone', async () => {
+      const { chart } = await render([
+        { day: 0, solar: 1 },
+        { day: null, solar: 90 },
+        { day: 40, solar: 8 },
+      ])
+
+      expect(chart.yScale().domain).toEqual([0, 8])
     })
 
     it('passes over a datum no visible series has a value at, as one measured for another', async () => {

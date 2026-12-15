@@ -4,6 +4,8 @@ The demos on these pages follow a year at a home with solar panels, in kWh. Here
 
 {{ NgDocActions.demo("BarChartDemo") }}
 
+Keep zero on the y axis under bars: where it's [left out](/parts/cartesian/axes#without-zero), they start at the edge of the plot, and their lengths don't compare.
+
 ## Values below zero
 
 A bar for a value below zero goes down from the x axis, which runs at zero, with its labels at the bottom. Here the bars are the home's balance with the grid, month by month: above zero it drew more from the grid than it sent, below zero its panels sent more than it drew.

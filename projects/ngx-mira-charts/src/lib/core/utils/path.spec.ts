@@ -143,6 +143,82 @@ describe('linePath, monotone', () => {
   })
 })
 
+describe('linePath, at the sides of the plot', () => {
+  // From 10 to 110 across.
+  const plot = { left: 10, top: 0, width: 100, height: 50 }
+
+  it('is cut right at them', () => {
+    expect(linePath([p(0, 0), p(50, 50), p(150, 0)], 'linear', plot)).toBe(
+      'M10,10L50,50L110,20',
+    )
+  })
+
+  it('runs across from one side to the other', () => {
+    expect(linePath([p(-90, 0), p(210, 30)], 'linear', plot)).toBe(
+      'M10,10L110,20',
+    )
+  })
+
+  it('comes in parts where it leaves and comes back', () => {
+    expect(linePath([p(50, 10), p(150, 20), p(90, 30)], 'linear', plot)).toBe(
+      'M50,10L110,16M110,26.67L90,30',
+    )
+  })
+
+  it('draws nothing past them, nor of a line that only comes up to one', () => {
+    for (const points of [
+      [p(-20, 0), p(0, 10)],
+      [p(120, 0), p(140, 10), p(160, 20)],
+      [p(-20, 0), p(10, 10)],
+      [p(-20, 0), p(10, 10), p(-20, 20)],
+      [p(0, 10), p(0, 20)],
+      [p(0, 10)],
+    ]) {
+      expect(linePath(points, 'linear', plot)).toBe('')
+    }
+  })
+
+  it('starts at a point right at a side, with none before it', () => {
+    expect(linePath([p(-20, 0), p(10, 10), p(50, 20)], 'linear', plot)).toBe(
+      'M10,10L50,20',
+    )
+  })
+
+  // 110.00000000000001, as the noise of floating point puts a value at the end
+  // of its axis.
+  it('keeps what goes right along a side, and a point alone there', () => {
+    const right = 110 + 1e-13
+
+    expect(
+      linePath([p(60, 0), p(right, 10), p(right, 40)], 'linear', plot),
+    ).toBe('M60,0L110,10L110,40')
+    expect(linePath([p(right, 10)], 'linear', plot)).toBe('M110,10')
+    // After a stretch that's cut, too.
+    expect(
+      linePath([p(-10, 0), p(10, 10), p(10, 40), p(60, 0)], 'linear', plot),
+    ).toBe('M10,10L10,40L60,0')
+  })
+
+  // Flat at every point, where it turns, so a third of the way from one to the
+  // next, it's 7/27 of the way along y.
+  it('cuts a curve without bending it', () => {
+    const points = [p(-170, 120), p(-50, 0), p(70, 120), p(190, 0), p(310, 120)]
+
+    expect(linePath(points, 'monotone', plot)).toBe(
+      'M10,60C30,90 50,120 70,120C83.33,120 96.67,106.67 110,88.89',
+    )
+  })
+
+  // From a quarter of the way to two thirds of it.
+  it('cuts a single stretch of a curve at both', () => {
+    const points = [p(-170, 120), p(-50, 0), p(190, 240), p(310, 0)]
+
+    expect(linePath(points, 'monotone', plot)).toBe(
+      'M10,37.5C43.33,75 76.67,133.33 110,177.78',
+    )
+  })
+})
+
 // A point of an area, over its base.
 function a(x: number, y: number, base: number): AreaPoint {
   return { x, y, base }
@@ -232,6 +308,18 @@ describe('areaPath', () => {
   it('draws nothing without points', () => {
     expect(areaPath([], 'linear')).toBe('')
     expect(areaPath([null, null], 'monotone')).toBe('')
+  })
+
+  it('is cut at the sides of the plot, its line and its bases at the same places', () => {
+    const plot = { left: 10, top: 0, width: 100, height: 50 }
+
+    expect(
+      areaPath([a(0, 0, 50), a(50, 50, 40), a(150, 0, 50)], 'linear', plot),
+    ).toBe('M10,10L50,50L110,20L110,46L50,40L10,48Z')
+    // In shapes of their own, where it leaves and comes back.
+    expect(
+      areaPath([a(50, 10, 50), a(150, 20, 50), a(90, 30, 50)], 'linear', plot),
+    ).toBe('M50,10L110,16L110,50L50,50ZM110,26.67L90,30L90,50L110,50Z')
   })
 
   it('rounds the corners on the base to the hundredth of a px', () => {

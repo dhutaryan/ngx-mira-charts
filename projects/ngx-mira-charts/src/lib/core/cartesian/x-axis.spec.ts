@@ -77,6 +77,100 @@ describe('MiraXAxis', () => {
     expect(numbersOf(axisOf(svg).line, ['y1', 'y2'])).toEqual([zero, zero])
   })
 
+  // A plot from 10 to 160 down the svg, and zero off it, down or up.
+  for (const [ends, y] of [
+    ['min="20" max="90"', 160],
+    ['min="-90" max="-20"', 10],
+  ] as const) {
+    it(`draws its line along the edge of the plot nearest zero on a y axis with ${ends}`, async () => {
+      const { svg } = await render(
+        `<mira-x-axis dataKey="hour" /><mira-y-axis ${ends} />`,
+      )
+
+      expect(numbersOf(axisOf(svg).line, ['y1', 'y2'])).toEqual([y, y])
+    })
+  }
+
+  // The line's y, beside the zeros of both sides. What's measured: the pressure
+  // in hPa, far from zero, and the temperature in °C, on either side of it.
+  async function lineOn(
+    axes: string,
+    lines: string,
+  ): Promise<{ y: number; left: number; right: number }> {
+    const { chart, svg } = await renderChart(
+      `
+        <mira-line-chart [data]="data" [width]="400" [height]="200">
+          <mira-x-axis />
+          ${axes}
+          ${lines}
+        </mira-line-chart>
+      `,
+      {
+        data: [
+          { pressure: 1012, temperature: 12, share: 20 },
+          { pressure: 998, temperature: -6, share: 80 },
+        ],
+      },
+    )
+    const [y] = numbersOf(axisOf(svg).line, ['y1'])
+
+    return { y, left: chart.yScale()(0), right: chart.rightYScale()(0) }
+  }
+
+  const temperature = '<mira-line dataKey="temperature" yAxis="right" />'
+
+  it('draws its line at the zero of the right side where the left one has none on it', async () => {
+    const { y, right } = await lineOn(
+      '<mira-y-axis min="980" max="1030" />',
+      `<mira-line dataKey="pressure" />${temperature}`,
+    )
+
+    // On the plot, from 10 to 160 down the svg.
+    expect(right).toBeLessThan(160)
+    expect(y).toBe(right)
+  })
+
+  it('draws its line at the zero of the side that has the series, beside an axis with ends and none', async () => {
+    const { y, left, right } = await lineOn(
+      '<mira-y-axis min="0" max="50" /><mira-y-axis position="right" />',
+      temperature,
+    )
+
+    expect(left).not.toBe(right)
+    expect(y).toBe(right)
+  })
+
+  it('keeps its line by the side that has the series where zero is on the other axis alone', async () => {
+    const { y, right } = await lineOn(
+      '<mira-y-axis min="980" max="1030" /><mira-y-axis position="right" min="-10" max="10" />',
+      '<mira-line dataKey="pressure" />',
+    )
+
+    expect(right).toBeLessThan(160)
+    // Along the bottom of the plot, the edge nearest to it.
+    expect(y).toBe(160)
+  })
+
+  it('draws its line along the edge nearest to zero of the only side that has series, with none on it', async () => {
+    const { y, left } = await lineOn(
+      '<mira-y-axis min="-50" max="50" /><mira-y-axis position="right" min="980" max="1030" />',
+      '<mira-line dataKey="pressure" yAxis="right" />',
+    )
+
+    expect(left).toBeLessThan(160)
+    expect(y).toBe(160)
+  })
+
+  it('draws its line at the zero of the left side where the two can not be at one height', async () => {
+    const { y, left, right } = await lineOn(
+      '<mira-y-axis min="0" max="100" />',
+      `<mira-line dataKey="share" />${temperature}`,
+    )
+
+    expect(left).not.toBe(right)
+    expect(y).toBe(left)
+  })
+
   it('marks each datum with a tick and its label, under the plot', async () => {
     const { chart, svg } = await render()
     const { top, height } = chart.plot()
@@ -210,6 +304,32 @@ describe('MiraXAxis', () => {
         '5,000',
         '7,500',
       ])
+    })
+
+    it('runs between its min and its max, as attributes too, whichever way round they come', async () => {
+      const { chart, svg } = await render(
+        '<mira-x-axis type="number" dataKey="day" min="100" max="0" />',
+        readings,
+      )
+
+      expect(chart.xScale().domain).toEqual([0, 100])
+      expect(axisOf(svg).ticks.map(({ label }) => label)).toEqual([
+        '0',
+        '20',
+        '40',
+        '60',
+        '80',
+        '100',
+      ])
+    })
+
+    it('takes a min and a max that are no numbers or dates as none', async () => {
+      const { chart } = await render(
+        '<mira-x-axis type="number" dataKey="day" min="Monday" max="" />',
+        [{ day: 3 }, { day: 7 }],
+      )
+
+      expect(chart.xScale().domain).toEqual([3, 7])
     })
 
     it('writes its values as tickFormat writes them', async () => {

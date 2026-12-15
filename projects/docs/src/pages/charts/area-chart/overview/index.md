@@ -12,7 +12,7 @@ Lines go in an area chart, and areas in a line chart. Write a `<mira-line>` for 
 
 ## Values below zero
 
-The y axis always takes in zero, and an area is filled to it: down from values above zero, and up from values below. Here the area is what the home trades with the grid: above zero it draws power, below zero it sends the panels' surplus.
+The y axis takes in zero, unless you [leave it out](/parts/cartesian/axes#without-zero), and an area is filled to it: down from values above zero, and up from values below. Here the area is what the home trades with the grid: above zero it draws power, below zero it sends the panels' surplus.
 
 {{ NgDocActions.demo("AreaBelowZeroDemo") }}
 

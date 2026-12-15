@@ -6,9 +6,12 @@ import {
   leave,
   moveTo,
   nextFrame,
+  numbersOf,
   pointAt,
   paintsOver,
   renderChart,
+  shapeAt,
+  shownTooltip,
 } from '../../spec-helpers/chart'
 import { linePath } from '../core/utils/path'
 import { pointsBetween } from '../core/utils/tween'
@@ -532,6 +535,244 @@ describe('MiraLine', () => {
 
       expect(circles(rendered.svg, 'mira-active-dot')).toEqual([])
       expect(circles(rendered.svg, 'mira-active-dot-halo')).toEqual([])
+    })
+  })
+
+  describe('past the ends its axis is given', () => {
+    // solar, 3 at first, 87 at noon and 40 at last, on an axis from 20 to 60.
+    const between = `
+      <mira-y-axis min="20" max="60" />
+      <mira-line dataKey="solar" />
+      <mira-tooltip />
+    `
+
+    // Where the line is drawn at `value`, on its way up from 3 to 87.
+    function onTheWayUp(
+      rendered: RenderedChart,
+      value: number,
+    ): { x: number; y: number } {
+      const share = (value - 3) / (87 - 3)
+      const [from, to] = rendered.chart.positions()
+
+      return {
+        x: from! + share * (to! - from!),
+        y: rendered.chart.yScale()(value),
+      }
+    }
+
+    it('is cut at the edges of the plot', async () => {
+      const rendered = await render(between)
+      const { svg } = rendered
+      const shown = onTheWayUp(rendered, 59)
+      const cut = onTheWayUp(rendered, 61)
+
+      // Through its values all the same, 4.5px of the plot for each 1.
+      expect(curveOf(svg)?.getAttribute('d')).toBe(
+        linePath(
+          [at(rendered, 0, 3), at(rendered, 1, 87), at(rendered, 2, 40)],
+          'linear',
+        ),
+      )
+      expect(shapeAt(rendered, shown.x, shown.y)).toBe(curveOf(svg))
+      expect(shapeAt(rendered, cut.x, cut.y)).toBe(svg)
+    })
+
+    it('shows past the edges by half its width, so that it keeps it along them', async () => {
+      const { chart, svg } = await render(between)
+      const { left, top, width, height } = chart.plot()
+
+      expect(
+        numbersOf(svg.querySelector('clipPath rect'), [
+          'x',
+          'y',
+          'width',
+          'height',
+        ]),
+      ).toEqual([left - 1, top - 1, width + 2, height + 2])
+    })
+
+    it('is left whole while its values are on the plot, at its edges too', async () => {
+      const { svg } = await render(between, [
+        { solar: 20 },
+        { solar: 60 },
+        { solar: 40 },
+      ])
+
+      expect(svg.querySelector('clipPath')).toBeNull()
+      expect(svg.querySelector('[clip-path]')).toBeNull()
+      expect(centers(svg, 'mira-line-dot').length).toBe(3)
+    })
+
+    it('has a whole dot on a value at an end, and none on one past it', async () => {
+      const rendered = await render(between, [
+        { solar: 20 },
+        { solar: 87 },
+        { solar: 60 },
+        { solar: 3 },
+      ])
+      const dots = circlesOf(rendered.svg, 'mira-line-dot')
+
+      expect(centers(rendered.svg, 'mira-line-dot')).toEqual([
+        at(rendered, 0, 20),
+        at(rendered, 2, 60),
+      ])
+      expect(
+        dots.every((dot) => dot.closest('[clip-path]') === null),
+      ).toBeTrue()
+    })
+
+    it('marks no value past an end under the pointer, while the tooltip shows it', async () => {
+      const rendered = await render(between)
+
+      await pointAt(rendered, rendered.chart.positions()[1]!, 100)
+
+      expect(rendered.chart.activeIndex()).toBe(1)
+      expect(circles(rendered.svg, 'mira-active-dot')).toEqual([])
+      expect(shownTooltip(rendered).textContent).toContain('87')
+
+      await pointAt(rendered, rendered.chart.positions()[2]!, 100)
+
+      expect(centers(rendered.svg, 'mira-active-dot')).toEqual([
+        at(rendered, 2, 40),
+      ])
+    })
+
+    it('is cut by an area of its own, in every chart', async () => {
+      const lines = `
+        <mira-y-axis min="20" max="60" />
+        <mira-line dataKey="solar" />
+        <mira-line dataKey="solar" />
+      `
+      const { fixture } = await renderChart(
+        `
+          <mira-line-chart [data]="day" [width]="400" [height]="200">
+            ${lines}
+          </mira-line-chart>
+          <mira-line-chart [data]="day" [width]="300" [height]="200">
+            ${lines}
+          </mira-line-chart>
+        `,
+        { day },
+      )
+      const page: HTMLElement = fixture.nativeElement
+      const ids = Array.from(page.querySelectorAll('clipPath'), ({ id }) => id)
+
+      expect(new Set(ids).size).toBe(4)
+      expect(
+        Array.from(page.querySelectorAll('.mira-line-curve'), (curve) =>
+          curve.parentElement?.getAttribute('clip-path'),
+        ),
+      ).toEqual(ids.map((id) => `url(#${id})`))
+    })
+
+    it('is whole again once its axis is given no ends', async () => {
+      const max = signal<number | undefined>(60)
+      const { fixture, svg } = await renderChart(
+        `
+          <mira-line-chart [data]="day" [width]="400" [height]="200">
+            <mira-y-axis [max]="max()" />
+            <mira-line dataKey="solar" />
+          </mira-line-chart>
+        `,
+        { day, max },
+      )
+
+      expect(svg.querySelector('[clip-path]')).not.toBeNull()
+
+      max.set(undefined)
+      await fixture.whenStable()
+
+      expect(svg.querySelector('[clip-path]')).toBeNull()
+      expect(centers(svg, 'mira-line-dot').length).toBe(3)
+    })
+
+    // Readings 10 apart, 3 and 4 in turn, on an axis from 25 to 55: half way
+    // between the two at both sides.
+    it('is cut right at the sides of the plot, with no dots past them', async () => {
+      const readings = Array.from({ length: 9 }, (_, index) => ({
+        day: index * 10,
+        solar: 3 + (index % 2),
+      }))
+      const rendered = await render(
+        `
+          <mira-x-axis type="number" dataKey="day" min="25" max="55" />
+          <mira-line dataKey="solar" />
+        `,
+        readings,
+      )
+      const { chart, svg } = rendered
+      const { left, width } = chart.plot()
+      const half = chart.yScale()(3.5)
+      const shown = [3, 4, 5].map((index) =>
+        at(rendered, index, readings[index].solar),
+      )
+
+      expect(curveOf(svg)?.getAttribute('d')).toBe(
+        linePath(
+          [{ x: left, y: half }, ...shown, { x: left + width, y: half }],
+          'linear',
+        ),
+      )
+      expect(centers(svg, 'mira-line-dot')).toEqual(shown)
+      // None of it is past the top or the bottom, to clip.
+      expect(svg.querySelector('[clip-path]')).toBeNull()
+    })
+
+    // From 10 on day 10 to 40 on day 70, over rows of another series.
+    it('runs across the plot with connectGaps where the data on it have no value', async () => {
+      const { chart, svg } = await render(
+        `
+          <mira-x-axis type="number" dataKey="day" min="30" max="50" />
+          <mira-line dataKey="solar" connectGaps />
+        `,
+        [
+          { day: 10, solar: 10 },
+          { day: 35 },
+          { day: 45 },
+          { day: 70, solar: 40 },
+        ],
+      )
+      const { left, width } = chart.plot()
+      const y = chart.yScale()
+
+      expect(curveOf(svg)?.getAttribute('d')).toBe(
+        linePath(
+          [
+            { x: left, y: y(20) },
+            { x: left + width, y: y(30) },
+          ],
+          'linear',
+        ),
+      )
+    })
+
+    it('keeps the dot of a value that moves past an end until it gets there', async () => {
+      const rows = signal<object[]>([{ solar: 40 }, { solar: 50 }])
+      const rendered = await renderChart(
+        `
+          <mira-line-chart
+            [data]="rows()"
+            [width]="400"
+            [height]="200"
+            style="--mira-animation-duration: 1000ms"
+          >
+            <mira-y-axis min="0" max="60" />
+            <mira-line dataKey="solar" />
+          </mira-line-chart>
+        `,
+        { rows },
+      )
+
+      rows.set([{ solar: 40 }, { solar: 100 }])
+      await rendered.fixture.whenStable()
+      // Eased in: at about 56 a quarter of the way through, and at 75 half way.
+      await moveTo(rendered, 250)
+
+      expect(centers(rendered.svg, 'mira-line-dot').length).toBe(2)
+
+      await moveTo(rendered, 500)
+
+      expect(centers(rendered.svg, 'mira-line-dot').length).toBe(1)
     })
   })
 

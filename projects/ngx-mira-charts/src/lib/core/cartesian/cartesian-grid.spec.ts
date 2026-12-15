@@ -139,6 +139,56 @@ describe('MiraCartesianGrid', () => {
     expect(gridOf(rendered.svg).across.length).toBe(8)
   })
 
+  it("keeps to the left y scale's ticks where its values are all below zero", async () => {
+    const rendered = await renderChart(
+      `
+        <mira-line-chart [data]="months" [width]="400" [height]="200">
+          <mira-cartesian-grid />
+          <mira-line dataKey="balance" />
+          <mira-line dataKey="price" yAxis="right" />
+        </mira-line-chart>
+      `,
+      {
+        months: [
+          { balance: -410, price: -0.31 },
+          { balance: -380, price: -0.24 },
+        ],
+      },
+    )
+
+    expect(gridOf(rendered.svg).across.length).toBe(6)
+    expect(gridOf(rendered.svg).across).toEqual(
+      acrossAt(rendered, rendered.chart.yScale().ticks),
+    )
+  })
+
+  // Between its ends, 380 to 420, one round value: 400.
+  it("keeps to the left y scale's ticks where it has one alone, other than at zero", async () => {
+    const rendered = await renderChart(
+      `
+        <mira-line-chart [data]="months" [width]="400" [height]="200">
+          <mira-cartesian-grid />
+          <mira-y-axis min="380" max="420" tickCount="1" />
+          <mira-line dataKey="usage" />
+          <mira-line dataKey="price" yAxis="right" />
+        </mira-line-chart>
+      `,
+      {
+        months: [
+          { usage: 410, price: 0.31 },
+          { usage: 390, price: 0.24 },
+        ],
+      },
+    )
+
+    expect(rendered.chart.yScale().ticks.map(({ value }) => value)).toEqual([
+      400,
+    ])
+    expect(gridOf(rendered.svg).across).toEqual(
+      acrossAt(rendered, rendered.chart.yScale().ticks),
+    )
+  })
+
   it('draws no lines across without values on either side', async () => {
     const { svg } = await renderChart(
       `

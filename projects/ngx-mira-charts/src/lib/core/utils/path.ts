@@ -1,3 +1,5 @@
+import type { PlotArea } from '../types'
+
 /** A point in px within a chart's svg. */
 export type Point = {
   readonly x: number
@@ -12,16 +14,19 @@ export type LineCurve = 'linear' | 'monotone'
 
 /**
  * The svg path of a line through the points. The line breaks where a point is
- * null, and picks up again at the next one.
+ * null, and picks up again at the next one. Given the plot, it's cut right at
+ * its sides.
  *
  * @internal
  */
 export function linePath(
   points: ReadonlyArray<Point | null>,
   curve: LineCurve,
+  plot?: PlotArea,
 ): string {
   return runsOf(points)
-    .map((run) => lineThrough(run, curve))
+    .flatMap((run) => cutAtSides(knotsOf(run, curve), plot))
+    .map(pathThrough)
     .join('')
 }
 
@@ -38,22 +43,30 @@ export type AreaPoint = Point & { readonly base: number }
  * bases: for each stretch of points between the nulls, the line, as
  * `linePath` draws it, then on to the base of its last point, back through
  * the bases on the same curve, and closed. Where a point is null, the area
- * breaks, as the line does. What d3-shape's `area` draws, with a `y0` per
- * point.
+ * breaks, as the line does, and given the plot, it's cut at its sides. What
+ * d3-shape's `area` draws, with a `y0` per point.
  *
  * @internal
  */
 export function areaPath(
   points: ReadonlyArray<AreaPoint | null>,
   curve: LineCurve,
+  plot?: PlotArea,
 ): string {
   return runsOf(points)
-    .map((run) => {
-      const bases = run.map(({ x, base }) => ({ x, y: base })).reverse()
+    .flatMap((run) => {
+      const bases = run.map(({ x, base }) => ({ x, y: base }))
+      const lines = cutAtSides(knotsOf(run, curve), plot)
+      // Cut at the same places, so in as many parts.
+      const baseLines = cutAtSides(knotsOf(bases, curve), plot)
 
       // The bases go on from the end of the line, rather than start a path
       // of their own: their M becomes an L.
-      return `${lineThrough(run, curve)}L${lineThrough(bases, curve).slice(1)}Z`
+      return lines.map((line, part) => {
+        const back = pathThrough([...baseLines[part]].reverse())
+
+        return `${pathThrough(line)}L${back.slice(1)}Z`
+      })
     })
     .join('')
 }
@@ -181,9 +194,109 @@ export function polarOf(
   }
 }
 
-// The line through one stretch of points.
-function lineThrough(points: readonly Point[], curve: LineCurve): string {
-  return curve === 'monotone' ? monotone(points) : straight(points)
+// A point a line goes through, and where it's a curve, its slope there: how far
+// it goes down for each px to the right.
+type Knot = Point & { readonly slope?: number }
+
+// The knots of a line through a run of points.
+function knotsOf(run: readonly Point[], curve: LineCurve): readonly Knot[] {
+  // Through two points, the curve is a straight line.
+  if (curve === 'linear' || run.length < 3) return run
+
+  const slopes = monotoneSlopes(run)
+
+  return run.map(({ x, y }, index) => ({ x, y, slope: slopes[index] }))
+}
+
+// What shows of a line between the sides of the plot, cut right at them: in
+// parts, where it leaves and comes back. It isn't left to a clip, as Chrome and
+// Firefox draw the line of a curve that's many plots long straight, off its
+// place by more than its width. And a line that's drawn in takes its time on
+// the plot then, not on its way there.
+function cutAtSides(
+  knots: readonly Knot[],
+  plot: PlotArea | undefined,
+): ReadonlyArray<readonly Knot[]> {
+  if (plot === undefined) return [knots]
+
+  // To the hundredth of a px, as the path takes them: a knot right at a side
+  // can miss it by the noise of floating point.
+  const left = round(plot.left)
+  const right = round(plot.left + plot.width)
+  const keptX = ({ x }: Knot): number =>
+    Math.min(right, Math.max(left, round(x)))
+  const isOff = (knot: Knot): boolean => keptX(knot) !== round(knot.x)
+
+  if (!knots.some(isOff)) return [knots]
+
+  return knots.slice(1).reduce<Knot[][]>((parts, to, index) => {
+    const from = knots[index]
+    const start = isOff(from) ? knotAt(keptX(from), from, to) : from
+    const end = isOff(to) ? knotAt(keptX(to), from, to) : to
+    const isCut = start !== from || end !== to
+
+    // All past a side, or but for its end: none of it shows.
+    if (isCut && keptX(start) === keptX(end)) return parts
+
+    const part = parts.at(-1)
+
+    if (part?.at(-1) === from) {
+      part.push(end)
+    } else {
+      parts.push([start, end])
+    }
+
+    return parts
+  }, [])
+}
+
+// Where a line is at an `x` on its way from one knot to the next, which it
+// takes at an even pace along x. On a curve, de Casteljau's algorithm gives its
+// slope there too.
+function knotAt(x: number, from: Knot, to: Knot): Knot {
+  const share = (x - from.x) / (to.x - from.x)
+  const between = (a: number, b: number): number => a + (b - a) * share
+  const bend = bendBetween(from, to)
+
+  if (bend === null) return { x, y: between(from.y, to.y) }
+
+  const [leaving, arriving] = bend
+  const middle = between(leaving.y, arriving.y)
+  const before = between(between(from.y, leaving.y), middle)
+  const after = between(middle, between(arriving.y, to.y))
+
+  return {
+    x,
+    y: between(before, after),
+    slope: (3 * (after - before)) / (to.x - from.x),
+  }
+}
+
+// The two points that bend the cubic Bézier from one knot to the next, a third
+// of the way from each, along its slope; null where the line is straight.
+function bendBetween(from: Knot, to: Knot): readonly [Point, Point] | null {
+  if (from.slope === undefined || to.slope === undefined) return null
+
+  const third = (to.x - from.x) / 3
+
+  return [
+    { x: from.x + third, y: from.y + third * from.slope },
+    { x: to.x - third, y: to.y - third * to.slope },
+  ]
+}
+
+function pathThrough(knots: readonly Knot[]): string {
+  return knots
+    .map((knot, index) => {
+      if (index === 0) return `M${xy(knot)}`
+
+      const bend = bendBetween(knots[index - 1], knot)
+
+      return bend === null
+        ? `L${xy(knot)}`
+        : `C${[...bend, knot].map(xy).join(' ')}`
+    })
+    .join('')
 }
 
 // The stretches of points between the nulls.
@@ -201,24 +314,15 @@ function runsOf<T extends Point>(points: ReadonlyArray<T | null>): T[][] {
   return runs.filter((run) => run.length > 0)
 }
 
-function straight(points: readonly Point[]): string {
-  return points
-    .map((point, index) => `${index === 0 ? 'M' : 'L'}${xy(point)}`)
-    .join('')
-}
-
 /*
- * A smooth curve through the points that keeps to the data: between two
- * points it goes neither above nor below them, so it makes up no peaks, and
- * it's flat where the data turns. Steffen's method ("A Simple Method for
- * Monotonic Interpolation in One Dimension", 1990), as d3-shape's
+ * The slopes at the points of a smooth curve through them that keeps to the
+ * data: between two points it goes neither above nor below them, so it makes
+ * up no peaks, and it's flat where the data turns. Steffen's method ("A Simple
+ * Method for Monotonic Interpolation in One Dimension", 1990), as d3-shape's
  * curveMonotoneX draws it: a cubic Bézier per segment, with the tangent at
  * each point at most twice as steep as the gentler segment beside it.
  */
-function monotone(points: readonly Point[]): string {
-  // Through two points, the curve is a straight line.
-  if (points.length < 3) return straight(points)
-
+function monotoneSlopes(points: readonly Point[]): readonly number[] {
   const last = points.length - 1
   const slopes: number[] = []
 
@@ -248,20 +352,7 @@ function monotone(points: readonly Point[]): string {
   tangents[0] = (3 * slopes[0] - tangents[1]) / 2
   tangents[last] = (3 * slopes[last - 1] - tangents[last - 1]) / 2
 
-  let path = `M${xy(points[0])}`
-
-  for (let i = 0; i < last; i++) {
-    const a = points[i]
-    const b = points[i + 1]
-    const dx = (b.x - a.x) / 3
-
-    path +=
-      `C${xy({ x: a.x + dx, y: a.y + dx * tangents[i] })}` +
-      ` ${xy({ x: b.x - dx, y: b.y - dx * tangents[i + 1] })}` +
-      ` ${xy(b)}`
-  }
-
-  return path
+  return tangents
 }
 
 // Hundredths of a px are as fine as a screen shows, and keep paths short.

@@ -157,21 +157,33 @@ export abstract class MiraCartesianContext {
   abstract readonly plot: Signal<PlotArea>
 
   /**
-   * Places values along y for the series measured on the left, as every series
-   * is unless it says `yAxis="right"`, from the bottom of the plot to its top:
-   * called with a value, it gives its y. It spans the `spans` of the visible
-   * ones, their stacks included, and zero, rounded out to round ticks: a value
-   * past either end maps past the plot. Its `ticks` are those round values,
-   * each with its y, where the left y axis puts its labels and the grid its
-   * lines across: about 5 of them, or about as many as the left y axis'
-   * `tickCount` asks for, or without one, the right axis'. With no values other
-   * than zero, it has a tick at zero alone where its values are all zero, and
-   * none without values, as while its series are all hidden, so the left y axis
-   * shows only its line; with no values other than zero on either side, it runs
-   * from 0 to 1. With series measured on the right too, it puts zero at the
-   * same height as `rightYScale` does, which tells how. Its `invert` gives the
-   * value at a y, as a drag needs. While no series is measured on the left,
-   * hidden or shown, it places values as `rightYScale` does.
+   * Places values along y for the series measured on the left, as every
+   * series is unless it says `yAxis="right"`: called with a value, it gives
+   * its y, from the bottom of the plot to its top. Its `invert` gives the value
+   * at a y, as a drag needs.
+   *
+   * It spans the `spans` of the visible series, their stacks included, at the
+   * data the x axis shows, and zero, rounded out to round ticks. An end the
+   * left y axis is given, its `min` or its `max`, stays exactly where it is,
+   * and with its `includeZero` off, zero is left out. A value past either end
+   * maps past the plot, where the library's series are cut: cut what a part of
+   * your own draws there, or leave it out.
+   *
+   * Its `ticks` are the round values, each with its y, where the left y axis
+   * puts its labels and the grid its lines across: about 5 of them, or about as
+   * many as the axis' `tickCount` asks for, or without a left axis, the right
+   * one's.
+   *
+   * Where its values are all zero, it has a tick at zero alone, and without
+   * values, as while its series are all hidden, none: the left y axis then
+   * shows only its line, unless the ends it's given say how far it runs. With
+   * no values other than zero on either side, it runs from 0 to 1.
+   *
+   * With series measured on the right too, hidden or shown, it puts zero at the
+   * same height as `rightYScale`, which tells how. With every series measured
+   * there, it places values as `rightYScale` does, unless the left y axis is
+   * given both of its ends. Without a left y axis, the right one's ends hold
+   * here, as long as no series is measured on the right.
    *
    * In a horizontal bar chart, it places the data instead, as `xScale` does
    * on categories, and its `type` is `'category'`: called with a datum's
@@ -184,10 +196,11 @@ export abstract class MiraCartesianContext {
   /**
    * Places values along y for the series measured on the right, with
    * `yAxis="right"`, as `yScale` does for those on the left: it spans the
-   * `spans` of the visible ones, and zero, rounded out to round ticks. Its
-   * `ticks` are where the right y axis, `<mira-y-axis position="right">`,
-   * puts its labels: about 5 of them, or about as many as its `tickCount`
-   * asks for, or without one, the left axis'.
+   * `spans` of the visible ones, and zero, rounded out to round ticks, or runs
+   * between the ends the right y axis, `<mira-y-axis position="right">`, is
+   * given. Its `ticks` are where that axis puts its labels: about 5 of them,
+   * or about as many as its `tickCount` asks for, or without one, the left
+   * axis'.
    *
    * Zero is at the same height on both y scales. Where each side's own ticks
    * put it there already, as when the values on both sides are all above
@@ -195,19 +208,29 @@ export abstract class MiraCartesianContext {
    * and as many above it, each side a round step of its own, so each tick on
    * the right lines up with one on the left: about as many in all as the two
    * y axes' `tickCount` ask for on average, laid out so that the side whose
-   * values fill less of the height fills as much of it as it can. A side
-   * with no values other than zero has a tick at zero alone where its values
-   * are all zero, and no ticks without values, as while its series are all
-   * hidden, so its y axis shows only its line. The grid draws its lines across
-   * at the right scale's ticks while the left side has no values other than
-   * zero. Such a side's domain puts zero at the same height as the other
-   * side's, and ends at 1, or at -1, on the longer of its two sides of zero.
-   * With no values other than zero on either side, both run from 0 to 1.
+   * values fill less of the height fills as much of it as it can.
+   *
+   * A side whose y axis is given an end, or leaves zero out, stays as that puts
+   * it, and the other side puts its zero at the same height, with round ticks
+   * of its own that line up there alone, however little room that leaves its
+   * values. It can't where the first side has no zero on it, or no room on a
+   * side of zero where the other has values: each side then has zero at a
+   * height of its own, as with ends given on both.
+   *
+   * A side whose values are all zero has a tick at zero alone, and one without
+   * values, as while its series are all hidden, none: its y axis then shows
+   * only its line, and the grid draws its lines across at the right scale's
+   * ticks while the left one has no tick but at zero. Such a side still puts
+   * zero at the height of the other side's, and ends at 1, or at -1, on the
+   * longer of its two sides of zero. With no values other than zero on either
+   * side, both run from 0 to 1.
    *
    * While no series is measured on the right, hidden or shown, it places
    * values as `yScale` does, so a right y axis then repeats the left one, and
-   * a layer of your own can read it in any chart. In a horizontal bar chart,
-   * where every series is measured along x, it's `yScale`.
+   * a layer of your own can read it in any chart. A right y axis given both of
+   * its ends runs between them instead, as for the same values in another
+   * unit. In a horizontal bar chart, where every series is measured along x,
+   * it's `yScale`.
    */
   abstract readonly rightYScale: Signal<AxisScale>
 
@@ -220,27 +243,30 @@ export abstract class MiraCartesianContext {
    * datum's index. On a number axis, `<mira-x-axis type="number">`, called
    * with a value, it gives its x: from the data's lowest value at the left
    * edge of the plot to their highest at its right edge, exactly, or a single
-   * value in the middle, and 0 to 1 with none. Its `ticks` are about
-   * `tickCount` round values within, none without a value, or the axis'
-   * `ticks` within. The x axis
-   * puts its labels at the ticks, and the grid its lines down. Its `invert`
-   * gives the value at an x, on categories an index with a fraction; the
-   * datum under the pointer is `activeIndex`.
+   * value in the middle, and 0 to 1 with none. An end the axis is given, its
+   * `min` or its `max`, is at the edge instead, and a value past it maps past
+   * the plot. Its `ticks` are about `tickCount` round values between the two,
+   * none without a value where an end isn't given, or the axis' `ticks`
+   * between them. The x axis puts its labels at the ticks, and the grid its
+   * lines down. Its `invert` gives the value at an x, on categories an index
+   * with a fraction; the datum under the pointer is `activeIndex`.
    *
    * In a horizontal bar chart, it places the values of the series instead,
    * from the left edge of the plot to its right edge, as `yScale` does in
    * other charts: it spans the `spans` of the visible series, and zero,
    * rounded out to about 5 round ticks, or about as many as the x axis'
-   * `tickCount` asks for. It has a tick at zero alone where the values are
-   * all zero, and none without values; with no values other than zero, it
-   * runs from 0 to 1.
+   * `tickCount` asks for, or runs between the ends the x axis is given. It
+   * has a tick at zero alone where the values are all zero, and none without
+   * values, unless the ends it's given say how far it runs; with no values
+   * other than zero, and no such ends, it runs from 0 to 1.
    */
   abstract readonly xScale: Signal<AxisScale>
 
   /**
    * The x of each datum, in the order of the data: its index placed by
    * `xScale` on categories, and its value on a number axis, where a datum
-   * without a number or a date under the x axis' `dataKey` has null. In a
+   * without a number or a date under the x axis' `dataKey` has null, and one
+   * past an end the axis is given is past the plot, not drawn. In a
    * horizontal bar chart, the y of each datum: its index placed by `yScale`.
    */
   abstract readonly positions: Signal<ReadonlyArray<number | null>>
@@ -265,21 +291,20 @@ export abstract class MiraCartesianContext {
   abstract readonly bandwidth?: Signal<number>
 
   /**
-   * How far the series are on their way to where the chart's latest values
-   * put them, eased, from 0 to 1. A move starts as the `spans` change, the
-   * values and the series drawn: it's 0 until the move's first frame, with
-   * the series where they were drawn as the values changed, and 1 once
-   * they're there, `--mira-animation-duration` later. It's 1 between moves,
-   * and at once where the chart puts the series straight in place: on the
-   * first render, as it resizes or is laid out again, as when its legend
-   * takes its room or a margin or the ticks change, with the chart's
-   * `animated` off and on the server. With `--mira-animation-duration` at 0s
-   * or under reduced motion, it's 1 before the page is painted. A series
-   * coming into the chart, a line drawing in, an area opening or a bar
-   * growing, is an animation of its own, in CSS, and isn't counted here. A
-   * layer of your own that moves along with the series draws what it shows
-   * `animationProgress()` of the way from where it drew it as the values
-   * changed to where it goes now.
+   * How far the series are on their way to where the chart's latest values put
+   * them, eased, from 0 to 1. A move starts as the `spans` change, the values
+   * and the series drawn: it's 0 until the move's first frame, with the series
+   * where they were drawn as the values changed, and 1 once they're there,
+   * `--mira-animation-duration` later. It's 1 between moves, and at once where
+   * the chart puts the series straight in place: on the first render, as it
+   * resizes or is laid out again, as when its legend takes its room, or a
+   * margin, an axis' ends or its ticks change, with the chart's `animated` off
+   * and on the server. With `--mira-animation-duration` at 0s or under reduced
+   * motion, it's 1 before the page is painted. A series coming into the chart,
+   * a line drawing in, an area opening or a bar growing, is an animation of its
+   * own, in CSS, and isn't counted here. A layer of your own that moves along
+   * with the series draws what it shows `animationProgress()` of the way from
+   * where it drew it as the values changed to where it goes now.
    */
   abstract readonly animationProgress: Signal<number>
 
@@ -296,9 +321,9 @@ export abstract class MiraCartesianContext {
    * The index of the active datum: the one nearest the pointer along x, or
    * down y in a horizontal bar chart, the first in the data on a tie, while
    * the pointer is on the plot; null while there's none. On a number axis,
-   * it's one with a position and a value in a visible series: a datum with
-   * nothing to show isn't found. It follows the data and the size as they
-   * change under a pointer that stays put.
+   * it's one with a position between the axis' ends and a value in a visible
+   * series: a datum with nothing to show isn't found. It follows the data and
+   * the size as they change under a pointer that stays put.
    */
   abstract readonly activeIndex: Signal<number | null>
 

@@ -34,7 +34,7 @@ For a reader whose system asks for reduced motion, nothing moves, whatever the a
 
 ## What doesn't move
 
-- The chart resizing, or laid out again, as its legend takes its room, or a margin or the y axis' `tickCount` changes: the series are drawn where they go at once.
+- The chart resizing, or laid out again, as its legend takes its room, or a margin, an axis' [range](/parts/cartesian/axes#a-range-of-your-own) or the y axis' `tickCount` changes: the series are drawn where they go at once.
 - The axes and the grid: they take their new ticks at once, while the series move to them.
 - A pie's size: as the chart resizes, or a pie's `innerRadius` or `outerRadius` changes, its slices take their new size at once.
 - A series hidden in the legend, and a value that goes: gone at once.

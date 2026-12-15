@@ -8,6 +8,7 @@ import {
   PLATFORM_ID,
   afterNextRender,
   afterRenderEffect,
+  booleanAttribute,
   computed,
   forwardRef,
   inject,
@@ -21,6 +22,7 @@ import {
 import { MiraChartLayer, MiraLayerContent } from '../chart-layer'
 import { labelTicks } from '../utils/format'
 import { optionalNumber } from '../utils/input'
+import { placeWithin } from '../utils/scale'
 import {
   type TextStyle,
   cutToWidth,
@@ -52,30 +54,39 @@ const CHARACTER_WIDTH = 0.6
  * `position="right"`. It marks the y scale of its side, which fits the values
  * of the visible series measured on that side, and zero, rounded out to round
  * ticks: every series is measured on the left unless it says `yAxis="right"`.
+ * With `min` and `max` it runs between ends of your own instead, and with
+ * `includeZero` off, it leaves zero out. The ticks read as numbers in the app's
+ * locale (`LOCALE_ID`), or as `tickFormat` writes them. A chart takes one y
+ * axis on each side: a second one on a side throws.
+ *
  * With series on both sides, zero is at the same height on both axes, and where
  * their own ticks wouldn't put it there, each tick on the right lines up with
- * one on the left. An axis on a side without values, as while its series are
- * all hidden, shows only its line, and on a side whose values are all zero,
- * zero alone. An axis on a side no series is measured on marks the other side's
- * scale, so a right axis with no series of its own repeats the left one. A
- * chart takes one y axis on each side: a second one on a side throws. The ticks
- * read as numbers in the app's locale (`LOCALE_ID`), or as `tickFormat` writes
- * them.
+ * one on the left. An axis that's given an end, or leaves zero out, keeps its
+ * zero where that puts it, and the other one puts its own at the same height,
+ * their ticks lining up there alone, unless there is no zero on the first one,
+ * or no room for values on a side of it.
+ *
+ * On a side without values, as while its series are all hidden, an axis shows
+ * only its line, unless its ends say how far it runs, and on a side whose
+ * values are all zero, zero alone. On a side no series is measured on, it marks
+ * the other side's scale, so a right axis with no series of its own repeats the
+ * left one; given both ends, it runs between them, as for the same values in
+ * another unit.
  *
  * In a horizontal bar chart, it labels the data instead, as the x axis does on
  * categories: a tick at the middle of each datum's band, labelled with its
- * value under the `dataKey` of the left y axis, or else the right one's. On
- * the left, its line runs at zero, where the bars grow from, and its ticks
- * and labels stay beside the plot, clear of values below zero; on the right,
- * its line runs along the plot's right edge, by its ticks. It takes as much room as its
- * widest label, up to a third of the chart's width, or its `width`: a label
+ * value under the `dataKey` of the left y axis, or else the right one's. On the
+ * left, its line runs at zero, where the bars grow from, and its ticks and
+ * labels stay beside the plot, clear of values below zero; on the right, its
+ * line runs along the plot's right edge, by its ticks. It takes as much room as
+ * its widest label, up to a third of the chart's width, or its `width`: a label
  * that doesn't fit is cut short with an ellipsis, and shows whole as the
- * pointer rests on it. Its `tickCount` and `tickFormat` count for nothing
- * there.
+ * pointer rests on it. Its `min`, `max`, `includeZero`, `tickCount` and
+ * `tickFormat` count for nothing there.
  *
  * @example
  * ```html
- * <mira-y-axis [tickCount]="4" />
+ * <mira-y-axis min="0" max="60" />
  * <mira-y-axis position="right" [tickFormat]="euros" />
  * ```
  */
@@ -161,6 +172,44 @@ export class MiraYAxis extends MiraChartLayer {
   })
 
   /**
+   * The value the axis starts at, at the bottom of the plot, exactly: the
+   * ticks stay on round values, so it has one only where it's round. Nothing
+   * is drawn past it: a line or an area is cut there, a bar ends there, and a
+   * value below it has no dot, while the tooltip still shows it. Unset, the
+   * axis starts at the lowest of its values, or at zero below them, rounded
+   * out to a tick. Given along with `max`, the axis runs between the two
+   * whatever its values, and without any; the lower of the two is its start,
+   * whichever way round they come, and the same value for both counts as none.
+   * Where the axis leaves zero out, bars and areas start at the edge of the
+   * plot instead: a bar's length then no longer compares with another's. In a
+   * horizontal bar chart, where the axis labels the data, it counts for
+   * nothing.
+   */
+  readonly min = input<number | undefined, unknown>(undefined, {
+    transform: optionalNumber,
+  })
+
+  /**
+   * The value the axis ends at, at the top of the plot, exactly, as `min` is
+   * where it starts, with nothing drawn past it either. Unset, the axis ends
+   * at the highest of its values, or at zero above them, rounded out to a tick.
+   * In a horizontal bar chart, where the axis labels the data, it counts for
+   * nothing.
+   */
+  readonly max = input<number | undefined, unknown>(undefined, {
+    transform: optionalNumber,
+  })
+
+  /**
+   * Whether the axis takes in zero, however far its values are from it. On by
+   * default. Off, it fits the values alone, as for a room's temperature,
+   * which would lie flat far above zero; an end that's given stays where it is
+   * either way. In a horizontal bar chart, where the axis labels the data, it
+   * counts for nothing.
+   */
+  readonly includeZero = input(true, { transform: booleanAttribute })
+
+  /**
    * About how many ticks to show, 5 by default. The axis keeps its ticks 1, 2
    * or 5 times a power of ten apart, so it may show a few more or a few fewer.
    * Where the two y axes take the same steps, to put zero at the same height
@@ -226,16 +275,11 @@ export class MiraYAxis extends MiraChartLayer {
   // the axis on the left lays the data out, at zero, kept on the plot, where
   // the bars grow from. A right one there only repeats the labels, and its
   // line keeps to its edge, by its ticks.
-  protected readonly baseline = computed(() => {
-    if (this.#scale().type !== 'category' || this.position() === 'right') {
-      return this.edge()
-    }
-
-    const { left, width } = this.chart.plot()
-    const zero = this.chart.xScale()(0)
-
-    return Math.min(left + width, Math.max(left, zero))
-  })
+  protected readonly baseline = computed(() =>
+    this.#scale().type !== 'category' || this.position() === 'right'
+      ? this.edge()
+      : placeWithin(this.chart.xScale(), 0),
+  )
 
   // Where a tick ends and its label starts, away from the plot: left of a
   // left axis' line, and right of a right one's.

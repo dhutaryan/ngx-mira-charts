@@ -396,6 +396,69 @@ describe('MiraYAxis', () => {
     ])
   })
 
+  it('takes its min and its max as attributes too', async () => {
+    const { chart, svg } = await render('<mira-y-axis min="-20" max="140" />')
+
+    expect(chart.yScale().domain).toEqual([-20, 140])
+    expect(axisOf(svg).ticks.map(({ label }) => label)).toEqual([
+      '0',
+      '50',
+      '100',
+    ])
+  })
+
+  it('runs from the lower of its min and its max to the higher', async () => {
+    const { chart } = await render('<mira-y-axis min="90" max="-10" />')
+
+    expect(chart.yScale().domain).toEqual([-10, 90])
+    expect(chart.yScale()(90)).toBe(chart.plot().top)
+  })
+
+  it('takes a min of 0 as any other', async () => {
+    const { chart } = await render(
+      '<mira-y-axis min="0" [includeZero]="false" />',
+      [{ solar: 19.3 }, { solar: 23.4 }],
+    )
+
+    expect(chart.yScale().domain).toEqual([0, 25])
+  })
+
+  it('takes a min and a max that are not numbers as none', async () => {
+    const { chart } = await render('<mira-y-axis min="auto" max="" />')
+
+    expect(chart.yScale().domain).toEqual([0, 100])
+  })
+
+  it('puts no label at an end that is not round', async () => {
+    const { chart, svg } = await render('<mira-y-axis min="0" max="90" />')
+    const { ticks } = axisOf(svg)
+
+    expect(ticks.map(({ label }) => label)).toEqual([
+      '0',
+      '20',
+      '40',
+      '60',
+      '80',
+    ])
+    expect(ticks[4].y).toBeGreaterThan(chart.plot().top)
+  })
+
+  it('leaves zero out with includeZero="false"', async () => {
+    const { svg } = await render('<mira-y-axis includeZero="false" />', [
+      { solar: 19.3 },
+      { solar: 23.4 },
+    ])
+
+    expect(axisOf(svg).ticks.map(({ label }) => label)).toEqual([
+      '19',
+      '20',
+      '21',
+      '22',
+      '23',
+      '24',
+    ])
+  })
+
   it('draws in --mira-axis-color, and writes 12px values', async () => {
     const { svg } = await render(
       undefined,
@@ -479,6 +542,21 @@ describe('MiraYAxis', () => {
         { x: left, y: 160, label: 'Fridge' },
       ])
     })
+
+    for (const [ends, side] of [
+      ['min="20" max="90"', 'left'],
+      ['min="-90" max="-20"', 'right'],
+    ] as const) {
+      it(`draws its line along the ${side} of the plot, nearest zero, with an x axis with ${ends}`, async () => {
+        const { chart, svg } = await renderAcross(
+          `<mira-x-axis ${ends} /><mira-y-axis dataKey="appliance" />`,
+        )
+        const { left, width } = chart.plot()
+        const x = side === 'left' ? left : left + width
+
+        expect(numbersOf(axisOf(svg).line, ['x1', 'x2'])).toEqual([x, x])
+      })
+    }
 
     it('takes as much room as its widest label and its tick: the label starts at the margin', async () => {
       const { chart, svg } = await renderAcross()

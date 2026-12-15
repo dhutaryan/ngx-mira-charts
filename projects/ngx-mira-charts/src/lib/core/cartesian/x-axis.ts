@@ -11,7 +11,8 @@ import {
 
 import { MiraChartLayer, MiraLayerContent } from '../chart-layer'
 import { labelTicks } from '../utils/format'
-import type { AxisScale } from '../utils/scale'
+import { type NumberOrDate, optionalNumberOrTime } from '../utils/input'
+import { type AxisScale, holdsZero, placeWithin } from '../utils/scale'
 import {
   AXIS_FONT_SIZE,
   DEFAULT_TICK_COUNT,
@@ -23,18 +24,21 @@ import {
 /**
  * The axis under the plot. On categories, as by default, a tick per datum,
  * labelled with the datum's value under `dataKey`. With `type="number"`, each
- * datum at its value under `dataKey` along a straight scale, from the lowest
- * to the highest, with ticks at round values or at the `ticks` given, read as
- * numbers in the app's locale (`LOCALE_ID`), or as `tickFormat` writes them.
- * Its line runs at zero, where values rise and fall from; the ticks and
- * labels stay under the plot, clear of values below zero. A chart takes one
- * x axis: a second one throws.
+ * datum at its value under `dataKey` along a straight scale, from the lowest to
+ * the highest, or from `min` to `max`, with ticks at round values or at the
+ * `ticks` given, read as numbers in the app's locale (`LOCALE_ID`), or as
+ * `tickFormat` writes them. A chart takes one x axis: a second one throws.
+ *
+ * Its line runs at zero, where values rise and fall from: the left side's, or
+ * the right side's where zero is on that side alone, and where it's on neither,
+ * along the edge of the plot nearest to it. Its ticks and labels stay under the
+ * plot, clear of values below zero.
  *
  * In a horizontal bar chart, it marks the values instead, as a y axis does:
- * about `tickCount` round values from zero, read as numbers in the app's
- * locale, or as `tickFormat` writes them, and its line runs along the bottom
- * of the plot. Its `type`, `dataKey`, `ticks` and `labelFormat` count for
- * nothing there.
+ * about `tickCount` round values from zero, or between its `min` and its
+ * `max`, read as numbers in the app's locale, or as `tickFormat` writes them,
+ * and its line runs along the bottom of the plot. Its `type`, `dataKey`,
+ * `ticks` and `labelFormat` count for nothing there.
  *
  * @example
  * ```html
@@ -103,10 +107,38 @@ export class MiraXAxis extends MiraChartLayer {
   readonly type = input<AxisScale['type']>('category')
 
   /**
-   * On a number axis, the values to put ticks at, numbers or dates: those
-   * outside the data's lowest and highest value are left out. Unset, about
-   * `tickCount` round values. In a horizontal bar chart, they count for
-   * nothing: the axis takes round values there.
+   * On a number axis, the value it starts at, at the left edge of the plot,
+   * exactly: a number, or a date, as its time in ms. Unset, the data's lowest.
+   * Set below it, as at midnight for a day that has data from the morning on,
+   * it leaves room before the data; set above it, it shows what comes from
+   * there on: the data before aren't drawn, a line is cut at the edge, the
+   * pointer doesn't find them, and the y axes don't fit them, unless there are
+   * none between the axis' ends. Given along with `max`, the axis runs between
+   * the two without data too; the lower of the two is its start, whichever way
+   * round they come, and the same value for both counts as none. On categories
+   * it counts for nothing. In a horizontal bar chart, where the axis marks the
+   * values, it starts at it as a y axis does.
+   */
+  readonly min = input<number | undefined, NumberOrDate>(undefined, {
+    transform: optionalNumberOrTime,
+  })
+
+  /**
+   * On a number axis, the value it ends at, at the right edge of the plot,
+   * exactly: a number, or a date, as its time in ms, as `min` is where it
+   * starts. Unset, the data's highest. On categories it counts for nothing. In
+   * a horizontal bar chart, where the axis marks the values, it ends at it as a
+   * y axis does.
+   */
+  readonly max = input<number | undefined, NumberOrDate>(undefined, {
+    transform: optionalNumberOrTime,
+  })
+
+  /**
+   * On a number axis, the values to put ticks at, numbers or dates: those past
+   * the axis' ends, the data's lowest and highest value or its own `min` and
+   * `max`, are left out. Unset, about `tickCount` round values. In a horizontal
+   * bar chart, they count for nothing: the axis takes round values there.
    */
   readonly ticks = input<
     readonly number[] | undefined,
@@ -116,9 +148,9 @@ export class MiraXAxis extends MiraChartLayer {
   /**
    * On a number axis without `ticks`, about how many ticks to show, 5 by
    * default: round values, 1, 2 or 5 times a power of ten apart, within the
-   * data's lowest and highest value, so it may show a few more or a few
-   * fewer. In a horizontal bar chart, about how many to show along the
-   * values, from zero, rounded out to round ticks as a y axis' are.
+   * axis' ends, so it may show a few more or a few fewer. In a horizontal bar
+   * chart, about how many to show along the values, from zero, rounded out to
+   * round ticks as a y axis' are.
    */
   readonly tickCount = input(DEFAULT_TICK_COUNT, {
     transform: numberAttribute,
@@ -159,17 +191,24 @@ export class MiraXAxis extends MiraChartLayer {
     () => this.chart.plot().top + this.chart.plot().height,
   )
 
-  // Where the axis line runs: at zero, kept on the plot; in a horizontal
-  // chart, where the y scale lays the data out and the axis marks the
-  // values, along the bottom of the plot.
+  // Where the axis line runs: at zero, kept on the plot, on the left y scale,
+  // or on the right one where there are values on that side alone, or zero is
+  // there alone, so that bars measured there grow from the line. In a
+  // horizontal chart, where the y scale lays the data out and the axis marks
+  // the values, along the bottom of the plot.
   protected readonly baseline = computed(() => {
     const yScale = this.chart.yScale()
 
     if (yScale.type === 'category') return this.bottom()
 
-    const zero = yScale(0)
+    const sides = this.chart.series().map((series) => series.yAxis())
+    const scales = [
+      ...(sides.includes('left') ? [yScale] : []),
+      ...(sides.includes('right') ? [this.chart.rightYScale()] : []),
+    ]
+    const scale = scales.find(({ domain }) => holdsZero(domain)) ?? scales.at(0)
 
-    return Math.min(this.bottom(), Math.max(this.chart.plot().top, zero))
+    return placeWithin(scale ?? yScale, 0)
   })
 
   // The x scale's ticks, labelled. On categories, a tick at each datum, its

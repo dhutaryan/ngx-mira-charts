@@ -19,6 +19,7 @@ import {
 } from '../core/utils/path'
 import { radiusOf, sliceAngles } from '../core/utils/pie'
 import { anglesBetween, anglesStayPut } from '../core/utils/tween'
+import { uniqueId } from '../core/utils/unique-id'
 import { MiraPieContext } from './pie-context'
 
 /**
@@ -27,9 +28,6 @@ import { MiraPieContext } from './pie-context'
  * @internal
  */
 export const MOVED_OUT = 6
-
-// The number of the next mask a pie sweeps in by, for its id.
-let sweeps = 0
 
 /**
  * A pie in a pie chart (`MiraPieChart`): a slice for each datum with a value
@@ -213,7 +211,7 @@ export class MiraPie extends MiraChartLayer {
   protected readonly sweepRadius = computed(() => this.reach() + MOVED_OUT + 1)
 
   // The id of that mask, the pie's own.
-  protected readonly sweepId = `mira-pie-sweep-${sweeps++}`
+  protected readonly sweepId = uniqueId('pie-sweep')
 
   // Where the pie's center goes in the svg.
   protected readonly transform = computed(() => {

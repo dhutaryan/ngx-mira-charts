@@ -10,7 +10,7 @@ import {
 import { MiraCartesianContext } from './cartesian/cartesian-context'
 import type { YAxisPosition } from './cartesian/y-axis'
 import { MiraChartLayer } from './chart-layer'
-import type { AxisScale } from './utils/scale'
+import { type AxisScale, placeWithin } from './utils/scale'
 
 /** The shape that marks a series in the legend, in the series' color. */
 export type LegendIcon = 'circle' | 'line' | 'square'
@@ -143,6 +143,15 @@ export abstract class MiraSeries extends MiraChartLayer {
       ? this.#chart.rightYScale()
       : this.#chart.yScale()
   })
+
+  /**
+   * Where bars grow from, and an area is filled down to, on the `valueScale`:
+   * zero, or where the axis leaves zero out, the edge of the plot nearest to
+   * it.
+   */
+  protected readonly baseline = computed(() =>
+    placeWithin(this.valueScale(), 0),
+  )
 
   readonly #chart = inject(MiraCartesianContext)
 }

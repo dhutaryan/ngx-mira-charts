@@ -13,6 +13,7 @@ import { MiraChartLayer, MiraLayerContent } from '../core/chart-layer'
 import { EnterOnce } from '../core/enter-once'
 import { injectMoving } from '../core/inject-moving'
 import { type LegendIcon, MiraSeries } from '../core/series'
+import { placeWithin } from '../core/utils/scale'
 import { pointsBetween, pointsStayPut } from '../core/utils/tween'
 
 // The room the bars leave on each side of their band, as a share of the band.
@@ -47,8 +48,11 @@ type BarPoint = {
  * side in the order they're written, and a hidden one leaves its room to the
  * others. Bars with the same `stackId`, measured on the same side, share one
  * place in the band instead: each rests on the end of the last bar before it
- * on its side of zero. A datum with no number under the key has no bar. It
- * goes in a chart with a band per datum, such as `<mira-bar-chart>`.
+ * on its side of zero. A datum with no number under the key has no bar. A
+ * value past an end the axis is given has a bar up to that end, and where the
+ * axis leaves zero out, the bars start at the end nearest to it: their lengths
+ * then don't compare. It goes in a chart with a band per datum, such as
+ * `<mira-bar-chart>`.
  *
  * In a horizontal bar chart, the bars lie across: from zero to the right for
  * a value above it and to the left for one below, the bars of several one
@@ -83,7 +87,7 @@ type BarPoint = {
         class="mira-bar"
         [class.mira-bar-across]="horizontal()"
         [attr.fill]="color()"
-        [style.--_mira-bar-zero]="zero() + 'px'"
+        [style.--_mira-bar-baseline]="baseline() + 'px'"
       >
         @for (bar of bars(); track bar.index) {
           <svg:rect
@@ -100,17 +104,17 @@ type BarPoint = {
   styles: `
     /* A bar grows as it comes into the chart: on the first render, as its
        series is added or shown again, and as its datum comes or gets a value.
-       It grows out of zero, as every bar does, up for a value above it and
-       down for one below, or lying across, right and left; so a stack grows
-       as one, each bar on the one before it. */
+       It grows out of the baseline, as every bar does, up for a value above
+       zero and down for one below, or lying across, right and left; so a stack
+       grows as one, each bar on the one before it. */
     rect.mira-entering {
       transform-box: view-box;
-      transform-origin: 0 var(--_mira-bar-zero);
+      transform-origin: 0 var(--_mira-bar-baseline);
       animation: mira-bar-grow var(--_mira-animation-duration) ease-in-out;
     }
 
     .mira-bar-across rect.mira-entering {
-      transform-origin: var(--_mira-bar-zero) 0;
+      transform-origin: var(--_mira-bar-baseline) 0;
       animation-name: mira-bar-grow-across;
     }
 
@@ -165,10 +169,6 @@ export class MiraBar extends MiraSeries {
     })
   })
 
-  // Where zero is, which the bars grow out of: its y, or in a horizontal
-  // chart its x.
-  protected readonly zero = computed(() => this.valueScale()(0))
-
   // The nearest chart: a bar in a line chart throws, even with a bar chart
   // further out.
   readonly #chart = inject(MiraCartesianContext)
@@ -194,11 +194,12 @@ export class MiraBar extends MiraSeries {
   })
 
   // A bar per datum, at its place in the datum's band, from where its value
-  // rests to where it ends; or null where the datum has no value.
+  // rests to where it ends, both kept on the plot; or null where the datum has
+  // no value.
   readonly #points = computed<ReadonlyArray<BarPoint | null>>(() => {
     const spans = this.#chart.spans().get(this) ?? []
     const places = this.#chart.positions()
-    const value = this.valueScale()
+    const scale = this.valueScale()
     const { offset, width } = this.#slot()
     // Where the bar starts in its band, from the band's middle.
     const fromMiddle = offset - this.#bandwidth() / 2
@@ -210,8 +211,8 @@ export class MiraBar extends MiraSeries {
         ? null
         : {
             x: places[index]! + fromMiddle,
-            y: value(span.end),
-            base: value(span.start),
+            y: placeWithin(scale, span.end),
+            base: placeWithin(scale, span.start),
             width,
           },
     )

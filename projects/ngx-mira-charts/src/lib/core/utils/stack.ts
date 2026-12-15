@@ -1,5 +1,6 @@
 import type { ChartDatum } from '../types'
 import { numberAt } from './data'
+import { withoutNoise } from './noise'
 
 /**
  * A series' value at a datum, and where it sits along y, in the values' own
@@ -36,13 +37,6 @@ export type StackMember = {
   readonly dataKey: string
   readonly stackId?: string
 }
-
-// What a stack gives is rounded to this many digits: past them, sums of
-// decimals carry the noise of floating point. 0.2 + 0.4 is
-// 0.6000000000000001, and the y axis would round that out to 0.7. The sums
-// themselves run unrounded, so the rounding doesn't build up: rounded on the
-// way, three thirds would come to 0.999999999999.
-const DIGITS = 12
 
 /**
  * Where the values of each series sit along y: a span per datum, for each
@@ -124,7 +118,9 @@ export function stackSpans(
 
       side[index] = end
 
-      return { value, start: round(start), end: round(end) }
+      // The sums themselves keep their noise, so the rounding doesn't build up:
+      // rounded on the way, three thirds would come to 0.999999999999.
+      return { value, start: withoutNoise(start), end: withoutNoise(end) }
     })
   })
 }
@@ -135,8 +131,4 @@ function isAboveZero(value: number | null): boolean {
 
 function isBelowZero(value: number | null): boolean {
   return value !== null && value < 0
-}
-
-function round(value: number): number {
-  return Number(value.toPrecision(DIGITS))
 }

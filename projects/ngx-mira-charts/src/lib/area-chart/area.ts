@@ -7,11 +7,11 @@ import {
   forwardRef,
   inject,
   input,
-  numberAttribute,
 } from '@angular/core'
 
 import { ActiveDot } from '../core/active-dot'
 import { MiraCartesianContext } from '../core/cartesian/cartesian-context'
+import { PlotClip } from '../core/cartesian/plot-clip'
 import {
   MiraChartLayer,
   MiraLayerContent,
@@ -20,6 +20,7 @@ import {
 import { EnterOnce } from '../core/enter-once'
 import { injectMoving } from '../core/inject-moving'
 import { type LegendIcon, MiraSeries } from '../core/series'
+import { optionalNumber } from '../core/utils/input'
 import {
   type AreaPoint,
   type LineCurve,
@@ -27,7 +28,9 @@ import {
   areaPath,
   linePath,
 } from '../core/utils/path'
+import { isOnPlot, runsPastPlot } from '../core/utils/plot'
 import { pointsBetween, pointsStayPut } from '../core/utils/tween'
+import { uniqueId } from '../core/utils/unique-id'
 
 // A point of the area, and whether a value of the series is there: in a
 // stack, the area thins to nothing where its series has none, with no dot.
@@ -37,10 +40,6 @@ type PlottedPoint = AreaPoint & { readonly value: number | null }
 const DEFAULT_FILL_OPACITY = 0.1
 // A gradient fades to nothing, so it starts stronger than a wash.
 const DEFAULT_GRADIENT_OPACITY = 0.4
-
-// Numbers the areas' gradients: an svg id is the page's, not its svg's, so
-// each gradient needs one no other has.
-let gradients = 0
 
 /**
  * An area through the values under `dataKey`, a point per datum: a line
@@ -54,7 +53,9 @@ let gradients = 0
  * only under the pointer. With `connectGaps`, the area and its line run on
  * from a value over the data without one to the next value instead. It goes
  * in an area chart, or in a line chart, along with lines: write it before a
- * line it shouldn't cover.
+ * line it shouldn't cover. Past an end an axis is given, the area and its line
+ * are cut at the edge of the plot, and a value has no dot; where the y axis
+ * leaves zero out, the area is filled to the edge nearest to it instead.
  *
  * With a `stackId`, the area is filled down to the area before it in the
  * stack, on its side of zero, rather than to zero, and where it has no value
@@ -80,7 +81,13 @@ let gradients = 0
 @Component({
   selector: 'mira-area',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ActiveDot, EnterOnce, MiraLayerContent, MiraTopLayerContent],
+  imports: [
+    ActiveDot,
+    EnterOnce,
+    MiraLayerContent,
+    MiraTopLayerContent,
+    PlotClip,
+  ],
   providers: [
     { provide: MiraChartLayer, useExisting: forwardRef(() => MiraArea) },
     { provide: MiraSeries, useExisting: forwardRef(() => MiraArea) },
@@ -109,17 +116,21 @@ let gradients = 0
           </svg:defs>
         }
         <svg:g class="mira-area-shape" [miraEnterOnce]="hasValues()">
-          <svg:path
-            class="mira-area-fill"
-            [attr.d]="area()"
-            [attr.fill]="paint()"
-            [attr.fill-opacity]="opacity()"
-          />
-          <svg:path
-            class="mira-area-curve"
-            [attr.d]="line()"
-            [attr.stroke]="color()"
-          />
+          <svg:g [miraPlotClip]="runsPastPlot()">
+            <svg:path
+              class="mira-area-fill"
+              [attr.d]="area()"
+              [attr.fill]="paint()"
+              [attr.fill-opacity]="opacity()"
+            />
+          </svg:g>
+          <svg:g [miraPlotClip]="runsPastPlot()" [margin]="1">
+            <svg:path
+              class="mira-area-curve"
+              [attr.d]="line()"
+              [attr.stroke]="color()"
+            />
+          </svg:g>
         </svg:g>
         @if (dot()) {
           @for (point of dots(); track point.index) {
@@ -219,10 +230,11 @@ export class MiraArea extends MiraSeries {
 
   /**
    * Whether the area fades out toward zero: from where its line is farthest
-   * from zero at a value of its own, at `fillOpacity`, to nothing at zero, as
-   * fast on either side of it, in a stack too. Off by default. It fades the
-   * area's color, its `fill` or its line's, which has to be a color then: for
-   * a gradient of your own, set `fill` to it and leave this off.
+   * from zero at a value of its own, at `fillOpacity`, to nothing at zero, or
+   * at the edge of the plot where the y axis leaves zero out, as fast on either
+   * side of it, in a stack too. Off by default. It fades the area's color, its
+   * `fill` or its line's, which has to be a color then: for a gradient of your
+   * own, set `fill` to it and leave this off.
    */
   readonly gradient = input(false, { transform: booleanAttribute })
 
@@ -240,7 +252,7 @@ export class MiraArea extends MiraSeries {
   /** A square marks the area in the legend. */
   override readonly legendIcon: LegendIcon = 'square'
 
-  protected readonly gradientId = `mira-area-gradient-${gradients++}`
+  protected readonly gradientId = uniqueId('area-gradient')
 
   // Whether the area has a value to show. It opens once it has: as it comes
   // into the chart with values, or as its first values come after none, as
@@ -249,12 +261,22 @@ export class MiraArea extends MiraSeries {
     this.#points().some((point) => point !== null && point.value !== null),
   )
 
+  // The area's line, and the area, both cut at the sides of the plot, as with
+  // an x axis that shows a part of the data.
   protected readonly line = computed(() =>
-    linePath(this.#pathPoints(), this.curve()),
+    linePath(this.#pathPoints(), this.curve(), this.#chart.plot()),
   )
 
   protected readonly area = computed(() =>
-    areaPath(this.#pathPoints(), this.curve()),
+    areaPath(this.#pathPoints(), this.curve(), this.#chart.plot()),
+  )
+
+  // Whether the area runs past the top or the bottom of the plot, its line or
+  // what it rests on, as with values past an end its y axis is given: it's
+  // clipped there then, its line with room for half its 2px past the edge, so
+  // that it keeps all of them along it.
+  protected readonly runsPastPlot = computed(() =>
+    runsPastPlot(this.#pathPoints(), this.#chart.plot()),
   )
 
   protected readonly fillColor = computed(() => this.fill() || this.color())
@@ -270,58 +292,72 @@ export class MiraArea extends MiraSeries {
       (this.gradient() ? DEFAULT_GRADIENT_OPACITY : DEFAULT_FILL_OPACITY),
   )
 
-  // Where the gradient runs along y: from as far above zero as the area
-  // reaches with its values on either side of it, to as far below. Zero is in
-  // its middle, so the area fades as fast both ways. Where it thins to
-  // nothing, in a stack, it reaches nowhere of its own.
+  // Where the gradient runs along y: from as far above the baseline as the area
+  // reaches on the plot with its values on either side of it, to as far below.
+  // The baseline is in its middle, so the area fades as fast both ways. Where
+  // it thins to nothing, in a stack, it reaches nowhere of its own; and past
+  // the plot, where it's cut, a value would only make what shows fainter. With
+  // no value between the sides of the plot, the area crosses it from one past
+  // them to another, and fades by all it has.
   protected readonly fade = computed(() => {
-    const [{ y: zero }] = this.#zero()
-    const reach = this.#drawn().reduce(
-      (far, point) =>
-        point === null || point.value === null
-          ? far
-          : Math.max(far, Math.abs(point.y - zero)),
-      0,
-    )
+    const [{ y: baseline }] = this.#drawnBaseline()
+    const plot = this.#chart.plot()
+    const values = this.#drawn()
+      .filter((point) => point !== null)
+      .filter(({ value }) => value !== null)
+    const shown = values.filter(({ x }) => isOnPlot({ x, y: baseline }, plot))
+    const reach = (shown.length ? shown : values)
+      .map(({ y }) => Math.min(plot.top + plot.height, Math.max(plot.top, y)))
+      .reduce((far, y) => Math.max(far, Math.abs(y - baseline)), 0)
 
-    return { y1: zero - reach, y2: zero + reach }
+    return { y1: baseline - reach, y2: baseline + reach }
   })
 
-  // A dot per value, each with its datum's index, so its element stays with
-  // its datum as the values around it come and go.
-  protected readonly dots = computed(() =>
-    this.#drawn().flatMap((point, index) =>
-      point === null || point.value === null ? [] : [{ ...point, index }],
-    ),
-  )
+  // A dot per value on the plot, each with its datum's index, so its element
+  // stays with its datum as the values around it come and go. A dot is drawn
+  // whole, or not at all: one on an edge of the plot reaches past it.
+  protected readonly dots = computed(() => {
+    const plot = this.#chart.plot()
 
-  // The point under the pointer, if the area has a value there.
+    return this.#drawn().flatMap((point, index) =>
+      point === null || point.value === null || !isOnPlot(point, plot)
+        ? []
+        : [{ ...point, index }],
+    )
+  })
+
+  // The dot under the pointer, if its datum has one, whether they show or not.
   protected readonly activePoint = computed(() => {
     if (!this.activeDot()) return null
 
     const index = this.#chart.activeIndex()
 
-    if (index === null) return null
-
-    const point = this.#drawn()[index]
-
-    return point && point.value !== null ? point : null
+    return this.dots().find((dot) => dot.index === index) ?? null
   })
 
   readonly #chart = inject(MiraCartesianContext)
   // A point per datum, at the end of its span, over the start it rests on;
   // or null where the area breaks, as where a datum has no place along x.
+  // Alone, the area rests on zero, kept on the plot. In a stack, it rests on
+  // the area before it wherever that is: kept on the plot too, its edge would
+  // part from the line of that area on its way past it.
   readonly #points = computed<ReadonlyArray<PlottedPoint | null>>(() => {
     const spans = this.#chart.spans().get(this) ?? []
     const xs = this.#chart.positions()
     const y = this.valueScale()
+    const alone = this.stackId() === undefined
 
     return spans.map((span, index) => {
       const x = xs[index]
 
       return span === null || x === null
         ? null
-        : { x, y: y(span.end), base: y(span.start), value: span.value }
+        : {
+            x,
+            y: y(span.end),
+            base: alone ? this.baseline() : y(span.start),
+            value: span.value,
+          }
     })
   })
 
@@ -334,31 +370,20 @@ export class MiraArea extends MiraSeries {
     pointsStayPut,
   )
 
-  // The points the area and its line run through: with `connectGaps`,
-  // outside a stack, only the points there are, so they run on over the
-  // gaps.
+  // The points the area and its line run through: with `connectGaps`, outside a
+  // stack, only the points there are, so they run on over the gaps.
   readonly #pathPoints = computed(() =>
     this.connectGaps() && this.stackId() === undefined
       ? this.#drawn().filter((point) => point !== null)
       : this.#drawn(),
   )
 
-  // Where zero is drawn on the area's y scale, which the gradient fades to:
-  // the scale always takes it in. As a change takes it elsewhere, it moves
-  // there along with the series.
-  readonly #zero = injectMoving(
-    computed<readonly Point[]>(() => [{ x: 0, y: this.valueScale()(0) }]),
+  // The baseline as drawn now, which the gradient fades to: as a change takes
+  // it elsewhere, it moves there along with the series.
+  readonly #drawnBaseline = injectMoving(
+    computed<readonly Point[]>(() => [{ x: 0, y: this.baseline() }]),
     this.#chart.animationProgress,
     pointsBetween,
     pointsStayPut,
   )
-}
-
-// Takes `fillOpacity="0.4"` as well as `[fillOpacity]="0.4"`, and no value at
-// all. A value that isn't a finite number, like `fillOpacity="half"`, counts
-// as none.
-function optionalNumber(value: unknown): number | undefined {
-  const number = numberAttribute(value)
-
-  return Number.isFinite(number) ? number : undefined
 }

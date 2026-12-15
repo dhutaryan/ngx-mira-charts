@@ -29,6 +29,7 @@ import {
 } from 'ngx-mira-charts'
 
 import { AverageLine } from './average-line'
+import { AxisRange } from './axis-range'
 import { CardTooltip } from './card-tooltip'
 import { ComboCharts } from './combo-charts'
 import { HorizontalBars } from './horizontal-bars'
@@ -350,6 +351,7 @@ function randomValue(): number {
     NumberAxisCases,
     ComboCharts,
     HorizontalBars,
+    AxisRange,
   ],
   templateUrl: './app.html',
   styleUrl: './app.scss',

@@ -1,0 +1,249 @@
+<p>
+  A y axis fits its values, and zero. With min and max it runs between ends of
+  your own instead, exactly, and with includeZero off it fits its values alone.
+  What's past an end is cut at the edge of the plot.
+</p>
+
+<button type="button" (click)="outOf60.set(!outOf60())">
+  1. axis: {{ outOf60() ? 'min 0, max 60' : 'by the scores' }}
+</button>
+<button type="button" (click)="tested.set(!tested())">
+  1. scores: {{ tested() ? 'in' : 'none yet' }}
+</button>
+<button type="button" (click)="nextTemperatureAxis()">
+  2. axis: {{ temperatureAxis().label }}
+</button>
+<button type="button" (click)="pastEnds.set(!pastEnds())">
+  4–6. axes: {{ pastEnds() ? 'ends inside the values' : 'by the values' }}
+</button>
+<button type="button" (click)="nextBalanceAxis()">
+  7. left axis: {{ balanceAxis().label }}
+</button>
+<button type="button" (click)="nextWindow()">
+  8. shown: {{ window().label }}
+</button>
+<button type="button" (click)="wholeDay.set(!wholeDay())">
+  9. axis: {{ wholeDay() ? 'the whole day' : 'by the data' }}
+</button>
+<button type="button" (click)="applianceEnds.set(!applianceEnds())">
+  10. axis: {{ applianceEnds() ? 'min 500, max 3000' : 'by the values' }}
+</button>
+
+<div class="cases">
+  <figure>
+    <figcaption>
+      1. A pupil's scores, out of 60: on 0 to 60 they show how far there is to
+      go, and the axis stays as it is without scores. It asks for 12 ticks, 5
+      apart
+    </figcaption>
+    <mira-bar-chart [data]="tested() ? tests : []" [height]="260">
+      <mira-cartesian-grid strokeDasharray="3 3" [vertical]="false" />
+      <mira-cursor />
+      <mira-x-axis dataKey="test" />
+      <mira-y-axis
+        [min]="outOf60() ? 0 : undefined"
+        [max]="outOf60() ? 60 : undefined"
+        [tickCount]="outOf60() ? 12 : 5"
+      />
+      <mira-bar dataKey="score" fill="#3b82f6" />
+      <mira-tooltip />
+    </mira-bar-chart>
+  </figure>
+
+  <figure>
+    <figcaption>
+      2. A room's temperature, from 19.3 to 23.4 °C: with zero, the line lies at
+      the top of the plot; without it, or from 18 to 24, it shows the day
+    </figcaption>
+    <mira-line-chart [data]="room" [height]="260">
+      <mira-cartesian-grid strokeDasharray="3 3" [vertical]="false" />
+      <mira-cursor />
+      <mira-x-axis dataKey="hour" />
+      <mira-y-axis
+        [min]="temperatureAxis().min"
+        [max]="temperatureAxis().max"
+        [includeZero]="temperatureAxis().zero"
+      />
+      <mira-line dataKey="temperature" stroke="#db2777" curve="monotone" />
+      <mira-tooltip />
+    </mira-line-chart>
+  </figure>
+
+  <figure>
+    <figcaption>
+      3. The same line in two units: no series is measured on the right, so the
+      right axis would repeat the left one, but it's given both of its ends, 18
+      and 24 °C in °F
+    </figcaption>
+    <mira-line-chart [data]="room" [height]="260">
+      <mira-cartesian-grid strokeDasharray="3 3" [vertical]="false" />
+      <mira-cursor />
+      <mira-x-axis dataKey="hour" />
+      <mira-y-axis min="18" max="24" [tickFormat]="celsius" />
+      <mira-y-axis
+        position="right"
+        min="64.4"
+        max="75.2"
+        [tickFormat]="fahrenheit"
+      />
+      <mira-line dataKey="temperature" stroke="#db2777" curve="monotone" />
+      <mira-tooltip />
+    </mira-line-chart>
+  </figure>
+
+  <figure>
+    <figcaption>
+      4. The temperature on 20 to 22.5 °C: the line is cut at the edges, and the
+      values past them have no dot. Under the pointer, the tooltip still shows
+      them
+    </figcaption>
+    <mira-line-chart [data]="room" [height]="260">
+      <mira-cartesian-grid strokeDasharray="3 3" [vertical]="false" />
+      <mira-cursor />
+      <mira-x-axis dataKey="hour" />
+      <mira-y-axis
+        [min]="pastEnds() ? 20 : undefined"
+        [max]="pastEnds() ? 22.5 : undefined"
+        [includeZero]="false"
+      />
+      <mira-line dataKey="temperature" stroke="#db2777" curve="monotone" />
+      <mira-tooltip />
+    </mira-line-chart>
+  </figure>
+
+  <figure>
+    <figcaption>
+      5. Usage from the panels (orange) and from the grid (blue), stacked, on
+      100 to 350 kWh: cut at both edges, with the two areas still edge to edge
+    </figcaption>
+    <mira-area-chart [data]="months" [height]="260">
+      <mira-cartesian-grid strokeDasharray="3 3" [vertical]="false" />
+      <mira-cursor />
+      <mira-x-axis dataKey="month" />
+      <mira-y-axis
+        [min]="pastEnds() ? 100 : undefined"
+        [max]="pastEnds() ? 350 : undefined"
+      />
+      <mira-area
+        dataKey="solar"
+        stackId="usage"
+        stroke="#d97706"
+        fillOpacity="0.4"
+        curve="monotone"
+        dot
+      />
+      <mira-area
+        dataKey="grid"
+        stackId="usage"
+        stroke="#3b82f6"
+        fillOpacity="0.4"
+        curve="monotone"
+        dot
+      />
+      <mira-tooltip />
+    </mira-area-chart>
+  </figure>
+
+  <figure>
+    <figcaption>
+      6. Usage on 150 to 400 kWh: the bars start at the edge of the plot, as
+      zero is off it, so their lengths don't compare, and January's ends at the
+      top
+    </figcaption>
+    <mira-bar-chart [data]="months" [height]="260">
+      <mira-cartesian-grid strokeDasharray="3 3" [vertical]="false" />
+      <mira-cursor />
+      <mira-x-axis dataKey="month" />
+      <mira-y-axis
+        [min]="pastEnds() ? 150 : undefined"
+        [max]="pastEnds() ? 400 : undefined"
+      />
+      <mira-bar dataKey="usage" fill="#3b82f6" />
+      <mira-tooltip />
+    </mira-bar-chart>
+  </figure>
+
+  <figure>
+    <figcaption>
+      7. The balance with the grid (pink, kWh) on ends of its own, and the bill
+      (green, €) on the right: the right axis puts its zero at the same height,
+      so all bars grow from one line, however little room it leaves the bill
+    </figcaption>
+    <mira-bar-chart [data]="bills" [height]="260">
+      <mira-cartesian-grid strokeDasharray="3 3" [vertical]="false" />
+      <mira-cursor />
+      <mira-x-axis dataKey="month" />
+      <mira-y-axis [min]="balanceAxis().min" [max]="balanceAxis().max" />
+      <mira-y-axis position="right" [tickFormat]="euros" />
+      <mira-bar dataKey="balance" fill="#db2777" />
+      <mira-bar dataKey="bill" yAxis="right" fill="#65a30d" />
+      <mira-tooltip />
+    </mira-bar-chart>
+  </figure>
+
+  <figure>
+    <figcaption>
+      8. A month of readings, an hour each, and an x axis that shows a part of
+      it with min and max: the y axis fits what shows, so the 8th's 11 kW don't
+      press the last day flat
+    </figcaption>
+    <mira-area-chart [data]="power" [height]="260">
+      <mira-cartesian-grid strokeDasharray="3 3" [vertical]="false" />
+      <mira-cursor />
+      <mira-x-axis
+        type="number"
+        dataKey="time"
+        [min]="window().min"
+        [max]="window().max"
+        [ticks]="window().ticks"
+        [tickFormat]="windowFormat()"
+        [labelFormat]="moment"
+      />
+      <mira-y-axis />
+      <mira-area dataKey="used" stroke="#3b82f6" gradient />
+      <mira-tooltip />
+    </mira-area-chart>
+  </figure>
+
+  <figure>
+    <figcaption>
+      9. Today, until two in the afternoon: on an axis from midnight to
+      midnight, the rest of the day is still to come
+    </figcaption>
+    <mira-line-chart [data]="todayPower" [height]="260">
+      <mira-cartesian-grid strokeDasharray="3 3" [vertical]="false" />
+      <mira-cursor />
+      <mira-x-axis
+        type="number"
+        dataKey="time"
+        [min]="wholeDay() ? midnight : undefined"
+        [max]="wholeDay() ? nextMidnight : undefined"
+        [ticks]="todayTicks"
+        [tickFormat]="hourOf"
+        [labelFormat]="moment"
+      />
+      <mira-y-axis />
+      <mira-line dataKey="used" stroke="#3b82f6" [dot]="false" />
+      <mira-tooltip />
+    </mira-line-chart>
+  </figure>
+
+  <figure>
+    <figcaption>
+      10. Bars across: the x axis marks the values, and its min and max are
+      their ends
+    </figcaption>
+    <mira-bar-chart horizontal [data]="appliances" [height]="260">
+      <mira-cartesian-grid strokeDasharray="3 3" [horizontal]="false" />
+      <mira-cursor />
+      <mira-x-axis
+        [min]="applianceEnds() ? 500 : undefined"
+        [max]="applianceEnds() ? 3000 : undefined"
+        [tickCount]="4"
+      />
+      <mira-y-axis dataKey="appliance" />
+      <mira-bar dataKey="usage" fill="#3b82f6" />
+      <mira-tooltip />
+    </mira-bar-chart>
+  </figure>
+</div>

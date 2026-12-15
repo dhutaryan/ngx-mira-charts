@@ -5,9 +5,11 @@ import {
   leave,
   moveTo,
   nextFrame,
+  numbersOf,
   pointAt,
   paintsOver,
   renderChart,
+  shapeAt,
 } from '../../spec-helpers/chart'
 import {
   type AreaPoint,
@@ -409,7 +411,7 @@ describe('MiraArea', () => {
     const fill = fillOf(svg) as Element
 
     expect(getComputedStyle(fill).stroke).toBe('none')
-    expect(fill.nextElementSibling).toBe(curveOf(svg))
+    expect(paintsOver(curveOf(svg) as Element, fill)).toBeTrue()
   })
 
   it('draws again as the data changes', async () => {
@@ -485,6 +487,261 @@ describe('MiraArea', () => {
     expect(fillOf(rendered.svg)?.getAttribute('d')).toBe(
       areaPath(onBase(dayAt(rendered), zeroOf(rendered)), 'linear'),
     )
+  })
+
+  describe('past the ends its axis is given', () => {
+    // solar, 3 at first, 87 at noon and 40 at last, on an axis from 20 to 60.
+    const between = `
+      <mira-y-axis min="20" max="60" />
+      <mira-area dataKey="solar" dot />
+    `
+
+    it('is cut at the edges of the plot', async () => {
+      const rendered = await render(between)
+      const { chart, svg } = rendered
+      const { top, height } = chart.plot()
+      const noon = chart.positions()[1]!
+      const bottom = top + height
+
+      expect(fillOf(svg)?.getAttribute('d')).toBe(
+        areaPath(onBase(dayAt(rendered), bottom), 'linear'),
+      )
+      expect(shapeAt(rendered, noon, top + 1)).toBe(fillOf(svg))
+      expect(shapeAt(rendered, noon, top - 1)).toBe(svg)
+    })
+
+    it('shows its line past the edges by half its width, and its fill not at all', async () => {
+      const { chart, svg } = await render(between)
+      const { left, top, width, height } = chart.plot()
+      const [fill, line] = Array.from(
+        svg.querySelectorAll('clipPath rect'),
+        (rect) => numbersOf(rect, ['x', 'y', 'width', 'height']),
+      )
+
+      expect(fill).toEqual([left, top, width, height])
+      expect(line).toEqual([left - 1, top - 1, width + 2, height + 2])
+      expect(
+        [fillOf(svg), curveOf(svg)].map((path) =>
+          path?.parentElement?.getAttribute('clip-path'),
+        ),
+      ).toEqual(
+        Array.from(svg.querySelectorAll('clipPath'), ({ id }) => `url(#${id})`),
+      )
+    })
+
+    it('has no dot on a value past an end, nor the bigger one', async () => {
+      const rendered = await render(between)
+
+      await pointAt(rendered, rendered.chart.positions()[1]!, 100)
+
+      expect(rendered.chart.activeIndex()).toBe(1)
+      expect(centers(rendered.svg, 'mira-active-dot')).toEqual([])
+      expect(centers(rendered.svg, 'mira-area-dot')).toEqual([
+        at(rendered, 2, 40),
+      ])
+    })
+
+    it('is filled to the bottom of the plot where its axis starts above zero, and left whole', async () => {
+      const rendered = await render(
+        `
+          <mira-y-axis [includeZero]="false" />
+          <mira-area dataKey="solar" gradient />
+        `,
+        [{ solar: 43 }, { solar: 87 }, { solar: 60 }],
+      )
+      const { chart, svg } = rendered
+      const { top, height } = chart.plot()
+      const bottom = top + height
+      const points = [43, 87, 60].map((value, index) =>
+        at(rendered, index, value),
+      )
+      const gradient = svg.querySelector('linearGradient')
+
+      expect(chart.yScale().domain[0]).toBe(40)
+      expect(fillOf(svg)?.getAttribute('d')).toBe(
+        areaPath(onBase(points, bottom), 'linear'),
+      )
+      expect(svg.querySelector('[clip-path]')).toBeNull()
+      // To nothing there, from 87, the value farthest from it.
+      expect(Number(gradient?.getAttribute('y1'))).toBeCloseTo(points[1].y, 6)
+      expect(Number(gradient?.getAttribute('y2'))).toBeCloseTo(
+        2 * bottom - points[1].y,
+        6,
+      )
+    })
+
+    it('is filled to the top of the plot where its axis ends below zero', async () => {
+      const rendered = await render(
+        `
+          <mira-y-axis [includeZero]="false" />
+          <mira-area dataKey="solar" />
+        `,
+        [{ solar: -43 }, { solar: -87 }],
+      )
+
+      expect(fillOf(rendered.svg)?.getAttribute('d')).toBe(
+        areaPath(
+          onBase(
+            [at(rendered, 0, -43), at(rendered, 1, -87)],
+            rendered.chart.plot().top,
+          ),
+          'linear',
+        ),
+      )
+    })
+
+    // Readings 10 apart, 3 and 4 in turn, on an axis from 25 to 55: half way
+    // between the two at both sides.
+    it('is cut right at the sides of the plot, with its line', async () => {
+      const readings = Array.from({ length: 9 }, (_, index) => ({
+        day: index * 10,
+        solar: 3 + (index % 2),
+      }))
+      const rendered = await render(
+        `
+          <mira-x-axis type="number" dataKey="day" min="25" max="55" />
+          <mira-area dataKey="solar" />
+        `,
+        readings,
+      )
+      const { chart, svg } = rendered
+      const { left, width } = chart.plot()
+      const half = chart.yScale()(3.5)
+      const points = [
+        { x: left, y: half },
+        ...[3, 4, 5].map((index) => at(rendered, index, readings[index].solar)),
+        { x: left + width, y: half },
+      ]
+
+      expect(fillOf(svg)?.getAttribute('d')).toBe(
+        areaPath(onBase(points, zeroOf(rendered)), 'linear'),
+      )
+      expect(curveOf(svg)?.getAttribute('d')).toBe(linePath(points, 'linear'))
+      // None of it is past the top or the bottom, to clip.
+      expect(svg.querySelector('[clip-path]')).toBeNull()
+    })
+
+    // From 10 on day 10 to 40 on day 70, over rows of another series.
+    it('runs across the plot with connectGaps where the data on it have no value', async () => {
+      const rendered = await render(
+        `
+          <mira-x-axis type="number" dataKey="day" min="30" max="50" />
+          <mira-area dataKey="solar" connectGaps />
+        `,
+        [
+          { day: 10, solar: 10 },
+          { day: 35 },
+          { day: 45 },
+          { day: 70, solar: 40 },
+        ],
+      )
+      const { left, width } = rendered.chart.plot()
+      const y = rendered.chart.yScale()
+      const points = [
+        { x: left, y: y(20) },
+        { x: left + width, y: y(30) },
+      ]
+
+      expect(fillOf(rendered.svg)?.getAttribute('d')).toBe(
+        areaPath(onBase(points, zeroOf(rendered)), 'linear'),
+      )
+      expect(curveOf(rendered.svg)?.getAttribute('d')).toBe(
+        linePath(points, 'linear'),
+      )
+    })
+
+    // A gradient of no length would paint it flat, in its full color.
+    it('fades by all of its values where none is between the sides of the plot', async () => {
+      const rendered = await render(
+        `
+          <mira-x-axis type="number" dataKey="hour" min="8" max="11" />
+          <mira-area dataKey="solar" gradient />
+        `,
+        [
+          { hour: 6, solar: 20 },
+          { hour: 12, solar: 37 },
+        ],
+      )
+      const y = rendered.chart.yScale()
+      const gradient = rendered.svg.querySelector('linearGradient')
+
+      expect(Number(gradient?.getAttribute('y1'))).toBeCloseTo(y(37), 6)
+      expect(Number(gradient?.getAttribute('y2'))).toBeCloseTo(
+        2 * y(0) - y(37),
+        6,
+      )
+    })
+
+    // 100 at noon, past the end of the y axis, or the side of the plot: it
+    // doesn't make what shows any fainter. 37 is just under the top there.
+    for (const [ends, farthest] of [
+      ['<mira-y-axis min="0" max="60" />', 60],
+      ['<mira-x-axis type="number" dataKey="hour" min="13" />', 37],
+    ] as const) {
+      it(`fades from the farthest it shows with ${ends}`, async () => {
+        const rendered = await render(
+          `${ends}<mira-area dataKey="solar" gradient />`,
+          [
+            { hour: 12, solar: 100 },
+            { hour: 13, solar: 20 },
+            { hour: 14, solar: 37 },
+          ],
+        )
+        const y = rendered.chart.yScale()
+        const gradient = rendered.svg.querySelector('linearGradient')
+
+        expect(Number(gradient?.getAttribute('y1'))).toBeCloseTo(y(farthest), 6)
+        expect(Number(gradient?.getAttribute('y2'))).toBeCloseTo(
+          2 * y(0) - y(farthest),
+          6,
+        )
+      })
+    }
+
+    it('fades from the farthest it shows, not from a value past the bottom of the plot', async () => {
+      const rendered = await render(
+        `
+          <mira-y-axis min="20" max="60" />
+          <mira-area dataKey="solar" gradient />
+        `,
+        [{ solar: 5 }, { solar: 25 }, { solar: 22 }],
+      )
+      const gradient = rendered.svg.querySelector('linearGradient')
+
+      expect(Number(gradient?.getAttribute('y1'))).toBeCloseTo(
+        rendered.chart.yScale()(25),
+        6,
+      )
+    })
+
+    // The edge of the area before it is off the plot at first, under 20, and
+    // on it at last: kept to the plot, it would part from that area's line.
+    it('rests on the area before it in its stack past the plot too', async () => {
+      const rendered = await render(
+        `
+          <mira-y-axis min="20" max="60" />
+          <mira-area dataKey="solar" stackId="power" />
+          <mira-area dataKey="grid" stackId="power" />
+        `,
+        [
+          { solar: 5, grid: 25 },
+          { solar: 40, grid: 10 },
+        ],
+      )
+      const { svg } = rendered
+      const solar = [at(rendered, 0, 5), at(rendered, 1, 40)]
+      const grid = [at(rendered, 0, 30), at(rendered, 1, 50)]
+
+      expect(fillsOf(svg)).toEqual([
+        areaPath(onBase(solar, zeroOf(rendered)), 'linear'),
+        areaPath(
+          grid.map((point, index) => ({ ...point, base: solar[index].y })),
+          'linear',
+        ),
+      ])
+      // Both are cut, the second by what it rests on alone.
+      expect(svg.querySelectorAll('clipPath').length).toBe(4)
+    })
   })
 
   describe('gradient', () => {

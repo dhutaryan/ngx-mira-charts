@@ -208,7 +208,9 @@ describe('MiraBar', () => {
         return rect(x, y(value), width, y(0) - y(value))
       }),
     )
-    expect(group.style.getPropertyValue('--_mira-bar-zero')).toBe(`${y(0)}px`)
+    expect(group.style.getPropertyValue('--_mira-bar-baseline')).toBe(
+      `${y(0)}px`,
+    )
   })
 
   it('draws no bar for a datum with no number to plot, and a flat one for zero', async () => {
@@ -227,6 +229,120 @@ describe('MiraBar', () => {
     expect(solar[1]).toEqual(
       rect(start(2) + 0.1 * bandwidth, y(0), 0.8 * bandwidth, 0),
     )
+  })
+
+  describe('past the ends their axis is given', () => {
+    // How far down the svg each bar starts, and how tall it is.
+    function heights(svg: SVGSVGElement): Array<{ y: number; height: number }> {
+      return bars(svg)[0].map(({ y, height }) => ({ y, height }))
+    }
+
+    // A plot from 10 to 190 down the svg: 4px for each 1 from 15 to 60.
+    it('end at the edges of the plot', async () => {
+      const { svg } = await render(`
+        <mira-y-axis min="15" max="60" />
+        <mira-bar dataKey="solar" />
+      `)
+
+      // 10 is below the axis' start, and 87 over its end.
+      expect(heights(svg)).toEqual([
+        { y: 190, height: 0 },
+        { y: 50, height: 140 },
+        { y: 10, height: 180 },
+        { y: 90, height: 100 },
+        { y: 170, height: 20 },
+      ])
+    })
+
+    it('hang from the top of the plot where their axis ends below zero', async () => {
+      const { svg } = await render(
+        `
+          <mira-y-axis min="-60" max="-15" />
+          <mira-bar dataKey="solar" />
+        `,
+        [{ solar: -10 }, { solar: -50 }, { solar: -87 }],
+      )
+
+      expect(heights(svg)).toEqual([
+        { y: 10, height: 0 },
+        { y: 10, height: 140 },
+        { y: 10, height: 180 },
+      ])
+    })
+
+    it('end at the edges of the plot in a stack too, each on the one before it', async () => {
+      const { svg } = await render(
+        `
+          <mira-y-axis min="15" max="60" />
+          <mira-bar dataKey="solar" stackId="power" />
+          <mira-bar dataKey="wind" stackId="power" />
+        `,
+        [
+          { solar: 10, wind: 15 },
+          { solar: 50, wind: 25 },
+        ],
+      )
+
+      expect(bars(svg).map((series) => series.map(({ y }) => y))).toEqual([
+        [190, 50],
+        [150, 10],
+      ])
+      expect(
+        bars(svg).map((series) => series.map(({ height }) => height)),
+      ).toEqual([
+        [0, 140],
+        [40, 40],
+      ])
+    })
+
+    it('grow from the edge of the plot nearest zero', async () => {
+      const rendered = await renderChart(
+        `
+          <mira-bar-chart
+            [data]="data"
+            [width]="400"
+            [height]="200"
+            style="--mira-animation-duration: 1000ms"
+          >
+            <mira-y-axis min="15" max="60" />
+            <mira-bar dataKey="solar" />
+          </mira-bar-chart>
+        `,
+        { data: [{ solar: 50 }] },
+      )
+      const [[bar]] = rectsIn(rendered.svg)
+
+      pauseGrowing(rendered, 500)
+
+      expect(painted(rendered, bar).bottom).toBeCloseTo(190, 3)
+      expect(painted(rendered, bar).top).toBeCloseTo(190 - 140 / 2, 3)
+    })
+
+    // From the top of the plot, not from where 100 would be, past it.
+    it('move from the edge as their values come back onto the plot', async () => {
+      const rows = signal<object[]>([{ solar: 100 }])
+      const rendered = await renderChart(
+        `
+          <mira-bar-chart
+            [data]="rows()"
+            [width]="400"
+            [height]="200"
+            style="--mira-animation-duration: 1000ms"
+          >
+            <mira-y-axis min="15" max="60" />
+            <mira-bar dataKey="solar" />
+          </mira-bar-chart>
+        `,
+        { rows },
+      )
+
+      rows.set([{ solar: 40 }])
+      await rendered.fixture.whenStable()
+      await moveTo(rendered, 500)
+
+      // Half way from 10 to 90.
+      expect(heights(rendered.svg)).toEqual([{ y: 50, height: 140 }])
+    })
   })
 
   describe('beside other bars', () => {
@@ -1027,6 +1143,23 @@ describe('MiraBar', () => {
             0.8 * bandwidth,
           ),
         ),
+      ])
+    })
+
+    // 370px across for 20 to 57: 10 for each 1.
+    it('starts and ends its bars at the ends of the x axis', async () => {
+      const { svg } = await renderAcross(`
+        <mira-x-axis min="20" max="57" />
+        <mira-bar dataKey="solar" />
+      `)
+
+      // 10 is below the axis' start, and 87 over its end.
+      expect(bars(svg)[0].map(({ x, width }) => ({ x, width }))).toEqual([
+        { x: 10, width: 0 },
+        { x: 10, width: 300 },
+        { x: 10, width: 370 },
+        { x: 10, width: 200 },
+        { x: 10, width: 0 },
       ])
     })
 

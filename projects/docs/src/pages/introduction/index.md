@@ -29,6 +29,7 @@ It's deliberately focused: a few kinds of chart, drawn in SVG. If you need many 
 - 🧭 [Axes](/parts/cartesian/axes), a [grid](/parts/cartesian/grid) and a [cursor](/parts/cartesian/cursor) at the datum under the pointer
 - 🕒 [Numbers and dates along x](/parts/cartesian/axes#numbers-along-x): each datum at its value, with ticks and [formats](/parts/cartesian/axes#formats) of your own
 - 📏 [A second y axis](/parts/cartesian/axes#a-second-y-axis), on the right, for a measure of another size, with zero at the same height on both
+- 🎚️ [A range of your own](/parts/cartesian/axes#a-range-of-your-own) on an axis: from 0 to 100 whatever the data, without zero, or one day out of a month
 - 💬 A [tooltip](/parts/general/tooltip) with each series' value there, or each pie's in a pie chart, or a box of your own
 - 🏷️ A [legend](/parts/general/legend) along any edge of the chart or anywhere on the page, which can hide or show a series, or a pie chart's name, on a click
 - 🧱 [Layers of your own](/parts/cartesian/layers): draw in the chart's svg, by its plot area and scales

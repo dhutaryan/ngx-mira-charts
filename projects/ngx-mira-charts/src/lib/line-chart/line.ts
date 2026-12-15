@@ -11,6 +11,7 @@ import {
 
 import { ActiveDot } from '../core/active-dot'
 import { MiraCartesianContext } from '../core/cartesian/cartesian-context'
+import { PlotClip } from '../core/cartesian/plot-clip'
 import {
   MiraChartLayer,
   MiraLayerContent,
@@ -20,6 +21,7 @@ import { EnterOnce } from '../core/enter-once'
 import { injectMoving } from '../core/inject-moving'
 import { type LegendIcon, MiraSeries } from '../core/series'
 import { type LineCurve, type Point, linePath } from '../core/utils/path'
+import { isOnPlot, runsPastPlot } from '../core/utils/plot'
 import { pointsBetween, pointsStayPut } from '../core/utils/tween'
 
 /**
@@ -29,17 +31,17 @@ import { pointsBetween, pointsStayPut } from '../core/utils/tween'
  * the layers written after the line draw there, such as their bigger dots,
  * goes over it. It lets the pointer through, to what's under it. Where a
  * datum has no number under the key, or no place along a number axis, the
- * line breaks, or with `connectGaps` runs on to the next value; a value
- * alone between two gaps shows only as its dot. With a `stackId`, it's drawn
- * on the series
- * before it in the stack, on its side of zero: each point at its value added
- * to theirs. Where it has no value, it still breaks, and counts as zero for
- * the series after it. As it comes into the chart, on the first render, as
- * it's added or shown again, and as its first values come after none, the
- * line draws in along its path, through its dots, which show at once. As
- * its values change, the line and its dots move to their new places: each
- * point from where it was drawn, by its datum's index. Neither with the
- * chart's `animated` off.
+ * line breaks, or with `connectGaps` runs on to the next value; a value alone
+ * between two gaps shows only as its dot. Past an end an axis is given, the
+ * line is cut at the edge of the plot, and a value has no dot. With a
+ * `stackId`, it's drawn on the series before it in the stack, on its side of
+ * zero: each point at its value added to theirs. Where it has no value, it
+ * still breaks, and counts as zero for the series after it. As it comes into
+ * the chart, on the first render, as it's added or shown again, and as its
+ * first values come after none, the line draws in along its path, through its
+ * dots, which show at once. As its values change, the line and its dots move
+ * to their new places: each point from where it was drawn, by its datum's
+ * index. Neither with the chart's `animated` off.
  *
  * @example
  * ```html
@@ -49,7 +51,13 @@ import { pointsBetween, pointsStayPut } from '../core/utils/tween'
 @Component({
   selector: 'mira-line',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ActiveDot, EnterOnce, MiraLayerContent, MiraTopLayerContent],
+  imports: [
+    ActiveDot,
+    EnterOnce,
+    MiraLayerContent,
+    MiraTopLayerContent,
+    PlotClip,
+  ],
   providers: [
     { provide: MiraChartLayer, useExisting: forwardRef(() => MiraLine) },
     { provide: MiraSeries, useExisting: forwardRef(() => MiraLine) },
@@ -57,14 +65,16 @@ import { pointsBetween, pointsStayPut } from '../core/utils/tween'
   template: `
     <ng-template miraLayerContent>
       <svg:g class="mira-line">
-        <svg:path
-          #drawing="miraEnterOnce"
-          class="mira-line-curve"
-          [miraEnterOnce]="hasPoints()"
-          [attr.pathLength]="drawing.entered() ? null : 1"
-          [attr.d]="path()"
-          [attr.stroke]="color()"
-        />
+        <svg:g [miraPlotClip]="runsPastPlot()" [margin]="1">
+          <svg:path
+            #drawing="miraEnterOnce"
+            class="mira-line-curve"
+            [miraEnterOnce]="hasPoints()"
+            [attr.pathLength]="drawing.entered() ? null : 1"
+            [attr.d]="path()"
+            [attr.stroke]="color()"
+          />
+        </svg:g>
         @if (dot()) {
           @for (point of dots(); track point.index) {
             <svg:circle
@@ -149,8 +159,17 @@ export class MiraLine extends MiraSeries {
   /** A stretch of line marks the line in the legend. */
   override readonly legendIcon: LegendIcon = 'line'
 
+  // The line, cut at the sides of the plot, as with an x axis that shows a part
+  // of the data.
   protected readonly path = computed(() =>
-    linePath(this.#pathPoints(), this.curve()),
+    linePath(this.#pathPoints(), this.curve(), this.#chart.plot()),
+  )
+
+  // Whether the line runs past the top or the bottom of the plot, as with
+  // values past an end its y axis is given: it's clipped there then, with room
+  // for half its 2px past the edge, so that it keeps all of them along it.
+  protected readonly runsPastPlot = computed(() =>
+    runsPastPlot(this.#pathPoints(), this.#chart.plot()),
   )
 
   // Whether the line has a point to draw. It draws in once it has: as it
@@ -160,23 +179,24 @@ export class MiraLine extends MiraSeries {
     this.#points().some((point) => point !== null),
   )
 
-  // A dot per value, each with its datum's index, so its element stays with
-  // its datum as the values around it come and go.
-  protected readonly dots = computed(() =>
-    this.#drawn().flatMap((point, index) =>
-      point === null ? [] : [{ ...point, index }],
-    ),
-  )
+  // A dot per value on the plot, each with its datum's index, so its element
+  // stays with its datum as the values around it come and go. A dot is drawn
+  // whole, or not at all: one on an edge of the plot reaches past it.
+  protected readonly dots = computed(() => {
+    const plot = this.#chart.plot()
 
-  // The point under the pointer, if the line has a value there.
+    return this.#drawn().flatMap((point, index) =>
+      point === null || !isOnPlot(point, plot) ? [] : [{ ...point, index }],
+    )
+  })
+
+  // The dot under the pointer, if its datum has one, whether they show or not.
   protected readonly activePoint = computed(() => {
     if (!this.activeDot()) return null
 
     const index = this.#chart.activeIndex()
 
-    if (index === null) return null
-
-    return this.#drawn()[index] ?? null
+    return this.dots().find((dot) => dot.index === index) ?? null
   })
 
   readonly #chart = inject(MiraCartesianContext)
@@ -206,8 +226,8 @@ export class MiraLine extends MiraSeries {
     pointsStayPut,
   )
 
-  // The points the line runs through: with `connectGaps`, outside a stack,
-  // only the points there are, so the line runs on over the gaps.
+  // The points the line runs through: with `connectGaps`, outside a stack, only
+  // the points there are, so the line runs on over the gaps.
   readonly #pathPoints = computed(() =>
     this.connectGaps() && this.stackId() === undefined
       ? this.#drawn().filter((point) => point !== null)

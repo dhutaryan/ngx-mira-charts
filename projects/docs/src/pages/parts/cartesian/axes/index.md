@@ -2,7 +2,7 @@
 
 `<mira-x-axis>` runs under the plot. By default it lays out categories: a tick per datum, labelled with the datum's value under `dataKey`; without a `dataKey`, the ticks show indexes. With `type="number"`, it lays out [numbers](/parts/cartesian/axes#numbers-along-x) instead. Its line runs at zero, and its ticks and labels stay at the bottom, clear of values below zero.
 
-`<mira-y-axis>` runs left of the plot, or right of it with `position="right"`, for [a second y axis](/parts/cartesian/axes#a-second-y-axis). It fits the values of the series measured on its side that aren't [hidden](/parts/general/legend#hiding-a-series), and zero, rounded out to round ticks, and prints them as numbers in the app's locale (`LOCALE_ID`), or as its [`tickFormat`](/parts/cartesian/axes#formats) writes them. Without values to show, as while its series are all hidden, it shows only its line, and with values that are all zero, zero alone.
+`<mira-y-axis>` runs left of the plot, or right of it with `position="right"`, for [a second y axis](/parts/cartesian/axes#a-second-y-axis). It fits the values of the series measured on its side that aren't [hidden](/parts/general/legend#hiding-a-series), and zero, rounded out to round ticks, or takes [a range of your own](/parts/cartesian/axes#a-range-of-your-own), and prints its ticks as numbers in the app's locale (`LOCALE_ID`), or as its [`tickFormat`](/parts/cartesian/axes#formats) writes them. Without values to show, as while its series are all hidden, it shows only its line, and with values that are all zero, zero alone, unless its range says how far it runs.
 
 In a [horizontal bar chart](/charts/bar-chart/horizontal-bars), the axes trade roles: the y axis labels the data, by its `dataKey`, with its line at zero on the left, or along the plot's right edge on the right, and the x axis marks the values, with its line at the bottom.
 
@@ -20,7 +20,7 @@ With `type="number"`, the x axis places each datum at its value under `dataKey`,
 
 {{ NgDocActions.demo("AxesNumberDemo") }}
 
-- The ticks go at about `tickCount` round values within the data's span, 5 by default, or at the values you give in `ticks`; those outside the span are left out. As on the y axis, `tickCount` is a hint: the ticks stay 1, 2 or 5 times a power of ten apart.
+- The ticks go at about `tickCount` round values, 5 by default, or at the values you give in `ticks`. Those past the axis' ends, the data's or [your own](/parts/cartesian/axes#along-x), are left out. As on the y axis, `tickCount` is a hint: the ticks stay 1, 2 or 5 times a power of ten apart.
 - A datum without a number or a date there has no place, and the line breaks at it, unless it runs on over the gaps with [`connectGaps`](/charts/line-chart/missing-values#running-on-over-the-gaps). Without a `dataKey`, the data's indexes are the values.
 - A line runs through the data in the order you give them, so sort them by their value along x.
 - A stretch with no rows is no gap: the line runs straight on over it, as a meter's total should. To break the line there, put in a row without a value, such as `{ day: 40 }`.
@@ -49,6 +49,33 @@ protected readonly kwh = (value: number) => `${value} kWh`
 
 Categories show as they are: the x axis doesn't apply its `tickFormat` to them.
 
+## A range of your own
+
+A y axis fits its values, and zero. With `min` and `max`, it runs between ends of your own instead, whatever its values. Here a home's battery charges from the solar panels on a cloudy day, up to 47%. On an axis that fits the values, it looks almost full in the afternoon; from 0 to 100, it shows that it's less than half full:
+
+{{ NgDocActions.demo("AxesRangeDemo") }}
+
+- An end you give is exact, and the ticks stay on round values between the two: from 0 to 60, `[tickCount]="12"` puts them 5 apart. An end you don't give fits the values, rounded out to a tick, as without a range.
+- What's past an end isn't drawn: a line or an area is cut at the edge of the plot, a bar ends there, and a value past it has no dot. The tooltip still shows the value.
+- Given both ends, the axis has its ticks without data too, so a chart that waits for its data already has its scale.
+- In a [horizontal bar chart](/charts/bar-chart/horizontal-bars), the x axis marks the values, so `min` and `max` go on it.
+
+### Without zero
+
+Where the values are far from zero, as a room's temperature is, an axis with zero presses the line flat. `[includeZero]="false"` fits the axis to the values alone:
+
+{{ NgDocActions.demo("AxesWithoutZeroDemo") }}
+
+The x axis' line runs at zero, and bars and areas start there. Where zero isn't on the axis, with `includeZero` off or past an end you give, they go to the edge of the plot nearest to it, and the bars' lengths no longer compare: a bar twice as long isn't twice the value. So keep zero under bars, or draw the values as a line.
+
+### Along x
+
+On a [number axis](/parts/cartesian/axes#numbers-along-x), `min` and `max` put the x axis' ends where you say, as numbers or dates, in place of the data's lowest and highest value. Inside the data, they show a part of them: the rest isn't drawn, the pointer doesn't find it, and the y axis fits the values that are left. Past the data, they leave room, as for the rest of a day.
+
+Here a home's usage, in kW, is read every two hours from Monday to Wednesday afternoon, and on Monday evening, it charges its car. The second chart is given Wednesday, from midnight to midnight: the days before it aren't drawn, so the y axis fits Wednesday's values alone, and the evening to come keeps its room. `min` and `max` set only the ends. The ticks come from `ticks`: one a day on the first chart, one every six hours on the second.
+
+{{ NgDocActions.demo("AxesWindowDemo") }}
+
 ## A second y axis
 
 A measure of another size goes on a y axis of its own, on the right: write a `<mira-y-axis position="right">`, and give its series `yAxis="right"`. Here what a home used each month, in kWh, stands in bars measured on the left, and the price of a kWh, in €, runs as a line measured on the right. On the left axis, the price, under 1, would lie flat on zero.
@@ -69,11 +96,11 @@ protected readonly euros = new Intl.NumberFormat('en', {
 
 {{ NgDocActions.demo("AxesRightDemo") }}
 
-- Each side fits the visible series measured on it, and zero. A series is measured on the left unless it says `yAxis="right"`, and it [stacks](/charts/bar-chart/stacked-bars#on-each-side) only with the series on its own side, whatever their `stackId`.
+- Each side fits the visible series measured on it, and zero, or takes [a range of its own](/parts/cartesian/axes#a-range-of-your-own). A series is measured on the left unless it says `yAxis="right"`, and it [stacks](/charts/bar-chart/stacked-bars#on-each-side) only with the series on its own side, whatever their `stackId`.
 - Give each axis its unit, as `tickFormat` does here with €: the two series share the plot, but not a scale, so where they cross says nothing.
 - The right axis takes its `width` from the plot, as the left one does, and has a `tickCount` of its own. A side without an axis of its own takes the other axis' `tickCount`.
-- Without values to show on a side, as while its series are all hidden, its axis shows only its line: click € per kWh in the legend. The [grid](/parts/cartesian/grid) draws its lines across at the left axis' ticks, or at the right one's while the left side has no values other than zero.
-- A right axis with no series of its own repeats the left one, for a wide chart that wants its values on both sides.
+- Without values to show on a side, as while its series are all hidden, its axis shows only its line: click € per kWh in the legend. The [grid](/parts/cartesian/grid) draws its lines across at the left axis' ticks, or at the right one's while the left one has no tick but at zero.
+- A right axis with no series of its own repeats the left one, for a wide chart that wants its values on both sides. Given both `min` and `max`, it runs between them instead, for the same values in another unit: in °F, from `min="50"` to `max="86"`, beside the left one's °C, from 10 to 30.
 
 ### Zero at one height
 
@@ -83,8 +110,10 @@ Here the left side measures the balance of what the home used less what its pane
 
 {{ NgDocActions.demo("AxesZeroDemo") }}
 
+With [a range of its own](/parts/cartesian/axes#a-range-of-your-own), or with `includeZero` off, an axis keeps its zero where that puts it. The other axis then puts its own at that height, and their ticks line up there alone. That needs a zero on the first axis, and room for the other one's values: beside values below zero, a range from 0 to 100 has none, and the other axis keeps zero at a height of its own. Give the range room there, as with `min="-100"`, and the zeros meet. With no zero on the left axis, the x axis' line runs at the right one's, where the bars measured there start.
+
 ## Without axes
 
-Every part of a chart is optional. Leave the axes out, and the plot takes their room: a small chart with no axes, no grid and no dots makes a sparkline.
+Every part of a chart is optional. Leave the axes out, and the plot takes their room: a small chart with no axes, no grid and no dots makes a sparkline. A range is set on its axis, so without a y axis, the plot fits the values and zero.
 
 {{ NgDocActions.demo("AxesNoneDemo") }}
