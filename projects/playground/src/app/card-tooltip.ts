@@ -1,16 +1,16 @@
-import { DecimalPipe } from '@angular/common'
 import { ChangeDetectionStrategy, Component } from '@angular/core'
 import { MiraTooltip, MiraTooltipContent } from 'ngx-mira-charts'
 
 /**
  * A tooltip of the playground's own, to try a box of your own from outside
- * the library, wrapped in a component both charts take: the values in a dark
- * card, each series' name in its color.
+ * the library, wrapped in a component every chart can take: the values in a
+ * dark card, each with the text its chart gives it, and each series' name in
+ * its color.
  */
 @Component({
   selector: 'app-card-tooltip',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DecimalPipe, MiraTooltip, MiraTooltipContent],
+  imports: [MiraTooltip, MiraTooltipContent],
   template: `
     <mira-tooltip>
       <ng-template miraTooltipContent let-items let-label="label">
@@ -19,7 +19,7 @@ import { MiraTooltip, MiraTooltipContent } from 'ngx-mira-charts'
           @for (item of items; track item.dataKey) {
             <div class="item">
               <span [style.color]="item.color">{{ item.name }}</span>
-              <b>{{ item.value | number }}</b>
+              <b>{{ item.formattedValue }}</b>
             </div>
           }
         </div>

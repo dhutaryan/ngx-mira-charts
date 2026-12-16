@@ -1,6 +1,6 @@
 `<mira-pie-chart>` draws its data as pies, round the middle of the chart. Each `<mira-pie>` in it is a pie: a slice for each datum, as big a share of the circle as the datum's value under the pie's `dataKey` is of their sum, clockwise from 12 o'clock in the order of the data. A thin line in the color behind the chart keeps the slices apart, and the slices of the datum under the pointer move out a little. What's inside the chart is drawn in the order it's written, so the first pie ends up at the bottom. Import `MiraPieChart` and `MiraPie`, with the other parts you use.
 
-The demos on these pages follow what the energy of a home with solar panels went to over a year, in kWh: heating, hot water, the car, cooking and washing. The legend says which slice is which, and the tooltip gives the value under the pointer.
+The demos on these pages follow what the energy of a home with solar panels went to over a year, in kWh: heating, hot water, the car, cooking and washing. The legend says which slice is which, and the tooltip gives the value under the pointer, with the unit the pie's [`valueFormat`](/parts/general/tooltip#in-a-pie-chart) adds.
 
 {{ NgDocActions.demo("PieChartDemo") }}
 

@@ -1,5 +1,5 @@
-import { type AxisScale, type Tick, categoryScale, numberScale } from './scale'
-import { labelTicks, tickValueFormat, valueFormat } from './format'
+import { type Tick, numberScale } from './scale'
+import { labelOf, labelTicks, numberFormat, tickValueFormat } from './format'
 
 // Ticks at these values: where they are doesn't change how they read.
 function ticksAt(...values: number[]): Tick[] {
@@ -7,37 +7,26 @@ function ticksAt(...values: number[]): Tick[] {
 }
 
 describe('labelTicks', () => {
-  const labels = ['Heat pump', 'Car', '1000']
+  // From 0 to 1000, by 500.
+  const { ticks } = numberScale([0, 1000], [0, 300], [0, 500, 1000])
 
-  // A scale of 3 categories, and one of numbers from 0 to 1000.
-  const categories: AxisScale = categoryScale(3, [0, 300], 'bands')
-  const numbers: AxisScale = numberScale([0, 1000], [0, 300], [0, 500, 1000])
-
-  it('labels a tick of categories with the label of its datum, as it is', () => {
+  it('labels a tick as the format writes its value', () => {
     expect(
-      labelTicks(categories, labels, (value) => `#${value}`, 'en').map(
-        ({ label }) => label,
-      ),
-    ).toEqual(['Heat pump', 'Car', '1000'])
-  })
-
-  it('labels a tick of numbers as the format writes its value', () => {
-    expect(
-      labelTicks(numbers, labels, (value) => `${value} kWh`, 'en').map(
+      labelTicks(ticks, (value) => `${value} kWh`, 'en').map(
         ({ label }) => label,
       ),
     ).toEqual(['0 kWh', '500 kWh', '1000 kWh'])
   })
 
-  it('labels a tick of numbers in the locale without a format', () => {
+  it('labels a tick with its value in the locale without a format', () => {
     expect(
-      labelTicks(numbers, labels, undefined, 'de').map(({ label }) => label),
+      labelTicks(ticks, undefined, 'de').map(({ label }) => label),
     ).toEqual(['0', '500', '1.000'])
   })
 
   it('keeps each tick where the scale puts it', () => {
     expect(
-      labelTicks(numbers, labels, undefined, 'en').map(({ value, offset }) => [
+      labelTicks(ticks, undefined, 'en').map(({ value, offset }) => [
         value,
         offset,
       ]),
@@ -46,6 +35,46 @@ describe('labelTicks', () => {
       [500, 150],
       [1000, 300],
     ])
+  })
+})
+
+describe('labelOf', () => {
+  const quoted = (value: unknown): string => `"${value}"`
+
+  it('is the value as the format writes it, zero, false and an empty text too', () => {
+    expect(
+      [0, false, '', 'Car'].map((value) => labelOf(value, quoted)),
+    ).toEqual(['"0"', '"false"', '""', '"Car"'])
+  })
+
+  it('is the value as it is without a format', () => {
+    expect([0, 1000, 'Car'].map((value) => labelOf(value))).toEqual([
+      '0',
+      '1000',
+      'Car',
+    ])
+  })
+
+  it('is empty without a value, or with an invalid date, which the format does not get', () => {
+    const format = jasmine.createSpy('format').and.callFake(quoted)
+    const missing = [null, undefined, new Date('soon'), Number.NaN]
+    const empty = ['', '', '', '']
+
+    expect(missing.map((value) => labelOf(value, format))).toEqual(empty)
+    expect(missing.map((value) => labelOf(value))).toEqual(empty)
+    expect(format).not.toHaveBeenCalled()
+  })
+
+  // What TypeScript lets an app's format give back: nothing, from a look-up, or
+  // through an any, a number.
+  it('is a text whatever the format gives back, empty for nothing', () => {
+    const names: Record<string, string> = { hp: 'Heat pump' }
+    const asItIs = (value: any): string => value // eslint-disable-line @typescript-eslint/no-explicit-any
+
+    expect(['hp', 'new'].map((id) => labelOf(id, (key) => names[key]))).toEqual(
+      ['Heat pump', ''],
+    )
+    expect(labelOf(2024, asItIs)).toBe('2024')
   })
 })
 
@@ -101,8 +130,8 @@ describe('tickValueFormat', () => {
   })
 })
 
-describe('valueFormat', () => {
-  const format = valueFormat('en')
+describe('numberFormat', () => {
+  const format = numberFormat('en')
 
   it('gives three decimals at most', () => {
     expect(format(1234.5678)).toBe('1,234.568')
@@ -120,6 +149,6 @@ describe('valueFormat', () => {
   })
 
   it('reads as numbers in the locale', () => {
-    expect(valueFormat('de')(1234.5)).toBe('1.234,5')
+    expect(numberFormat('de')(1234.5)).toBe('1.234,5')
   })
 })

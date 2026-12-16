@@ -57,11 +57,10 @@ const READING_DAYS: ReadonlyArray<readonly [day: number, kwh: number]> = [
   [190, 2468],
 ]
 
-const READINGS = READING_DAYS.map(([day, kwh]) => {
-  const time = YEAR_START + day * DAY_MS
-
-  return { time, label: DAY_FORMAT.format(time), kwh }
-})
+const READINGS = READING_DAYS.map(([day, kwh]) => ({
+  time: YEAR_START + day * DAY_MS,
+  kwh,
+}))
 
 // Case 2: one day in January, in °C: indoors from a thermostat every three
 // hours, outdoors from a weather service at moments of its own. Both go in
@@ -93,11 +92,10 @@ const TEMPERATURES = [
   ...OUTDOOR.map(([minute, outdoor]) => ({ minute, outdoor })),
 ]
   .sort((a, b) => a.minute - b.minute)
-  .map(({ minute, ...reading }) => {
-    const time = TEMPERATURE_DAY + minute * 60_000
-
-    return { time, label: HOUR_FORMAT.format(time), ...reading }
-  })
+  .map(({ minute, ...reading }) => ({
+    time: TEMPERATURE_DAY + minute * 60_000,
+    ...reading,
+  }))
 
 // Case 3: a home's usage every day of a year, in kWh: more in winter, with a
 // wobble from day to day.
@@ -108,7 +106,6 @@ const YEAR = Array.from({ length: 365 }, (_, day) => {
 
   return {
     time,
-    label: DAY_FORMAT.format(time),
     kwh: Math.round((11 + season + wobble) * 10) / 10,
   }
 })

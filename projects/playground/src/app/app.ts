@@ -32,6 +32,7 @@ import { AverageLine } from './average-line'
 import { AxisRange } from './axis-range'
 import { CardTooltip } from './card-tooltip'
 import { ComboCharts } from './combo-charts'
+import { FormatCases } from './format-cases'
 import { HorizontalBars } from './horizontal-bars'
 import { NumberAxisCases } from './number-axis-cases'
 
@@ -352,6 +353,7 @@ function randomValue(): number {
     ComboCharts,
     HorizontalBars,
     AxisRange,
+    FormatCases,
   ],
   templateUrl: './app.html',
   styleUrl: './app.scss',

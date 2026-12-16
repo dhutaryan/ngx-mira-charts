@@ -1,6 +1,6 @@
 > They go in a cartesian chart, one that plots its data along x and y: the line chart, the area chart and the bar chart.
 
-`<mira-x-axis>` runs under the plot. By default it lays out categories: a tick per datum, labelled with the datum's value under `dataKey`; without a `dataKey`, the ticks show indexes. With `type="number"`, it lays out [numbers](/parts/cartesian/axes#numbers-along-x) instead. Its line runs at zero, and its ticks and labels stay at the bottom, clear of values below zero.
+`<mira-x-axis>` runs under the plot. By default it lays out categories: a tick per datum, labelled with the datum's value under `dataKey`, as it is, or as its [`tickFormat`](/parts/cartesian/axes#formats) writes it; without a `dataKey`, the ticks show indexes. With `type="number"`, it lays out [numbers](/parts/cartesian/axes#numbers-along-x) instead. Its line runs at zero, and its ticks and labels stay at the bottom, clear of values below zero.
 
 `<mira-y-axis>` runs left of the plot, or right of it with `position="right"`, for [a second y axis](/parts/cartesian/axes#a-second-y-axis). It fits the values of the series measured on its side that aren't [hidden](/parts/general/legend#hiding-a-series), and zero, rounded out to round ticks, or takes [a range of your own](/parts/cartesian/axes#a-range-of-your-own), and prints its ticks as numbers in the app's locale (`LOCALE_ID`), or as its [`tickFormat`](/parts/cartesian/axes#formats) writes them. Without values to show, as while its series are all hidden, it shows only its line, and with values that are all zero, zero alone, unless its range says how far it runs.
 
@@ -35,19 +35,44 @@ The library has no calendar of its own: dates go along x as numbers, each a time
 
 Make the ticks and their format in one time zone, as both are in UTC here. A format in the reader's own zone would label the first of January as the 31st of December west of UTC, and a page rendered on the server, in the server's zone, could read otherwise than the browser draws it.
 
+Bars stand on categories, not on a number axis. A date under a bar is a category, which a [format](/parts/cartesian/axes#formats) writes as well.
+
 ## Formats
 
-`tickFormat` writes an axis' labels: `(value) => string`. The y axis writes its ticks with it, and the x axis, on a number axis, its ticks and the data's labels, which title the tooltip, unless `labelFormat` writes those. Unset, they're numbers in the app's locale, `1,000` in English. For `1000`, or a unit:
+A format is a function of yours, `(value) => string`: the library calls it with a value, and writes the text it gives back. An axis' `tickFormat` writes what's at its ticks, and the tooltip follows: its values take the format of the y axis they're measured on, and its title the x axis' `labelFormat`, or without one, its `tickFormat`. Here the months are dates: the x axis writes them as "Jan" under the bars, and as "January 2025" in the tooltip, and the y axis gives the values their unit in both places:
+
+{{ NgDocActions.demo("AxesFormatsDemo") }}
 
 ```ts
-protected readonly kwh = (value: number) => `${value} kWh`
+protected readonly kwh = (value: number) => `${value.toLocaleString('en')} kWh`
+
+protected readonly month = new Intl.DateTimeFormat('en', {
+  month: 'short',
+  timeZone: 'UTC',
+}).format
+
+protected readonly monthAndYear = new Intl.DateTimeFormat('en', {
+  month: 'long',
+  year: 'numeric',
+  timeZone: 'UTC',
+}).format
 ```
 
 ```html
+<mira-x-axis
+  dataKey="date"
+  [tickFormat]="month"
+  [labelFormat]="monthAndYear"
+/>
 <mira-y-axis [tickFormat]="kwh" />
 ```
 
-Categories show as they are: the x axis doesn't apply its `tickFormat` to them.
+- Unset, numbers are written in the app's locale, `1,000` in English, and categories as they are. A `Date` is then written as JavaScript does it, with its time and its zone, so give it a format.
+- On categories, the x axis' formats take what's under its `dataKey` as it is in the data, a text, a number or a `Date`, or without a `dataKey`, the datum's index. A datum with nothing there, or an invalid `Date`, has an empty label. `Intl.DateTimeFormat` takes no date written as a text: make `'2025-01-01'` a `Date` first. On a [number axis](/parts/cartesian/axes#numbers-along-x), they take a number, a date's time in ms too.
+- Ticks are round, but a value in the tooltip comes as it is in the data, such as 1234.5678. Round it in the format, as `toLocaleString` does here, to three decimals at most.
+- Without a `labelFormat`, a `tickFormat` that shortens "January" to "Jan" shortens it in the tooltip's title too.
+- Where an axis' format suits its ticks alone, as one that writes 4K for 3,980 or that knows a name for each tick only, or where the chart has no y axis, a series writes its values itself, with its [`valueFormat`](/parts/general/tooltip#values).
+- In a [horizontal bar chart](/charts/bar-chart/horizontal-bars), the y axis' `tickFormat` writes the data's labels and the tooltip's title, and the x axis' writes the values.
 
 ## A range of your own
 
@@ -81,6 +106,8 @@ Here a home's usage, in kW, is read every two hours from Monday to Wednesday aft
 A measure of another size goes on a y axis of its own, on the right: write a `<mira-y-axis position="right">`, and give its series `yAxis="right"`. Here what a home used each month, in kWh, stands in bars measured on the left, and the price of a kWh, in €, runs as a line measured on the right. On the left axis, the price, under 1, would lie flat on zero.
 
 ```ts
+protected readonly kwh = (value: number) => `${value.toLocaleString('en')} kWh`
+
 protected readonly euros = new Intl.NumberFormat('en', {
   style: 'currency',
   currency: 'EUR',
@@ -88,7 +115,7 @@ protected readonly euros = new Intl.NumberFormat('en', {
 ```
 
 ```html
-<mira-y-axis />
+<mira-y-axis [tickFormat]="kwh" />
 <mira-y-axis position="right" [tickFormat]="euros" />
 <mira-bar dataKey="usage" fill="#3b82f6" />
 <mira-line dataKey="price" stroke="#65a30d" yAxis="right" />
@@ -97,9 +124,9 @@ protected readonly euros = new Intl.NumberFormat('en', {
 {{ NgDocActions.demo("AxesRightDemo") }}
 
 - Each side fits the visible series measured on it, and zero, or takes [a range of its own](/parts/cartesian/axes#a-range-of-your-own). A series is measured on the left unless it says `yAxis="right"`, and it [stacks](/charts/bar-chart/stacked-bars#on-each-side) only with the series on its own side, whatever their `stackId`.
-- Give each axis its unit, as `tickFormat` does here with €: the two series share the plot, but not a scale, so where they cross says nothing.
+- Give each axis its unit, as [`tickFormat`](/parts/cartesian/axes#formats) does here with kWh and €, and each value in the tooltip has the unit of its axis. The two series share the plot, but not a scale, so where they cross says nothing.
 - The right axis takes its `width` from the plot, as the left one does, and has a `tickCount` of its own. A side without an axis of its own takes the other axis' `tickCount`.
-- Without values to show on a side, as while its series are all hidden, its axis shows only its line: click € per kWh in the legend. The [grid](/parts/cartesian/grid) draws its lines across at the left axis' ticks, or at the right one's while the left one has no tick but at zero.
+- Without values to show on a side, as while its series are all hidden, its axis shows only its line: click Price per kWh in the legend. The [grid](/parts/cartesian/grid) draws its lines across at the left axis' ticks, or at the right one's while the left one has no tick but at zero.
 - A right axis with no series of its own repeats the left one, for a wide chart that wants its values on both sides. Given both `min` and `max`, it runs between them instead, for the same values in another unit: in °F, from `min="50"` to `max="86"`, beside the left one's °C, from 10 to 30.
 
 ### Zero at one height

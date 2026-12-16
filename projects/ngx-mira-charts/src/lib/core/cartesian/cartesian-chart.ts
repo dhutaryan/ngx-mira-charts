@@ -20,7 +20,7 @@ import { paletteColors } from '../theme'
 import type { ChartMargin, PlotArea } from '../types'
 import { numberOrTimeAt, valueAt } from '../utils/data'
 import { type Extent, extentOf, isWithin } from '../utils/extent'
-import { valueFormat } from '../utils/format'
+import { labelOf, numberFormat } from '../utils/format'
 import { paletteSlots } from '../utils/palette'
 import { sameItems } from '../utils/same-items'
 import {
@@ -164,31 +164,33 @@ export abstract class MiraCartesianChart
     { equal: sameItems },
   )
 
-  // The axis that lays the data out marks its ticks with them on categories,
-  // and the tooltip titles its box with one.
   readonly labels = computed<readonly string[]>(() => {
-    const axis = this.#numberAxis()
+    const format = this.#labelFormat()
 
-    if (axis !== null) {
-      const format =
-        axis.labelFormat() ?? axis.tickFormat() ?? this.#valueFormat
+    return this.#numberAxis() === null
+      ? this.categories().map((category) => labelOf(category, format))
+      : this.#xValues().map((value) =>
+          labelOf(value, format ?? this.#numberFormat),
+        )
+  })
 
-      return this.#xValues().map((value) =>
-        value === null ? '' : format(value),
-      )
-    }
-
-    // In a horizontal chart, the y axes lay the data out, and either can
-    // label them: a right one alone, or a right one with a left one that
-    // has no key.
-    const key = this.horizontal()
-      ? (this.leftYAxis()?.dataKey() ?? this.rightYAxis()?.dataKey())
-      : this.xAxis()?.dataKey()
+  /** @internal */
+  readonly categories = computed<readonly unknown[]>(() => {
+    const axis = this.horizontal() ? this.#labellingYAxis() : this.xAxis()
+    const key = axis?.dataKey()
 
     return this.data().map((datum, index) =>
-      key === undefined ? String(index) : String(valueAt(datum, key) ?? ''),
+      key === undefined ? index : valueAt(datum, key),
     )
   })
+
+  /** @internal */
+  readonly valueFormats = computed<
+    Readonly<Record<YAxisPosition, (value: number) => string>>
+  >(() => ({
+    left: this.#valueFormatOn('left'),
+    right: this.#valueFormatOn('right'),
+  }))
 
   readonly activeIndex = computed(() => {
     const pointer = this.pointer()
@@ -390,9 +392,10 @@ export abstract class MiraCartesianChart
   // The slots as the chart last drew them.
   readonly #drawnSlots = signal<ReadonlyMap<MiraSeries, number>>(new Map())
 
-  // A datum's value along a number axis as a label, unless the axis writes
-  // it: a number in the app's locale, as the tooltip writes a value.
-  readonly #valueFormat = valueFormat(inject(LOCALE_ID))
+  // A value as text where no format of the app's writes it: a series' in the
+  // tooltip, or a datum's label along a number axis. A number in the app's
+  // locale.
+  readonly #numberFormat = numberFormat(inject(LOCALE_ID))
 
   // The x axis where it lays the data out by their numbers; null where it
   // lays them out by category, or marks their values, in a horizontal chart.
@@ -401,6 +404,26 @@ export abstract class MiraCartesianChart
 
     return axis?.type() === 'number' && !this.horizontal() ? axis : null
   })
+
+  // The y axis that labels the data in a horizontal chart, where either can:
+  // the one with a `dataKey`, the left one if both have it or neither does, or
+  // the only one there is.
+  readonly #labellingYAxis = computed(() => {
+    const left = this.leftYAxis()
+    const right = this.rightYAxis()
+    const withKey = [left, right].find((axis) => axis?.dataKey() !== undefined)
+
+    return withKey ?? left ?? right
+  })
+
+  // What writes the data's labels, if the app does: the x axis' `labelFormat`,
+  // or else its `tickFormat`, or in a horizontal chart, the `tickFormat` of the
+  // y axis that labels them.
+  readonly #labelFormat = computed(() =>
+    this.horizontal()
+      ? this.#labellingYAxis()?.tickFormat()
+      : (this.xAxis()?.labelFormat() ?? this.xAxis()?.tickFormat()),
+  )
 
   // Each datum's value along a number axis: the number or the date under the
   // axis' `dataKey`, or without one, the datum's index; null where it has
@@ -562,23 +585,40 @@ export abstract class MiraCartesianChart
     return axes.at(0)
   }
 
-  // What the y scale of a side is laid out by: the values measured on it, and
-  // what the axis that marks it asks for. That's the side's own axis, or
-  // without one, the other side's while no series is measured over there: it
-  // repeats this side, so a lone axis' ends hold whichever side it marks. A
-  // side with no axis to mark it still takes the other one's tickCount, but
-  // not its ends, which are for values of another measure.
-  #valueAxisOn(side: YAxisPosition): ValueAxis {
+  // The y axis that marks the values of a side: the side's own, or without
+  // one, the other side's while no series is measured over there. It repeats
+  // this side then, so a lone axis' ends and its format hold whichever side it
+  // marks.
+  #axisMarking(side: YAxisPosition): MiraYAxis | undefined {
     const opposite = side === 'left' ? 'right' : 'left'
     const own = this.#yAxisOn(side)
-    const other = this.#yAxisOn(opposite)
-    const marking =
-      own ?? (this.#measuredSides().has(opposite) ? undefined : other)
+
+    if (own !== undefined || this.#measuredSides().has(opposite)) return own
+
+    return this.#yAxisOn(opposite)
+  }
+
+  // What writes the values of a side as text: the axis that marks them, or
+  // without a format of its own, the app's locale. In a horizontal chart,
+  // that's the x axis.
+  #valueFormatOn(side: YAxisPosition): (value: number) => string {
+    const axis = this.horizontal() ? this.xAxis() : this.#axisMarking(side)
+
+    return axis?.tickFormat() ?? this.#numberFormat
+  }
+
+  // What the y scale of a side is laid out by: the values measured on it, and
+  // what the axis that marks it asks for. A side with no axis to mark it still
+  // takes the tickCount of the only one there is, but not its ends, which are
+  // for values of another measure.
+  #valueAxisOn(side: YAxisPosition): ValueAxis {
+    const marking = this.#axisMarking(side)
+    const counting = marking ?? this.leftYAxis() ?? this.rightYAxis()
 
     return {
       ...givenEnds(marking?.min(), marking?.max()),
       extent: this.#valueExtentOn(side),
-      count: (own ?? other)?.tickCount() ?? DEFAULT_TICK_COUNT,
+      count: counting?.tickCount() ?? DEFAULT_TICK_COUNT,
       includeZero: marking?.includeZero() ?? true,
     }
   }

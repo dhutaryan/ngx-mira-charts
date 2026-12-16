@@ -1,3 +1,6 @@
+import { LOCALE_ID, signal } from '@angular/core'
+import { TestBed } from '@angular/core/testing'
+
 import {
   type RenderedPieChart,
   TOOLTIP_GAP,
@@ -47,11 +50,14 @@ function contentOf(frame: HTMLElement): {
 }
 
 describe('MiraTooltip in a pie chart', () => {
+  const kwh = (value: number): string => `${value} kWh`
+
   // Two rings in a chart 220px square, with `inner` and `outer`, the
-  // attributes of each pie, and a tooltip.
+  // attributes of each pie, and a tooltip. The host carries `fields` for them.
   function render(
     inner = 'name="Last year"',
     outer = 'name="This year"',
+    fields: object = {},
   ): Promise<RenderedPieChart> {
     return renderPieChart(
       `
@@ -61,7 +67,7 @@ describe('MiraTooltip in a pie chart', () => {
           <mira-tooltip />
         </mira-pie-chart>
       `,
-      { uses },
+      { uses, ...fields },
     )
   }
 
@@ -98,6 +104,83 @@ describe('MiraTooltip in a pie chart', () => {
       'last 3,900',
       'kwh 3,200',
     ])
+  })
+
+  it("writes the values in the app's locale, small ones with digits of their own", async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: LOCALE_ID, useValue: 'de' }],
+    })
+
+    const rendered = await renderPieChart(
+      `
+        <mira-pie-chart [data]="data" [width]="220" [height]="220">
+          <mira-pie dataKey="kwh" outerRadius="40%" />
+          <mira-pie dataKey="share" innerRadius="60%" />
+          <mira-tooltip />
+        </mira-pie-chart>
+      `,
+      { data: [{ kwh: 1234.5678, share: 0.00041234 }] },
+    )
+
+    await pointAt(rendered, ...aroundPie(30, 80))
+
+    expect(contentOf(shownTooltip(rendered)).rows).toEqual([
+      'kwh 1.234,568',
+      'share 0,000412',
+    ])
+  })
+
+  it('writes the values of a pie as its valueFormat does, and those of a pie without one as numbers', async () => {
+    const rendered = await render(
+      'name="Last year" [valueFormat]="kwh"',
+      'name="This year"',
+      { kwh },
+    )
+
+    await pointAt(rendered, ...aroundPie(30, 80))
+
+    expect(contentOf(shownTooltip(rendered)).rows).toEqual([
+      'Last year 3900 kWh',
+      'This year 3,200',
+    ])
+  })
+
+  it('gives the valueFormat the value as it is in the data, and nothing else, nor anything for a pie without a slice', async () => {
+    const format = jasmine.createSpy('format').and.returnValue('text')
+    const rendered = await renderPieChart(
+      `
+        <mira-pie-chart [data]="data" [width]="220" [height]="220">
+          <mira-pie dataKey="kwh" [valueFormat]="format" />
+          <mira-pie dataKey="last" [valueFormat]="format" />
+          <mira-tooltip />
+        </mira-pie-chart>
+      `,
+      { data: [{ kwh: 1234.56789 }], format },
+    )
+
+    await pointAt(rendered, ...aroundPie(30, 80))
+
+    expect(contentOf(shownTooltip(rendered)).rows).toEqual(['kwh text'])
+    expect(format.calls.allArgs()).toEqual([[1234.56789]])
+  })
+
+  it('follows the valueFormat of a pie as it comes and goes', async () => {
+    const format = signal<typeof kwh | undefined>(undefined)
+    const rendered = await render(undefined, '[valueFormat]="format()"', {
+      format,
+    })
+
+    await pointAt(rendered, ...aroundPie(30, 80))
+
+    const seen = [contentOf(shownTooltip(rendered)).rows[1]]
+
+    for (const next of [kwh, undefined]) {
+      format.set(next)
+      await rendered.fixture.whenStable()
+      seen.push(contentOf(shownTooltip(rendered)).rows[1])
+    }
+
+    expect(seen).toEqual(['kwh 3,200', 'kwh 3200 kWh', 'kwh 3,200'])
   })
 
   it("marks each row in the datum's color", async () => {

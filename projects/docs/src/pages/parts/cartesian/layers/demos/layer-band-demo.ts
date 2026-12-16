@@ -47,7 +47,7 @@ import {
   `,
 })
 export class BandMark extends MiraChartLayer {
-  /** The label of the datum to mark, as the x axis shows it. */
+  /** The label of the datum to mark, as the tooltip's title has it. */
   readonly label = input.required<string>()
 
   // The datum's band, from the top of the plot to its bottom; null without

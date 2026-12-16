@@ -42,6 +42,18 @@ export abstract class MiraSeries extends MiraChartLayer {
   readonly name = input<string>()
 
   /**
+   * Writes the series' values as text in the tooltip: `(value) => string`.
+   * Unset, the axis that marks them does, by its `tickFormat`: the y axis of
+   * the series' side, or the chart's only one, while no series is measured on
+   * its own side; in a horizontal bar chart, the x axis. Where that has none,
+   * they're numbers in the app's locale, with three decimals at most, or below
+   * 1, three digits of their own. Give the series one where the chart has no
+   * such axis, or where its ticks are too coarse for a value: "4K" at a tick,
+   * but "3,980 kWh" in the tooltip.
+   */
+  readonly valueFormat = input<(value: number) => string>()
+
+  /**
    * The stack the series goes in. Series with the same `stackId`, measured
    * on the same side (`yAxis`), stack on each other, in the order they're
    * written, the first nearest zero, and their side's y axis fits the

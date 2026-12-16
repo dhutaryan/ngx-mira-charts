@@ -20,7 +20,7 @@ import {
 } from '@angular/core'
 
 import { MiraChartLayer, MiraLayerContent } from '../chart-layer'
-import { labelTicks } from '../utils/format'
+import { labelOf, labelTicks } from '../utils/format'
 import { optionalNumber } from '../utils/input'
 import { placeWithin } from '../utils/scale'
 import {
@@ -76,14 +76,14 @@ const CHARACTER_WIDTH = 0.6
  *
  * In a horizontal bar chart, it labels the data instead, as the x axis does on
  * categories: a tick at the middle of each datum's band, labelled with its
- * value under the `dataKey` of the left y axis, or else the right one's. On the
- * left, its line runs at zero, where the bars grow from, and its ticks and
- * labels stay beside the plot, clear of values below zero; on the right, its
- * line runs along the plot's right edge, by its ticks. It takes as much room as
- * its widest label, up to a third of the chart's width, or its `width`: a label
- * that doesn't fit is cut short with an ellipsis, and shows whole as the
- * pointer rests on it. Its `min`, `max`, `includeZero`, `tickCount` and
- * `tickFormat` count for nothing there.
+ * value under the `dataKey` of the left y axis, or else the right one's, as it
+ * is, or as `tickFormat` writes it. On the left, its line runs at zero, where
+ * the bars grow from, and its ticks and labels stay beside the plot, clear of
+ * values below zero; on the right, its line runs along the plot's right edge,
+ * by its ticks. It takes as much room as its widest label, up to a third of the
+ * chart's width, or its `width`: a label that doesn't fit is cut short with an
+ * ellipsis, and shows whole as the pointer rests on it. Its `min`, `max`,
+ * `includeZero` and `tickCount` count for nothing there.
  *
  * @example
  * ```html
@@ -223,12 +223,22 @@ export class MiraYAxis extends MiraChartLayer {
   })
 
   /**
-   * Writes each tick's value as its label: `(value) => string`. Unset, a
-   * number in the app's locale, with as many decimals as the ticks have:
-   * 2,000 but 0.5. In a horizontal bar chart, where the axis labels the
-   * data, it counts for nothing.
+   * Writes the axis' values as text: `(value) => string`, each tick's as its
+   * label, and in the tooltip, those of the series measured on it, unless a
+   * series has a `valueFormat` of its own. The ticks are round, but a series'
+   * value comes as it is in the data, 1234.5678 too: round it here. Unset, the
+   * ticks read as numbers in the app's locale, with as many decimals as they
+   * have: 2,000 but 0.5.
+   *
+   * In a horizontal bar chart, where the axis labels the data, it writes each
+   * datum's category instead: its value under the `dataKey` as it is in the
+   * data, a text or a `Date`, say, or without a `dataKey`, its index. A datum
+   * without a value there has an empty label. The axis with the `dataKey`
+   * writes the tooltip's title too. Unset, the categories read as they are.
    */
-  readonly tickFormat = input<(value: number) => string>()
+  // Whatever is under the dataKey: the app's own function says what it takes.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  readonly tickFormat = input<(value: any) => string>()
 
   /**
    * The room the axis takes beside the plot where it marks values, in px:
@@ -295,28 +305,27 @@ export class MiraYAxis extends MiraChartLayer {
   })
 
   // The ticks of its side's scale, labelled: the values, or in a horizontal
-  // chart, the data's labels. There, a label that doesn't fit beside the plot
-  // is cut short, and keeps its whole text, which the pointer shows on it.
+  // chart, the data's categories. There, a label that doesn't fit beside the
+  // plot is cut short, and keeps its whole text, which the pointer shows on it.
   protected readonly labelledTicks = computed(() => {
-    const scale = this.#scale()
-    const ticks = labelTicks(
-      scale,
-      this.chart.labels(),
-      this.tickFormat(),
-      this.#locale,
-    )
+    const { type, ticks } = this.#scale()
 
-    if (scale.type !== 'category') {
-      return ticks.map((tick) => ({ ...tick, whole: null }))
+    if (type === 'number') {
+      return labelTicks(ticks, this.tickFormat(), this.#locale).map((tick) => ({
+        ...tick,
+        whole: null,
+      }))
     }
 
+    const labels = this.#dataLabels()
     const room = this.labelRoom() - LABEL_OFFSET
     const measure = this.#textWidth()
 
     return ticks.map((tick) => {
-      const label = cutToWidth(tick.label, room, measure)
+      const whole = labels[tick.value]
+      const label = cutToWidth(whole, room, measure)
 
-      return { ...tick, label, whole: label === tick.label ? null : tick.label }
+      return { ...tick, label, whole: label === whole ? null : whole }
     })
   })
 
@@ -348,16 +357,19 @@ export class MiraYAxis extends MiraChartLayer {
     )
   })
 
-  // How wide the widest of the data's labels is, as the axis draws them:
-  // measured again only as the labels or the font change, not as the chart
-  // resizes.
-  readonly #widestLabel = computed(() => {
-    const measure = this.#textWidth()
+  // The labels of the data in a horizontal chart: the axis takes its room by
+  // them, and draws them.
+  readonly #dataLabels = computed(() => {
+    const format = this.tickFormat()
 
-    return this.chart
-      .labels()
-      .reduce((most, label) => Math.max(most, measure(label)), 0)
+    return this.chart.categories().map((category) => labelOf(category, format))
   })
+
+  // How wide the widest of them is: measured again only as the labels or the
+  // font change, not as the chart resizes.
+  readonly #widestLabel = computed(() =>
+    Math.max(0, ...this.#dataLabels().map(this.#textWidth())),
+  )
 
   // The y scale of its side.
   readonly #scale = computed(() =>

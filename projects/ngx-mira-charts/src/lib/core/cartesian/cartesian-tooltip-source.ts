@@ -34,10 +34,13 @@ export class CartesianTooltipSource implements TooltipSource {
 
       if (value === null) return []
 
+      const format =
+        series.valueFormat() ?? this.#chart.valueFormats()[series.yAxis()]
       const item: TooltipItem = {
         name: series.displayName(),
         dataKey: series.dataKey(),
         value,
+        formattedValue: format(value),
         color: series.color(),
       }
 

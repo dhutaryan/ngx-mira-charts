@@ -149,7 +149,7 @@ const MONTHS = [
           <mira-bar dataKey="usage" fill="#3b82f6" />
           <mira-line
             dataKey="price"
-            name="€ per kWh"
+            name="price per kWh"
             stroke="#db2777"
             [yAxis]="priceOnRight() ? 'right' : 'left'"
           />
@@ -209,7 +209,7 @@ const MONTHS = [
           />
           <mira-line
             dataKey="price"
-            name="€ per kWh"
+            name="price per kWh"
             stroke="#db2777"
             yAxis="right"
           />

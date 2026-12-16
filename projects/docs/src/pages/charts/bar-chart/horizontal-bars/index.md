@@ -14,7 +14,7 @@ Bars lie across where their labels are long, or where there are many of them. He
 
 ## Long labels
 
-The y axis takes as much room as its widest label, measured in its font, up to a third of the chart's width. A label longer than that is cut short with an ellipsis, and shows whole as the pointer rests on it, and in the tooltip's title. Given a `width`, the axis takes that room whatever its labels, and cuts short those that don't fit.
+The y axis takes as much room as its widest label, measured in its font, up to a third of the chart's width. A label longer than that is cut short with an ellipsis, and shows whole as the pointer rests on it, and in the tooltip's title. Given a `width`, the axis takes that room whatever its labels, and cuts short those that don't fit. To write the labels otherwise, such as a `Date` as "Jan", give the axis a [`tickFormat`](/parts/cartesian/axes#formats): the room follows what it writes.
 
 On the server, where nothing can measure the labels, the axis guesses their width from their characters, and measures them once the browser draws the chart.
 
@@ -49,6 +49,18 @@ The first datum goes at the top, as a list reads. To rank the bars, sort the dat
 ```
 
 {{ NgDocActions.demo("BarHorizontalTurnDemo") }}
+
+An axis' [`tickFormat`](/parts/cartesian/axes#formats) writes whatever the axis marks: the data one way round, the values the other. In a chart that turns, give both axes a function that tells the two apart, such as one that adds a unit to numbers alone:
+
+```ts
+protected readonly withUnit = (value: string | number) =>
+  typeof value === 'number' ? `${value.toLocaleString('en')} kWh` : value
+```
+
+```html
+<mira-x-axis dataKey="appliance" [tickFormat]="withUnit" />
+<mira-y-axis dataKey="appliance" [tickFormat]="withUnit" />
+```
 
 ## Bars only
 

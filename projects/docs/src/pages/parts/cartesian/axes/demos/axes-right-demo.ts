@@ -33,12 +33,12 @@ import {
       <mira-cartesian-grid strokeDasharray="3 3" />
       <mira-cursor />
       <mira-x-axis dataKey="month" />
-      <mira-y-axis />
+      <mira-y-axis [tickFormat]="kwh" />
       <mira-y-axis position="right" [tickFormat]="euros" />
       <mira-bar dataKey="usage" name="Usage" fill="#3b82f6" />
       <mira-line
         dataKey="price"
-        name="€ per kWh"
+        name="Price per kWh"
         stroke="#65a30d"
         yAxis="right"
       />
@@ -69,4 +69,7 @@ export class AxesRightDemo {
     { month: 'Nov', usage: 340, price: 0.32 },
     { month: 'Dec', usage: 390, price: 0.34 },
   ]
+
+  protected readonly kwh = (value: number): string =>
+    `${value.toLocaleString('en')} kWh`
 }

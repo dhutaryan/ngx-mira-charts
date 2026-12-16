@@ -12,8 +12,18 @@ import { MiraPie, MiraPieChart, MiraTooltip } from 'ngx-mira-charts'
       [height]="260"
       ariaLabel="What the home's energy went to, this year outside and the year before inside, kWh"
     >
-      <mira-pie dataKey="lastYear" name="Last year" outerRadius="55%" />
-      <mira-pie dataKey="kwh" name="This year" innerRadius="65%" />
+      <mira-pie
+        dataKey="lastYear"
+        name="Last year"
+        outerRadius="55%"
+        [valueFormat]="kwh"
+      />
+      <mira-pie
+        dataKey="kwh"
+        name="This year"
+        innerRadius="65%"
+        [valueFormat]="kwh"
+      />
       <mira-tooltip />
     </mira-pie-chart>
   `,
@@ -28,4 +38,7 @@ export class TooltipPieDemo {
     { use: 'Cooking', kwh: 600, lastYear: 650 },
     { use: 'Washing', kwh: 450, lastYear: 500 },
   ]
+
+  protected readonly kwh = (value: number): string =>
+    `${value.toLocaleString('en')} kWh`
 }

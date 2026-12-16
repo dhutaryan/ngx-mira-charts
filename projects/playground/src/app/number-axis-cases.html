@@ -26,9 +26,9 @@
       <mira-cursor />
       <mira-x-axis
         [type]="axisType()"
-        [dataKey]="byTime() ? 'time' : 'label'"
+        dataKey="time"
         [ticks]="readingTicks"
-        [tickFormat]="formatMonth"
+        [tickFormat]="byTime() ? formatMonth : formatDay"
         [labelFormat]="formatDay"
       />
       <mira-y-axis />
@@ -49,7 +49,7 @@
       <mira-cursor />
       <mira-x-axis
         [type]="axisType()"
-        [dataKey]="byTime() ? 'time' : 'label'"
+        dataKey="time"
         [ticks]="temperatureTicks"
         [tickFormat]="formatHour"
       />
@@ -78,9 +78,9 @@
       <mira-cursor />
       <mira-x-axis
         [type]="axisType()"
-        [dataKey]="byTime() ? 'time' : 'label'"
+        dataKey="time"
         [ticks]="yearTicks"
-        [tickFormat]="formatMonth"
+        [tickFormat]="byTime() ? formatMonth : formatDay"
         [labelFormat]="formatDay"
       />
       <mira-y-axis />

@@ -352,6 +352,34 @@ describe('MiraYAxis', () => {
     ])
   })
 
+  // A format of numbers would fail on the data's categories, along the x axis.
+  it("gives its tickFormat its values alone, not the x axis' categories", async () => {
+    const { svg } = await renderChart(
+      `
+        <mira-line-chart [data]="data" [width]="400" [height]="200">
+          <mira-x-axis dataKey="hour" />
+          <mira-y-axis [tickFormat]="fixed" />
+          <mira-line dataKey="solar" />
+        </mira-line-chart>
+      `,
+      {
+        data: [
+          { hour: '06', solar: 0 },
+          { hour: '12', solar: 2 },
+        ],
+        fixed: (value: number) => value.toFixed(1),
+      },
+    )
+
+    expect(axisOf(svg).ticks.map(({ label }) => label)).toEqual([
+      '0.0',
+      '0.5',
+      '1.0',
+      '1.5',
+      '2.0',
+    ])
+  })
+
   it("writes its values as numbers read in the app's locale", async () => {
     TestBed.configureTestingModule({
       providers: [{ provide: LOCALE_ID, useValue: 'de' }],
@@ -518,7 +546,13 @@ describe('MiraYAxis', () => {
             <mira-bar dataKey="usage" />
           </mira-bar-chart>
         `,
-        { rows, style, className, kwh: (value: number) => `${value} kWh` },
+        {
+          rows,
+          style,
+          className,
+          kwh: (value: number) => `${value} kWh`,
+          short: (appliance: string) => appliance.slice(0, 3),
+        },
       )
 
       return { ...rendered, data: rows }
@@ -559,7 +593,20 @@ describe('MiraYAxis', () => {
     }
 
     it('takes as much room as its widest label and its tick: the label starts at the margin', async () => {
-      const { chart, svg } = await renderAcross()
+      // The widest comes neither first nor last.
+      const { chart, svg } = await renderAcross(undefined, [
+        { appliance: 'Car', usage: 87 },
+        { appliance: 'Heat pump', usage: 43 },
+        { appliance: 'Fridge', usage: 60 },
+      ])
+
+      // None of them is cut short: the room is for the widest.
+      expect(axisOf(svg).ticks.map(({ label }) => label)).toEqual([
+        'Car',
+        'Heat pump',
+        'Fridge',
+      ])
+
       const widest = Math.max(...labelWidths(svg))
       // The label ends 9px left of the axis, 6 for the tick and 3 beside it.
       const start = chart.plot().left - 9 - widest
@@ -590,6 +637,36 @@ describe('MiraYAxis', () => {
 
       expect(rendered.chart.plot().left).toBeGreaterThan(before)
       expect(rendered.chart.plot().left - 9 - widest).toBeLessThan(11.5)
+    })
+
+    it('takes the room of its labels as its tickFormat writes them, and follows it as it changes', async () => {
+      const format = signal((appliance: string) => appliance.slice(0, 3))
+      const { chart, fixture, svg } = await renderChart(
+        `
+          <mira-bar-chart horizontal [data]="appliances" [width]="400" [height]="200">
+            <mira-y-axis dataKey="appliance" [tickFormat]="format()" />
+            <mira-bar dataKey="usage" />
+          </mira-bar-chart>
+        `,
+        { appliances, format },
+      )
+      // Where the widest label starts: at the chart's margin, 10px, or the
+      // part of a px the room is rounded up by after it.
+      const startOfWidest = (): number =>
+        chart.plot().left - 9 - Math.max(...labelWidths(svg))
+      const starts = [startOfWidest()]
+      const narrow = chart.plot().left
+
+      format.set((appliance) => `${appliance}, 2026`)
+      await fixture.whenStable()
+      starts.push(startOfWidest())
+
+      expect(chart.plot().left).toBeGreaterThan(narrow + 40)
+
+      for (const start of starts) {
+        expect(start).toBeGreaterThanOrEqual(9.5)
+        expect(start).toBeLessThan(11.5)
+      }
     })
 
     it('measures its labels in the font the page gives them', async () => {
@@ -861,15 +938,66 @@ describe('MiraYAxis', () => {
       expect(rendered.chart.animationProgress()).toBe(0)
     })
 
-    it('labels the data as they are, with or without a tickFormat', async () => {
+    it('labels the data as its tickFormat writes their categories', async () => {
       const { svg } = await renderAcross(
         '<mira-y-axis dataKey="usage" [tickFormat]="kwh" />',
       )
 
       expect(axisOf(svg).ticks.map(({ label }) => label)).toEqual([
-        '43',
-        '87',
-        '60',
+        '43 kWh',
+        '87 kWh',
+        '60 kWh',
+      ])
+    })
+
+    // The format would fail on a category that isn't there.
+    it('leaves the label of a datum without a category empty, with a tickFormat too', async () => {
+      const { svg } = await renderAcross(
+        '<mira-y-axis dataKey="appliance" [tickFormat]="short" />',
+        [{ appliance: 'Heat pump', usage: 43 }, { usage: 87 }],
+      )
+
+      expect(axisOf(svg).ticks.map(({ label }) => label)).toEqual(['Hea', ''])
+    })
+
+    // It measures what the format gives back, and a look-up can give nothing.
+    it('leaves a label empty where its tickFormat finds nothing to write', async () => {
+      const names: Record<string, string> = { hp: 'Heat pump' }
+      const { svg } = await renderChart(
+        `
+          <mira-bar-chart horizontal [data]="data" [width]="400" [height]="200">
+            <mira-y-axis dataKey="id" [tickFormat]="nameOf" />
+            <mira-bar dataKey="usage" />
+          </mira-bar-chart>
+        `,
+        {
+          data: [
+            { id: 'hp', usage: 43 },
+            { id: 'new', usage: 87 },
+          ],
+          nameOf: (id: string) => names[id],
+        },
+      )
+
+      expect(axisOf(svg).ticks.map(({ label }) => label)).toEqual([
+        'Heat pump',
+        '',
+      ])
+    })
+
+    it('labels the data on each side as the axis there writes them, or as they are', async () => {
+      const { svg } = await renderAcross(`
+        <mira-y-axis dataKey="appliance" [tickFormat]="short" />
+        <mira-y-axis position="right" />
+      `)
+
+      expect(
+        [0, 1].map((index) =>
+          axisOf(svg, index).ticks.map(({ label }) => label),
+        ),
+      ).toEqual([
+        ['Hea', 'Car', 'Fri'],
+        ['Heat pump', 'Car', 'Fridge'],
       ])
     })
 

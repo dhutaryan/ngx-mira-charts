@@ -11,7 +11,7 @@ import { MiraLegend, MiraPie, MiraPieChart, MiraTooltip } from 'ngx-mira-charts'
       nameKey="use"
       ariaLabel="What the home's energy went to over a year, kWh"
     >
-      <mira-pie dataKey="kwh" name="This year" />
+      <mira-pie dataKey="kwh" name="This year" [valueFormat]="kwh" />
       <mira-tooltip />
       <mira-legend />
     </mira-pie-chart>
@@ -26,4 +26,7 @@ export class PieChartDemo {
     { use: 'Cooking', kwh: 600 },
     { use: 'Washing', kwh: 450 },
   ]
+
+  protected readonly kwh = (value: number): string =>
+    `${value.toLocaleString('en')} kWh`
 }

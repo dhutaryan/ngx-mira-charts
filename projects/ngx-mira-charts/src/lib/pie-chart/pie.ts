@@ -147,6 +147,13 @@ export class MiraPie extends MiraChartLayer {
   readonly name = input<string>()
 
   /**
+   * Writes the pie's values as text in the tooltip: `(value) => string`.
+   * Unset, they're numbers in the app's locale, with three decimals at most,
+   * or below 1, three digits of their own.
+   */
+  readonly valueFormat = input<(value: number) => string>()
+
+  /**
    * How far the slices reach from the center: in px, as a number or as text
    * such as `"120"`, or as a share of the chart's `radius`, the largest that
    * fits, as text such as `"80%"`. All of it when unset or null, and a value

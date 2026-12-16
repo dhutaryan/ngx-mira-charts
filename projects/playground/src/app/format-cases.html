@@ -1,0 +1,250 @@
+<div class="format-cases">
+  <p>
+    Where a text in a chart takes its format from: an axis, a series, or a pie.
+    It's marked in the markup under each chart.
+  </p>
+
+  <p>
+    A format is a function of the app's own: the library calls it with each
+    value, and writes the text it gives back. The ones on this page:
+  </p>
+  <table>
+    <tr>
+      <th>format</th>
+      <th>in the component</th>
+      <th>a value</th>
+      <th>its text</th>
+    </tr>
+    <tr>
+      <td>euros</td>
+      <td>
+        <code ngNonBindable>
+          new Intl.NumberFormat('en', &#123; style: 'currency', currency: 'EUR'
+          &#125;).format
+        </code>
+      </td>
+      <td>0.33</td>
+      <td>{{ euros(0.33) }}</td>
+    </tr>
+    <tr>
+      <td>kwh</td>
+      <td>
+        <code ngNonBindable>
+          (value: number) =&gt; `$&#123;value.toLocaleString('en')&#125; kWh`
+        </code>
+      </td>
+      <td>3980</td>
+      <td>{{ kwh(3980) }}</td>
+    </tr>
+    <tr>
+      <td>compact</td>
+      <td>
+        <code ngNonBindable>
+          new Intl.NumberFormat('en', &#123; notation: 'compact' &#125;).format
+        </code>
+      </td>
+      <td>3980</td>
+      <td>{{ compact(3980) }}</td>
+    </tr>
+    <tr>
+      <td>month</td>
+      <td>
+        <code ngNonBindable>
+          new Intl.DateTimeFormat('en', &#123; month: 'short' &#125;).format
+        </code>
+      </td>
+      <td>a Date</td>
+      <td>{{ month(months[0].date) }}</td>
+    </tr>
+    <tr>
+      <td>monthAndYear</td>
+      <td>
+        <code ngNonBindable>
+          new Intl.DateTimeFormat('en', &#123; month: 'long', year: 'numeric'
+          &#125;).format
+        </code>
+      </td>
+      <td>a Date</td>
+      <td>{{ monthAndYear(months[0].date) }}</td>
+    </tr>
+  </table>
+
+  <h3>1. Two units on one chart</h3>
+  <p>
+    Each series is measured on an axis, so its row in the tooltip takes that
+    axis' format: there's nothing more to write.
+  </p>
+  <div class="charts">
+    <figure class="right marked-values">
+      <figcaption>each row by its axis' format</figcaption>
+      <mira-bar-chart [data]="months" [height]="220" [appOpenAt]="[0.3, 0.2]">
+        <mira-cartesian-grid strokeDasharray="3 3" [vertical]="false" />
+        <mira-x-axis dataKey="month" />
+        <mira-y-axis [tickFormat]="kwh" />
+        <mira-y-axis position="right" [tickFormat]="euros" />
+        <mira-bar dataKey="usage" fill="#3b82f6" />
+        <mira-line dataKey="price" stroke="#65a30d" yAxis="right" />
+        <mira-tooltip />
+      </mira-bar-chart>
+      <pre>
+&lt;mira-y-axis <mark>[tickFormat]="kwh"</mark> /&gt;
+&lt;mira-y-axis position="right" <mark>[tickFormat]="euros"</mark> /&gt;
+&lt;mira-bar dataKey="usage" /&gt;
+&lt;mira-line dataKey="price" yAxis="right" /&gt;</pre>
+    </figure>
+  </div>
+
+  <h3>2. An axis with short labels</h3>
+  <p>
+    The axis says 4K, enough at a tick, and the tooltip then says 4K for 3,980
+    as well. A series can have a format of its own, valueFormat, which goes
+    before the axis'.
+  </p>
+  <div class="charts">
+    <figure class="wrong marked-values">
+      <figcaption>by the axis' format</figcaption>
+      <mira-bar-chart [data]="years" [height]="220" [appOpenAt]="[0.45, 0.2]">
+        <mira-cartesian-grid strokeDasharray="3 3" [vertical]="false" />
+        <mira-x-axis dataKey="year" />
+        <mira-y-axis [tickFormat]="compact" />
+        <mira-bar dataKey="usage" fill="#3b82f6" />
+        <mira-tooltip />
+      </mira-bar-chart>
+      <pre>
+&lt;mira-y-axis <mark>[tickFormat]="compact"</mark> /&gt;
+&lt;mira-bar dataKey="usage" /&gt;</pre>
+    </figure>
+    <figure class="right marked-values">
+      <figcaption>by the series' own</figcaption>
+      <mira-bar-chart [data]="years" [height]="220" [appOpenAt]="[0.45, 0.2]">
+        <mira-cartesian-grid strokeDasharray="3 3" [vertical]="false" />
+        <mira-x-axis dataKey="year" />
+        <mira-y-axis [tickFormat]="compact" />
+        <mira-bar dataKey="usage" fill="#3b82f6" [valueFormat]="kwh" />
+        <mira-tooltip />
+      </mira-bar-chart>
+      <pre>
+&lt;mira-y-axis [tickFormat]="compact" /&gt;
+&lt;mira-bar dataKey="usage" <mark>[valueFormat]="kwh"</mark> /&gt;</pre>
+    </figure>
+  </div>
+
+  <h3>3. No y axis</h3>
+  <p>
+    A small chart often goes without axes: there's none to take the format from.
+    The series has its own.
+  </p>
+  <div class="charts">
+    <figure class="right marked-values">
+      <figcaption>by the series' own</figcaption>
+      <mira-line-chart [data]="months" [height]="120" [appOpenAt]="[0.2, 0.2]">
+        <mira-x-axis dataKey="month" />
+        <mira-line dataKey="price" stroke="#65a30d" [valueFormat]="euros" />
+        <mira-tooltip />
+      </mira-line-chart>
+      <pre>
+&lt;mira-line dataKey="price" <mark>[valueFormat]="euros"</mark> /&gt;</pre>
+    </figure>
+  </div>
+
+  <h3>4. A pie</h3>
+  <p>A pie has no axes at all, so it takes a valueFormat too.</p>
+  <div class="charts">
+    <figure class="right marked-values">
+      <figcaption>by the pie's own</figcaption>
+      <mira-pie-chart
+        [data]="uses"
+        nameKey="use"
+        [height]="200"
+        [appOpenAt]="[0.6, 0.4]"
+      >
+        <mira-pie dataKey="energy" [valueFormat]="kwh" />
+        <mira-tooltip />
+      </mira-pie-chart>
+      <pre>
+&lt;mira-pie dataKey="energy" <mark>[valueFormat]="kwh"</mark> /&gt;</pre>
+    </figure>
+  </div>
+
+  <h3>5. Dates under the bars</h3>
+  <p>
+    The x axis writes the dates with tickFormat under the bars, and with
+    labelFormat in the tooltip's title. Without a labelFormat, the title takes
+    the tickFormat too. In horizontal bars, the y axis labels the data, with a
+    tickFormat of its own.
+  </p>
+  <div class="charts">
+    <figure class="right marked-x marked-title">
+      <figcaption>by both formats of the x axis</figcaption>
+      <mira-bar-chart [data]="months" [height]="220" [appOpenAt]="[0.3, 0.2]">
+        <mira-cartesian-grid strokeDasharray="3 3" [vertical]="false" />
+        <mira-x-axis
+          dataKey="date"
+          [tickFormat]="month"
+          [labelFormat]="monthAndYear"
+        />
+        <mira-y-axis />
+        <mira-bar dataKey="usage" fill="#3b82f6" />
+        <mira-tooltip />
+      </mira-bar-chart>
+      <pre>
+&lt;mira-x-axis
+  dataKey="date"
+  <mark>[tickFormat]="month"</mark>
+  <mark>[labelFormat]="monthAndYear"</mark>
+/&gt;</pre>
+    </figure>
+    <figure class="right marked-x marked-title">
+      <figcaption>by the x axis' tickFormat alone</figcaption>
+      <mira-bar-chart [data]="months" [height]="220" [appOpenAt]="[0.3, 0.2]">
+        <mira-cartesian-grid strokeDasharray="3 3" [vertical]="false" />
+        <mira-x-axis dataKey="date" [tickFormat]="month" />
+        <mira-y-axis />
+        <mira-bar dataKey="usage" fill="#3b82f6" />
+        <mira-tooltip />
+      </mira-bar-chart>
+      <pre>
+&lt;mira-x-axis dataKey="date" <mark>[tickFormat]="month"</mark> /&gt;</pre>
+    </figure>
+    <figure class="right marked-y marked-title">
+      <figcaption>by the y axis' tickFormat, in horizontal bars</figcaption>
+      <mira-bar-chart
+        horizontal
+        [data]="months"
+        [height]="220"
+        [appOpenAt]="[0.3, 0.1]"
+      >
+        <mira-cartesian-grid strokeDasharray="3 3" [horizontal]="false" />
+        <mira-x-axis />
+        <mira-y-axis dataKey="date" [tickFormat]="month" />
+        <mira-bar dataKey="usage" fill="#3b82f6" />
+        <mira-tooltip />
+      </mira-bar-chart>
+      <pre>
+&lt;mira-y-axis dataKey="date" <mark>[tickFormat]="month"</mark> /&gt;</pre>
+    </figure>
+  </div>
+
+  <h3>6. A box of your own, for every chart of the app</h3>
+  <p>
+    Written once for every chart, a template can't know the unit of each. It
+    gets the text of each value along with the number, as the tooltip's own box
+    writes it.
+  </p>
+  <div class="charts">
+    <figure class="right marked-values">
+      <figcaption>the text of each value</figcaption>
+      <mira-bar-chart [data]="months" [height]="220" [appOpenAt]="[0.3, 0.2]">
+        <mira-cartesian-grid strokeDasharray="3 3" [vertical]="false" />
+        <mira-x-axis dataKey="month" />
+        <mira-y-axis [tickFormat]="kwh" />
+        <mira-y-axis position="right" [tickFormat]="euros" />
+        <mira-bar dataKey="usage" fill="#3b82f6" />
+        <mira-line dataKey="price" stroke="#65a30d" yAxis="right" />
+        <app-card-tooltip />
+      </mira-bar-chart>
+      <pre ngNonBindable>
+&lt;b&gt;&#123;&#123; <mark>item.formattedValue</mark> &#125;&#125;&lt;/b&gt;</pre>
+    </figure>
+  </div>
+</div>

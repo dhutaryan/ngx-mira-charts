@@ -355,6 +355,52 @@ describe('MiraTooltip', () => {
     expect(contentOf(shownTooltip(rendered)).rows[0].value).toBe('0')
   })
 
+  for (const [formats, title] of [
+    ['[tickFormat]="short"', 'Jan'],
+    ['[tickFormat]="short" [labelFormat]="full"', 'January'],
+  ]) {
+    it(`titles its box with the datum's category as the x axis writes it, with ${formats}`, async () => {
+      const rendered = await renderChart(
+        `
+          <mira-bar-chart [data]="data" [width]="400" [height]="200">
+            <mira-x-axis dataKey="month" ${formats} />
+            <mira-bar dataKey="solar" />
+            <mira-tooltip />
+          </mira-bar-chart>
+        `,
+        {
+          data: [{ month: 0, solar: 3 }],
+          short: (month: number) => ['Jan', 'Feb'][month],
+          full: (month: number) => ['January', 'February'][month],
+        },
+      )
+
+      await pointAt(rendered, 195, 100)
+
+      expect(contentOf(shownTooltip(rendered)).label).toBe(title)
+    })
+  }
+
+  it('titles its box as the y axis writes the category in a horizontal bar chart', async () => {
+    const rendered = await renderChart(
+      `
+        <mira-bar-chart horizontal [data]="data" [width]="400" [height]="200">
+          <mira-y-axis dataKey="month" [tickFormat]="short" />
+          <mira-bar dataKey="solar" />
+          <mira-tooltip />
+        </mira-bar-chart>
+      `,
+      {
+        data: [{ month: 'January', solar: 3 }],
+        short: (month: string) => month.slice(0, 3),
+      },
+    )
+
+    await pointAt(rendered, 195, 100)
+
+    expect(contentOf(shownTooltip(rendered)).label).toBe('Jan')
+  })
+
   it("titles its box, on a number axis, with the x axis' format of the datum's value", async () => {
     const rendered = await renderChart(
       `
@@ -429,6 +475,176 @@ describe('MiraTooltip', () => {
     ).toEqual(['1.234,568', '0,5'])
   })
 
+  describe('the text of its values', () => {
+    const data = [
+      { day: 1, usage: 380, price: 0.34 },
+      { day: 2, usage: 340, price: 0.3 },
+    ]
+    const kwh = (value: number): string => `${value} kWh`
+    const euros = (value: number): string => `€${value.toFixed(2)}`
+    const bars = (value: number): string => '|'.repeat(value / 100)
+
+    // Renders a chart of the data with `content`, 400 by 200, and points at its
+    // first datum: a line chart, unless `kind` says otherwise, with
+    // `attributes`. The host carries `fields` besides the formats.
+    async function renderAt(
+      content: string,
+      { kind = 'line', attributes = '', fields = {} } = {},
+    ): Promise<RenderedChart> {
+      const rendered = await renderChart(
+        `
+          <mira-${kind}-chart ${attributes} [data]="data" [width]="400" [height]="200">
+            ${content}
+            <mira-tooltip />
+          </mira-${kind}-chart>
+        `,
+        { data, kwh, euros, bars, ...fields },
+      )
+
+      await pointAt(rendered, 90, 50)
+
+      return rendered
+    }
+
+    function valuesOf(rendered: RenderedChart): string[] {
+      return contentOf(shownTooltip(rendered)).rows.map(({ value }) => value)
+    }
+
+    it("is written by the tickFormat of the y axis on each series' side, not by the x axis'", async () => {
+      const rendered = await renderAt(`
+        <mira-x-axis type="number" dataKey="day" [tickFormat]="bars" />
+        <mira-y-axis [tickFormat]="kwh" />
+        <mira-y-axis position="right" [tickFormat]="euros" />
+        <mira-line dataKey="price" yAxis="right" />
+        <mira-line dataKey="usage" />
+      `)
+
+      expect(valuesOf(rendered)).toEqual(['€0.34', '380 kWh'])
+    })
+
+    for (const kind of ['line', 'area', 'bar'] as const) {
+      it(`is written by the valueFormat of a series that has one, before its axis, in a ${kind} chart`, async () => {
+        const rendered = await renderAt(
+          `
+            <mira-y-axis [tickFormat]="kwh" />
+            <mira-${kind} dataKey="usage" [valueFormat]="bars" />
+            <mira-${kind} dataKey="usage" />
+          `,
+          { kind },
+        )
+
+        expect(valuesOf(rendered)).toEqual(['|||', '380 kWh'])
+      })
+    }
+
+    it('is written by the valueFormat of a series in a chart without a y axis', async () => {
+      const rendered = await renderAt(`
+        <mira-line dataKey="price" [valueFormat]="euros" />
+        <mira-line dataKey="price" />
+      `)
+
+      expect(valuesOf(rendered)).toEqual(['€0.34', '0.34'])
+    })
+
+    for (const [axis, series] of [
+      ['left', 'right'],
+      ['right', 'left'],
+    ]) {
+      it(`is written by a lone axis on the ${axis} for the series on the ${series}, which it marks`, async () => {
+        const rendered = await renderAt(`
+          <mira-y-axis position="${axis}" [tickFormat]="kwh" />
+          <mira-line dataKey="usage" yAxis="${series}" />
+        `)
+
+        expect(valuesOf(rendered)).toEqual(['380 kWh'])
+      })
+
+      it(`is a number on the ${series} with an axis on the ${axis} alone, while series are measured on both`, async () => {
+        const rendered = await renderAt(`
+          <mira-y-axis position="${axis}" [tickFormat]="kwh" />
+          <mira-line dataKey="usage" yAxis="${axis}" />
+          <mira-line dataKey="price" yAxis="${series}" />
+        `)
+
+        expect(valuesOf(rendered)).toEqual(['380 kWh', '0.34'])
+      })
+    }
+
+    // The axis' ticks are 100 apart, without decimals: the value keeps its own.
+    it("is a number where its own side's axis has no tickFormat, with its own decimals, whatever the other axis'", async () => {
+      const rendered = await renderAt(
+        `
+          <mira-y-axis />
+          <mira-y-axis position="right" [tickFormat]="kwh" />
+          <mira-line dataKey="usage" />
+        `,
+        { fields: { data: [{ usage: 380.125 }] } },
+      )
+
+      expect(valuesOf(rendered)).toEqual(['380.125'])
+    })
+
+    it('is written by the tickFormat of the x axis in a horizontal bar chart, which marks the values there', async () => {
+      const rendered = await renderAt(
+        `
+          <mira-x-axis [tickFormat]="kwh" [labelFormat]="bars" />
+          <mira-y-axis [tickFormat]="euros" />
+          <mira-bar dataKey="usage" />
+          <mira-bar dataKey="price" [valueFormat]="euros" />
+        `,
+        { kind: 'bar', attributes: 'horizontal' },
+      )
+
+      expect(valuesOf(rendered)).toEqual(['380 kWh', '€0.34'])
+    })
+
+    it('takes the value as it is in the data, and nothing else, nor anything for a series without one', async () => {
+      const format = jasmine.createSpy('format').and.returnValue('text')
+      const rendered = await renderAt(
+        `
+          <mira-line dataKey="kwh" [valueFormat]="format" />
+          <mira-line dataKey="wind" [valueFormat]="format" />
+        `,
+        { fields: { data: [{ kwh: 1234.56789 }], format } },
+      )
+
+      expect(valuesOf(rendered)).toEqual(['text'])
+      expect(format.calls.allArgs()).toEqual([[1234.56789]])
+    })
+
+    it('follows the formats as they change, come and go', async () => {
+      const own = signal<((value: number) => string) | undefined>(undefined)
+      const axis = signal<((value: number) => string) | undefined>(kwh)
+      const rendered = await renderAt(
+        `
+          <mira-y-axis [tickFormat]="axis()" />
+          <mira-line dataKey="usage" [valueFormat]="own()" />
+        `,
+        { fields: { own, axis } },
+      )
+      const seen = [valuesOf(rendered)]
+
+      for (const change of [
+        () => own.set(bars),
+        () => own.set(undefined),
+        () => axis.set(euros),
+        () => axis.set(undefined),
+      ]) {
+        change()
+        await rendered.fixture.whenStable()
+        seen.push(valuesOf(rendered))
+      }
+
+      expect(seen).toEqual([
+        ['380 kWh'],
+        ['|||'],
+        ['380 kWh'],
+        ['€380.00'],
+        ['380'],
+      ])
+    })
+  })
+
   it('shows a template of your own in place of its box, with the items, the label, the datum and its index', async () => {
     const rendered = await render(`
       <mira-x-axis dataKey="hour" [height]="0" />
@@ -457,15 +673,28 @@ describe('MiraTooltip', () => {
     )
   })
 
-  it('gives a template of your own the items as they are, values as numbers, and nothing more', async () => {
+  it('gives a template of your own the items as they are, each value as a number and as its text, and nothing more', async () => {
     let items: unknown = null
-    const rendered = await renderBox('{{ keep(items) }}', {
-      keep: (given: unknown): string => {
-        items = given
+    const rendered = await renderChart(
+      `
+        <mira-line-chart [data]="data" [width]="400" [height]="200">
+          <mira-line dataKey="solar" />
+          <mira-line dataKey="usage" [valueFormat]="kw" />
+          <mira-tooltip>
+            <ng-template miraTooltipContent let-items>{{ keep(items) }}</ng-template>
+          </mira-tooltip>
+        </mira-line-chart>
+      `,
+      {
+        data: day,
+        kw: (value: number) => `${value} kW`,
+        keep: (given: unknown): string => {
+          items = given
 
-        return ''
+          return ''
+        },
       },
-    })
+    )
 
     await pointAt(rendered, 200, 50)
 
@@ -474,12 +703,14 @@ describe('MiraTooltip', () => {
         name: 'solar',
         dataKey: 'solar',
         value: 87,
+        formattedValue: '87',
         color: 'var(--_mira-palette-color-1)',
       },
       {
         name: 'usage',
         dataKey: 'usage',
         value: 40,
+        formattedValue: '40 kW',
         color: 'var(--_mira-palette-color-2)',
       },
     ])

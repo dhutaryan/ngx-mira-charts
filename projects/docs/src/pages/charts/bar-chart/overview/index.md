@@ -4,6 +4,8 @@ The demos on these pages follow a year at a home with solar panels, in kWh. Here
 
 {{ NgDocActions.demo("BarChartDemo") }}
 
+The x axis labels the bars with what's under its `dataKey`. For a `Date`, give it a [format](/parts/cartesian/axes#formats): "Jan" under the bars, "January 2025" in the tooltip.
+
 Keep zero on the y axis under bars: where it's [left out](/parts/cartesian/axes#without-zero), they start at the edge of the plot, and their lengths don't compare.
 
 ## Values below zero

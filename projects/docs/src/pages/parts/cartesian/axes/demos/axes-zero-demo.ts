@@ -38,7 +38,7 @@ import {
       <mira-bar dataKey="balance" name="Balance" fill="#db2777" />
       <mira-line
         dataKey="price"
-        name="€ per kWh"
+        name="Price per kWh"
         stroke="#65a30d"
         yAxis="right"
       />

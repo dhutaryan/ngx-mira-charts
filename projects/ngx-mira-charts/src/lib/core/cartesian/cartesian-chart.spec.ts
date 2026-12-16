@@ -808,6 +808,21 @@ describe('MiraCartesianChart', () => {
         ).toEqual({ left: [0, 500], right: [0.2, 0.4] })
       })
 
+      it('keeps zero on the right while a lone left axis leaves it out, with series measured on both', async () => {
+        expect(
+          await domainsOf('<mira-y-axis [includeZero]="false" />', both),
+        ).toEqual({ left: [380, 410], right: [0, 0.35] })
+      })
+
+      it('keeps zero on the left while a lone right axis leaves it out, with series measured on both', async () => {
+        expect(
+          await domainsOf(
+            '<mira-y-axis position="right" [includeZero]="false" />',
+            both,
+          ),
+        ).toEqual({ left: [0, 500], right: [0.24, 0.31] })
+      })
+
       it('repeats the left side on the right with no series there, and one end given', async () => {
         expect(
           await domainsOf(
@@ -1016,6 +1031,22 @@ describe('MiraCartesianChart', () => {
 
     it("takes the left y axis' tickCount on the right too, without a right axis", async () => {
       const { chart } = await render({ tickCount: 2 })
+
+      expect(tickValues(chart.yScale().ticks)).toEqual([0, 200, 400, 600])
+      expect(tickValues(chart.rightYScale().ticks)).toEqual([0, 0.2, 0.4])
+    })
+
+    it("takes the right y axis' tickCount on the left too, without a left axis", async () => {
+      const { chart } = await renderChart(
+        `
+          <mira-line-chart [data]="data" [width]="400" [height]="200">
+            <mira-y-axis position="right" [tickCount]="2" />
+            <mira-line dataKey="usage" />
+            <mira-line dataKey="price" yAxis="right" />
+          </mira-line-chart>
+        `,
+        { data: months },
+      )
 
       expect(tickValues(chart.yScale().ticks)).toEqual([0, 200, 400, 600])
       expect(tickValues(chart.rightYScale().ticks)).toEqual([0, 0.2, 0.4])
@@ -1749,6 +1780,43 @@ describe('MiraCartesianChart', () => {
       )
 
       expect(chart.labels()).toEqual(['2024', '0', '', ''])
+    })
+
+    it("are the values as the x axis' tickFormat writes them, and nothing as nothing", async () => {
+      const { chart } = await renderChart(
+        `
+          <mira-line-chart [data]="data">
+            <mira-x-axis dataKey="date" [tickFormat]="dayOf" />
+          </mira-line-chart>
+        `,
+        {
+          data: [{ date: new Date(2026, 0, 5) }, { date: null }, {}],
+          dayOf: (date: Date) => `day ${date.getDate()}`,
+        },
+      )
+
+      expect(chart.labels()).toEqual(['day 5', '', ''])
+    })
+
+    it("are the values as the x axis' labelFormat writes them, before its tickFormat", async () => {
+      const { chart } = await renderChart(
+        `
+          <mira-line-chart [data]="day">
+            <mira-x-axis
+              dataKey="hour"
+              [tickFormat]="hourOf"
+              [labelFormat]="minuteOf"
+            />
+          </mira-line-chart>
+        `,
+        {
+          day,
+          hourOf: (hour: string) => `${hour} h`,
+          minuteOf: (hour: string) => `${hour}:00`,
+        },
+      )
+
+      expect(chart.labels()).toEqual(['06:00', '12:00', '18:00'])
     })
 
     it("are, on a number axis, the values as numbers in the app's locale, as the tooltip writes values", async () => {

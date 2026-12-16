@@ -5,6 +5,7 @@ import type { ChartDatum, ChartSize, PlotArea } from '../types'
 import type { Point } from '../utils/path'
 import type { AxisScale } from '../utils/scale'
 import type { Span } from '../utils/stack'
+import type { YAxisPosition } from './y-axis'
 
 /** The datum under the pointer, and where it is. */
 export type ActiveDatum = {
@@ -273,14 +274,35 @@ export abstract class MiraCartesianContext {
 
   /**
    * The label of each datum, in the order of the data: its value under the x
-   * axis' `dataKey`, as text, or empty where it has none. Without an x axis
-   * or its `dataKey`, the datum's index: "0", "1"… On a number axis, its
-   * value as the axis' `labelFormat`, or else its `tickFormat`, writes it, or
-   * as a number in the app's locale. In a horizontal bar chart, its value
-   * under the `dataKey` of the y axis instead, the left one's, or else the
-   * right one's.
+   * axis' `dataKey`, or without one, its index, as the axis' `labelFormat`
+   * writes it, or else its `tickFormat`. Without either, the value as it is,
+   * "0", "1"… for the indexes, and on a number axis, a number in the app's
+   * locale. Empty where the datum has no value there. In a horizontal bar
+   * chart, its value under the `dataKey` of the y axis instead, the left
+   * one's, or else the right one's, as that axis' `tickFormat` writes it.
    */
   abstract readonly labels: Signal<readonly string[]>
+
+  /**
+   * The category of each datum, in the order of the data: what `labels` write,
+   * as it is in the data, and the index without a `dataKey`. Each axis that
+   * marks them writes them at its ticks. It means nothing on a number axis.
+   *
+   * @internal
+   */
+  abstract readonly categories: Signal<readonly unknown[]>
+
+  /**
+   * What writes the values measured on each side as text, for a series without
+   * a `valueFormat` of its own: the `tickFormat` of the axis that marks them,
+   * or where that has none, numbers in the app's locale. In a horizontal bar
+   * chart, the x axis marks them.
+   *
+   * @internal
+   */
+  abstract readonly valueFormats: Signal<
+    Readonly<Record<YAxisPosition, (value: number) => string>>
+  >
 
   /**
    * The width of each datum's band, centered on its x; in a horizontal bar

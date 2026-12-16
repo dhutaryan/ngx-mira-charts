@@ -4,7 +4,6 @@ import {
   Component,
   Directive,
   type ElementRef,
-  LOCALE_ID,
   TemplateRef,
   afterRenderEffect,
   computed,
@@ -18,7 +17,6 @@ import { TooltipSource } from './tooltip-source'
 import type { ChartDatum } from './types'
 import { clamp } from './utils/clamp'
 import type { Extent } from './utils/extent'
-import { valueFormat } from './utils/format'
 import { type Size, sameSize } from './utils/size'
 
 // The room between the box and the datum beside it, and between the box and
@@ -39,6 +37,12 @@ export type TooltipItem = {
   readonly dataKey: string
   /** The value, as it is in the data. */
   readonly value: number
+  /**
+   * The value as text, as the tooltip's own box writes it: by the
+   * `valueFormat` of the series or the pie, or else by the `tickFormat` of the
+   * series' axis, or else as a number in the app's locale.
+   */
+  readonly formattedValue: string
   /**
    * The series' color, or in a pie chart the datum's: its own, or a `var()`
    * of the palette's custom properties, so use it in CSS, as the tooltip's
@@ -88,7 +92,7 @@ export type TooltipContext = {
  *     <div class="my-tooltip">
  *       <b>{{ label }}</b>
  *       <ul>@for (item of items; track item.dataKey) {
- *         <li>{{ item.name }}: {{ item.value }} kW</li>
+ *         <li>{{ item.name }}: {{ item.formattedValue }}</li>
  *       }</ul>
  *     </div>
  *   </ng-template>
@@ -116,9 +120,14 @@ export class MiraTooltipContent {
  * the order the series are written. In a pie chart, the name of the slice
  * under the pointer, then a row for each pie with a slice for it, in the
  * order the pies are written. A row has its color, the series' or the
- * datum's, its name and the value, as a number in the app's locale
- * (`LOCALE_ID`), with three decimals at most, or three digits of its own below
- * 1: 0.0004 rather than 0. Where there's no value, the tooltip doesn't show.
+ * datum's, its name and the value. Where there's no value, the tooltip doesn't
+ * show.
+ *
+ * The `valueFormat` of the series, or of the pie, writes the value. Without
+ * one, a series' value takes the `tickFormat` of the axis it's measured on, so
+ * a unit given to the axis is in the tooltip too. Without either, it's a number
+ * in the app's locale (`LOCALE_ID`), with three decimals at most, or three
+ * digits of its own below 1: 0.0004 rather than 0.
  *
  * The box goes past the datum, or past the edge of its band in a chart with
  * bands: on its right where it fits, else on its left. It follows the pointer
@@ -183,12 +192,14 @@ export class MiraTooltipContent {
           <div class="mira-tooltip">
             <div class="mira-tooltip-label">{{ context.label }}</div>
             @for (row of rows(); track row.key) {
+              @let item = row.item;
+
               <span
                 class="mira-tooltip-swatch"
-                [style.background]="row.color"
+                [style.background]="item.color"
               ></span>
-              <span>{{ row.name }}</span>
-              <span class="mira-tooltip-value">{{ row.value }}</span>
+              <span>{{ item.name }}</span>
+              <span class="mira-tooltip-value">{{ item.formattedValue }}</span>
             }
           </div>
         }
@@ -265,16 +276,9 @@ export class MiraTooltip {
     return { $implicit: rows.map(({ item }) => item), label, datum, index }
   })
 
-  // The rows of the tooltip's own box: the items, with their values as text,
-  // each with its key, so a row stays with its series, or its pie, as others
-  // come and go.
-  protected readonly rows = computed(() =>
-    (this.#source.content()?.rows ?? []).map(({ key, item }) => ({
-      ...item,
-      key,
-      value: this.#format(item.value),
-    })),
-  )
+  // The rows of the tooltip's own box: the items, each with its key, so a row
+  // stays with its series, or its pie, as others come and go.
+  protected readonly rows = computed(() => this.#source.content()?.rows ?? [])
 
   // A template of your own for the box, if there's one.
   protected readonly template = contentChild(MiraTooltipContent, {
@@ -314,10 +318,6 @@ export class MiraTooltip {
 
   // The box's size, as the browser last laid it out.
   readonly #size = signal<Size>({ width: 0, height: 0 }, { equal: sameSize })
-
-  // At most three decimals, or, below 1, three digits of the value's own:
-  // 0.0004 rather than 0.
-  readonly #format = valueFormat(inject(LOCALE_ID))
 
   /** @internal */
   constructor() {

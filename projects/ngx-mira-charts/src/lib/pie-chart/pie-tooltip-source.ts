@@ -1,10 +1,11 @@
-import { Injectable, computed, inject } from '@angular/core'
+import { Injectable, LOCALE_ID, computed, inject } from '@angular/core'
 
 import type {
   TooltipAnchor,
   TooltipDatum,
   TooltipSource,
 } from '../core/tooltip-source'
+import { numberFormat } from '../core/utils/format'
 import { onCircle } from '../core/utils/pie'
 import { MOVED_OUT } from './pie'
 import { MiraPieContext } from './pie-context'
@@ -34,10 +35,12 @@ export class PieTooltipSource implements TooltipSource {
 
       if (value === null) return []
 
+      const format = pie.valueFormat() ?? this.#numberFormat
       const item = {
         name: pie.displayName(),
         dataKey: pie.dataKey(),
         value,
+        formattedValue: format(value),
         color,
       }
 
@@ -83,4 +86,8 @@ export class PieTooltipSource implements TooltipSource {
   readonly bounds = computed(() => this.#chart.plot())
 
   readonly #chart = inject(MiraPieContext)
+
+  // A value as text where its pie has no format of its own: a number in the
+  // app's locale.
+  readonly #numberFormat = numberFormat(inject(LOCALE_ID))
 }

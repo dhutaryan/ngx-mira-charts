@@ -11,7 +11,7 @@ import {
 
 import { MiraChartLayer, MiraLayerContent } from '../chart-layer'
 import { holdsZero } from '../utils/extent'
-import { labelTicks } from '../utils/format'
+import { labelOf, labelTicks } from '../utils/format'
 import { type NumberOrDate, optionalNumberOrTime } from '../utils/input'
 import { type AxisScale, placeWithin } from '../utils/scale'
 import {
@@ -24,11 +24,12 @@ import {
 
 /**
  * The axis under the plot. On categories, as by default, a tick per datum,
- * labelled with the datum's value under `dataKey`. With `type="number"`, each
- * datum at its value under `dataKey` along a straight scale, from the lowest to
- * the highest, or from `min` to `max`, with ticks at round values or at the
- * `ticks` given, read as numbers in the app's locale (`LOCALE_ID`), or as
- * `tickFormat` writes them. A chart takes one x axis: a second one throws.
+ * labelled with the datum's value under `dataKey`, as it is, or as
+ * `tickFormat` writes it. With `type="number"`, each datum at its value under
+ * `dataKey` along a straight scale, from the lowest to the highest, or from
+ * `min` to `max`, with ticks at round values or at the `ticks` given, read as
+ * numbers in the app's locale (`LOCALE_ID`), or as `tickFormat` writes them. A
+ * chart takes one x axis: a second one throws.
  *
  * Its line runs at zero, where values rise and fall from: the left side's, or
  * the right side's where zero is on that side alone, and where it's on neither,
@@ -158,24 +159,35 @@ export class MiraXAxis extends MiraChartLayer {
   })
 
   /**
-   * On a number axis, writes a value as text: `(value) => string`, a date's
-   * time in ms too, as `Intl.DateTimeFormat`'s `format` takes it. It labels
-   * the ticks, and each datum unless `labelFormat` does. Unset, a number in
-   * the app's locale: at a tick, with as many decimals as the ticks have; at
-   * a datum, with three at most, or below 1, three digits of its own. In a
-   * horizontal bar chart, it labels the ticks of the values.
+   * Writes a value along the axis as text: `(value) => string`. It labels the
+   * ticks, and each datum unless `labelFormat` does. On categories, it takes
+   * each datum's value under `dataKey` as it is in the data, a text or a
+   * `Date`, say, or without a `dataKey`, its index; a datum without a value
+   * there has an empty label. On a number axis, it takes a number, a date's
+   * time in ms too. `Intl.DateTimeFormat`'s `format` takes a `Date` and a time
+   * alike.
+   *
+   * Unset, categories read as they are, and numbers in the app's locale: at a
+   * tick, with as many decimals as the ticks have; at a datum, with three at
+   * most, or below 1, three digits of its own. In a horizontal bar chart, it
+   * writes the values instead, as a y axis' does: at the ticks, and in the
+   * tooltip, unless a series has a `valueFormat` of its own.
    */
-  readonly tickFormat = input<(value: number) => string>()
+  // Whatever is under the dataKey: the app's own function says what it takes.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  readonly tickFormat = input<(value: any) => string>()
 
   /**
-   * On a number axis, writes each datum's value as its label:
-   * `(value) => string`. The labels title the tooltip, and parts of your own
-   * read them from the chart's `labels`. Unset, `tickFormat` writes them. Give
-   * it a finer format than the ticks', as a day under ticks a month apart. In
-   * a horizontal bar chart, it counts for nothing: the y axis' `dataKey`
-   * labels the data there.
+   * Writes each datum's value along the axis as its label: `(value) => string`,
+   * which takes what `tickFormat` takes. The labels title the tooltip, and
+   * parts of your own read them from the chart's `labels`. Unset, `tickFormat`
+   * writes them. Give it a finer format than the ticks', as "January 2026" over
+   * a tick that says "Jan". In a horizontal bar chart, it counts for nothing:
+   * the y axis labels the data there.
    */
-  readonly labelFormat = input<(value: number) => string>()
+  // Whatever is under the dataKey: the app's own function says what it takes.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  readonly labelFormat = input<(value: any) => string>()
 
   /** The room the axis takes under the plot, in px: 30 by default. */
   readonly height = input(30, { transform: numberAttribute })
@@ -212,21 +224,24 @@ export class MiraXAxis extends MiraChartLayer {
     return placeWithin(scale ?? yScale, 0)
   })
 
-  // The x scale's ticks, labelled. On categories, a tick at each datum, its
-  // value the datum's index, with the datum's label: the chart makes the
-  // labels from the `dataKey` of its x axis. On a number axis, and in a
-  // horizontal chart, its values, as `tickFormat` writes them, or as numbers
-  // in the app's locale. The ticks are keyed by their value, not by their
-  // label, which can repeat, nor by their place in the list, which shifts
-  // once some are left out.
-  protected readonly labelledTicks = computed(() =>
-    labelTicks(
-      this.chart.xScale(),
-      this.chart.labels(),
-      this.tickFormat(),
-      this.#locale,
-    ),
-  )
+  // The x scale's ticks, labelled: values on a number axis and in a horizontal
+  // chart, and elsewhere the data's categories, a tick's value being a datum's
+  // index. The ticks are keyed by that value, not by their label, which can
+  // repeat, nor by their place in the list, which shifts once some are left
+  // out.
+  protected readonly labelledTicks = computed(() => {
+    const { type, ticks } = this.chart.xScale()
+    const format = this.tickFormat()
+
+    if (type === 'number') return labelTicks(ticks, format, this.#locale)
+
+    const categories = this.chart.categories()
+
+    return ticks.map((tick) => ({
+      ...tick,
+      label: labelOf(categories[tick.value], format),
+    }))
+  })
 
   readonly #locale = inject(LOCALE_ID)
 }

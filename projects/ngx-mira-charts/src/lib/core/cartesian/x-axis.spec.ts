@@ -197,14 +197,42 @@ describe('MiraXAxis', () => {
     ])
   })
 
-  it('writes categories as they are, with or without a tickFormat', async () => {
+  // Intl's format throws on an invalid date, which would leave no chart at all.
+  it('writes categories as tickFormat writes them, dates too, and none or an invalid date as nothing', async () => {
+    const { svg } = await renderChart(
+      `
+        <mira-bar-chart [data]="data" [width]="400" [height]="200">
+          <mira-x-axis dataKey="date" [tickFormat]="dayOf" />
+        </mira-bar-chart>
+      `,
+      {
+        data: [
+          { date: new Date(2026, 0, 5) },
+          {},
+          { date: new Date('soon') },
+          { date: new Date(2026, 1, 9) },
+        ],
+        dayOf: new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric' })
+          .format,
+      },
+    )
+
+    expect(axisOf(svg).ticks.map(({ label }) => label)).toEqual([
+      'Jan 5',
+      '',
+      '',
+      'Feb 9',
+    ])
+  })
+
+  it('writes categories as they are without a tickFormat, whatever the labelFormat of the data', async () => {
     const { svg } = await renderChart(
       `
         <mira-line-chart [data]="day" [width]="400" [height]="200">
-          <mira-x-axis dataKey="hour" [tickFormat]="hourOf" />
+          <mira-x-axis dataKey="hour" [labelFormat]="hourOf" />
         </mira-line-chart>
       `,
-      { day, hourOf: (value: number) => `${value}:00` },
+      { day, hourOf: (hour: string) => `${hour}:00` },
     )
 
     expect(axisOf(svg).ticks.map(({ label }) => label)).toEqual([
@@ -218,6 +246,23 @@ describe('MiraXAxis', () => {
     const { svg } = await render('<mira-x-axis />')
 
     expect(axisOf(svg).ticks.map(({ label }) => label)).toEqual(['0', '1', '2'])
+  })
+
+  it('writes the indexes as tickFormat writes them without a dataKey', async () => {
+    const { svg } = await renderChart(
+      `
+        <mira-line-chart [data]="day" [width]="400" [height]="200">
+          <mira-x-axis [tickFormat]="weekOf" />
+        </mira-line-chart>
+      `,
+      { day, weekOf: (index: number) => `week ${index + 1}` },
+    )
+
+    expect(axisOf(svg).ticks.map(({ label }) => label)).toEqual([
+      'week 1',
+      'week 2',
+      'week 3',
+    ])
   })
 
   it('keeps each tick with its datum, as the chart changes size, and as labels change or repeat', async () => {
@@ -348,6 +393,32 @@ describe('MiraXAxis', () => {
         'day 30',
         'day 40',
       ])
+    })
+
+    // A format of times would fail on the dates themselves.
+    it('gives its formats the time of a date, in ms', async () => {
+      const january = new Date(2026, 0, 5)
+      const { chart, svg } = await renderChart(
+        `
+          <mira-line-chart [data]="data" [width]="400" [height]="200">
+            <mira-x-axis
+              type="number"
+              dataKey="date"
+              [ticks]="[january]"
+              [tickFormat]="timeOf"
+            />
+          </mira-line-chart>
+        `,
+        {
+          january,
+          data: [{ date: january }],
+          timeOf: (time: number) => time.toFixed(0),
+        },
+      )
+      const time = String(january.getTime())
+
+      expect(axisOf(svg).ticks.map(({ label }) => label)).toEqual([time])
+      expect(chart.labels()).toEqual([time])
     })
 
     it('labels its ticks with tickFormat, whatever the labelFormat of the data', async () => {

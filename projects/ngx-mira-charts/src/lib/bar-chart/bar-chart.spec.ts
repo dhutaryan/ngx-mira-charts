@@ -294,6 +294,59 @@ describe('MiraBarChart', () => {
       expect(chart.labels()).toEqual(['Heat pump', 'Car', 'Fridge'])
     })
 
+    // Each axis writes its own side's name before what it takes.
+    for (const [which, axes, labels] of [
+      [
+        'the left y axis, where both have a dataKey',
+        `
+          <mira-y-axis dataKey="appliance" [tickFormat]="left" />
+          <mira-y-axis position="right" dataKey="usage" [tickFormat]="right" />
+        `,
+        ['left Heat pump', 'left Car', 'left Fridge'],
+      ],
+      [
+        'the right y axis, where it alone has a dataKey',
+        `
+          <mira-y-axis [tickFormat]="left" />
+          <mira-y-axis position="right" dataKey="appliance" [tickFormat]="right" />
+        `,
+        ['right Heat pump', 'right Car', 'right Fridge'],
+      ],
+      [
+        'the left y axis, where neither has a dataKey',
+        `
+          <mira-y-axis [tickFormat]="left" />
+          <mira-y-axis position="right" [tickFormat]="right" />
+        `,
+        ['left 0', 'left 1', 'left 2'],
+      ],
+      [
+        'a right y axis alone, without a dataKey',
+        '<mira-y-axis position="right" [tickFormat]="right" />',
+        ['right 0', 'right 1', 'right 2'],
+      ],
+    ] as const) {
+      it(`labels the data as tickFormat writes them of ${which}, not of the x axis`, async () => {
+        const { chart } = await renderChart(
+          `
+            <mira-bar-chart horizontal [data]="data">
+              <mira-x-axis [tickFormat]="across" [labelFormat]="across" />
+              ${axes}
+              <mira-bar dataKey="usage" />
+            </mira-bar-chart>
+          `,
+          {
+            data: appliances,
+            left: (value: unknown) => `left ${value}`,
+            right: (value: unknown) => `right ${value}`,
+            across: (value: unknown) => `across ${value}`,
+          },
+        )
+
+        expect(chart.labels()).toEqual(labels)
+      })
+    }
+
     it('labels the data by their indexes without a dataKey on a y axis', async () => {
       const { chart } = await renderAcross(
         appliances,

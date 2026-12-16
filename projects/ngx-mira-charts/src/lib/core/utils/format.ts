@@ -1,26 +1,41 @@
-import type { AxisScale, Tick } from './scale'
+import type { Tick } from './scale'
 
 /**
- * The ticks of an axis' scale, each with its label: on categories, the
- * label of the datum at the tick, from `labels`, as it is; on numbers, the
- * tick's value as `format` writes it, or else in the locale, with as many
- * decimals as the ticks have.
+ * The ticks of an axis of numbers, each labelled with its value: as `format`
+ * writes it, or without one, as a number in the locale, with as many decimals
+ * as the ticks have.
  *
  * @internal
  */
 export function labelTicks(
-  { type, ticks }: AxisScale,
-  labels: readonly string[],
+  ticks: readonly Tick[],
   format: ((value: number) => string) | undefined,
   locale: string,
 ): Array<Tick & { readonly label: string }> {
-  if (type === 'category') {
-    return ticks.map((tick) => ({ ...tick, label: labels[tick.value] }))
-  }
-
   const write = format ?? tickValueFormat(ticks, locale)
 
   return ticks.map((tick) => ({ ...tick, label: write(tick.value) }))
+}
+
+/**
+ * The label of a datum, from its value along an axis: the value as `format`
+ * writes it, or without one, as it is. Empty where the datum has none. An
+ * invalid date and NaN count as none, as on a number axis: a format of dates
+ * would fail on them.
+ *
+ * @internal
+ */
+export function labelOf<Value>(
+  value: Value | null | undefined,
+  format: (value: Value) => string = String,
+): string {
+  const number = value instanceof Date ? value.getTime() : value
+
+  if (value === null || value === undefined || Number.isNaN(number)) return ''
+
+  // A format that looks a name up, `names[id]`, finds none for an id it doesn't
+  // know, whatever its type says.
+  return String(format(value) ?? '')
 }
 
 /**
@@ -52,7 +67,7 @@ export function tickValueFormat(
  *
  * @internal
  */
-export function valueFormat(locale: string): (value: number) => string {
+export function numberFormat(locale: string): (value: number) => string {
   const decimals = new Intl.NumberFormat(locale, { maximumFractionDigits: 3 })
   const digits = new Intl.NumberFormat(locale, { maximumSignificantDigits: 3 })
 
