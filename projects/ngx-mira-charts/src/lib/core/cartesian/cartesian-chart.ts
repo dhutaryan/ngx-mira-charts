@@ -330,12 +330,13 @@ export abstract class MiraCartesianChart
   protected readonly leftYAxis = computed(() => this.#yAxisOn('left'))
   protected readonly rightYAxis = computed(() => this.#yAxisOn('right'))
 
-  /** What the chart draws: its layers, less the hidden series. */
-  protected override readonly drawnLayers = computed<readonly MiraChartLayer[]>(
-    () =>
-      this.layers().filter(
-        (layer) => !(layer instanceof MiraSeries && layer.hidden()),
-      ),
+  /** What the chart draws: its layers, with null in place of a hidden series. */
+  protected override readonly drawnLayers = computed<
+    ReadonlyArray<MiraChartLayer | null>
+  >(() =>
+    this.layers().map((layer) =>
+      layer instanceof MiraSeries && layer.hidden() ? null : layer,
+    ),
   )
 
   // The move the series make to where the chart's latest values put them. A

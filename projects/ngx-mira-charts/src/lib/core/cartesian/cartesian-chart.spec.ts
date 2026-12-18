@@ -237,6 +237,68 @@ describe('MiraCartesianChart', () => {
     expect(svg.getAttribute('aria-label')).toBe('Solar output by hour')
   })
 
+  describe('layers', () => {
+    it('does not warn when the only series is swapped', async () => {
+      const usage = signal(false)
+      const warn = spyOn(console, 'warn')
+      const rendered = await renderChart(
+        `
+          <mira-line-chart [data]="data" [width]="400" [height]="200">
+            @if (usage()) {
+              <mira-line dataKey="usage" />
+            } @else {
+              <mira-line dataKey="solar" />
+            }
+          </mira-line-chart>
+        `,
+        {
+          data: [
+            { solar: 1, usage: 2 },
+            { solar: 2, usage: 1 },
+          ],
+          usage,
+        },
+      )
+
+      usage.set(true)
+      await rendered.fixture.whenStable()
+      await nextFrame(rendered)
+
+      expect(warn.calls.allArgs().flat().join(' ')).not.toContain('NG0956')
+    })
+
+    it('keeps the layers after a hidden series in place', async () => {
+      const bHidden = signal(false)
+      const rendered = await renderChart(
+        `
+          <mira-line-chart [data]="data" [width]="400" [height]="200">
+            <mira-line dataKey="a" />
+            <mira-line dataKey="b" [hidden]="bHidden()" />
+            <mira-line dataKey="c" />
+          </mira-line-chart>
+        `,
+        {
+          data: [
+            { a: 1, b: 2, c: 3 },
+            { a: 3, b: 2, c: 1 },
+          ],
+          bHidden,
+        },
+      )
+      const curves = (): Element[] =>
+        Array.from(rendered.svg.querySelectorAll('.mira-line-curve'))
+      const [a, , c] = curves()
+
+      bHidden.set(true)
+      await rendered.fixture.whenStable()
+      await nextFrame(rendered)
+
+      expect(curves().length).toBe(2)
+      expect(curves()[0]).toBe(a)
+      expect(curves()[1]).toBe(c)
+    })
+  })
+
   describe('plot', () => {
     it('leaves a margin of 10px, and 20px on the right', async () => {
       const { chart } = await renderChart(

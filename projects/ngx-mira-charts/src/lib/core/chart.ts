@@ -36,10 +36,11 @@ import { millisecondsOf } from './utils/tween'
  * it shows in HTML, such as the tooltip and the legend. A chart that takes it
  * imports `LayerOutlet`.
  *
- * The top layer loops over the same layers, with an `@if` for each, not over
- * a list of the ones that draw there: a list like that, often one series, is
- * replaced whole when the series is swapped, which Angular warns of in dev
- * mode (NG0956).
+ * Both loops go over the chart's layers in the order they're written, with a
+ * gap where a layer is left out (a hidden series) and track by position:
+ * hiding a layer keeps the views of the layers after it, and swapping the
+ * only series reuses its view instead of replacing the whole collection,
+ * which Angular warns of in dev mode (NG0956).
  *
  * @internal
  */
@@ -53,12 +54,16 @@ export const CHART_TEMPLATE = `
       [attr.viewBox]="viewBox()"
       [attr.aria-label]="ariaLabel() ?? null"
     >
-      @for (layer of drawnLayers(); track layer) {
-        <svg:g [miraLayerOutlet]="layer.template()" />
+      @for (layer of drawnLayers(); track $index) {
+        @if (layer; as drawn) {
+          <svg:g [miraLayerOutlet]="drawn.template()" />
+        }
       }
-      @for (layer of drawnLayers(); track layer) {
-        @if (layer.topLayerTemplate(); as template) {
-          <svg:g [miraLayerOutlet]="template" />
+      @for (layer of drawnLayers(); track $index) {
+        @if (layer; as drawn) {
+          @if (drawn.topLayerTemplate(); as template) {
+            <svg:g [miraLayerOutlet]="template" />
+          }
         }
       }
     </svg>
@@ -260,10 +265,11 @@ export abstract class MiraChart implements LegendSource {
   protected readonly layers = contentChildren(MiraChartLayer)
 
   /**
-   * What the chart draws: its layers, but for any its kind leaves out, as a
-   * chart with an x and a y axis leaves out its hidden series.
+   * What the chart draws: its layers in order, with `null` for any its kind
+   * leaves out, as a chart with an x and a y axis leaves out its hidden
+   * series, so that every remaining layer keeps its place.
    */
-  protected readonly drawnLayers: Signal<readonly MiraChartLayer[]> =
+  protected readonly drawnLayers: Signal<ReadonlyArray<MiraChartLayer | null>> =
     this.layers
 
   /**
