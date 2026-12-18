@@ -1,13 +1,29 @@
 /**
  * How an element's text is drawn, as a canvas takes it: its font, with its
- * style, its weight, its size and its families, and the room between its
- * letters.
+ * style, its weight, its size and its families, the room between its letters
+ * and between its words, and the case the page writes it in, its CSS
+ * `text-transform`; and the size of its font in px, the height of a line.
  *
  * @internal
  */
 export type TextStyle = {
   readonly font: string
   readonly letterSpacing: string
+  readonly wordSpacing: string
+  readonly textTransform: string
+  readonly size: number
+}
+
+// How the page writes a text in each `text-transform` it can: in capitals, in
+// small letters, or each word with a capital.
+const TRANSFORMS: Readonly<Record<string, (text: string) => string>> = {
+  uppercase: (text) => text.toUpperCase(),
+  lowercase: (text) => text.toLowerCase(),
+  capitalize: (text) =>
+    text.replace(
+      /(^|\s)(\S)/gu,
+      (_, before: string, letter: string) => before + letter.toUpperCase(),
+    ),
 }
 
 /**
@@ -16,17 +32,28 @@ export type TextStyle = {
  * @internal
  */
 export function textStyleOf(element: Element): TextStyle {
-  const { fontStyle, fontWeight, fontSize, fontFamily, letterSpacing } =
-    getComputedStyle(element)
+  const {
+    fontStyle,
+    fontWeight,
+    fontSize,
+    fontFamily,
+    letterSpacing,
+    wordSpacing,
+    textTransform,
+  } = getComputedStyle(element)
 
   return {
     font: `${fontStyle} ${fontWeight} ${fontSize} ${fontFamily}`,
     letterSpacing,
+    wordSpacing,
+    textTransform,
+    size: parseFloat(fontSize),
   }
 }
 
 /**
  * Whether two styles draw text alike, or there's none yet in either place.
+ * Their fonts carry their sizes too.
  *
  * @internal
  */
@@ -34,20 +61,27 @@ export function sameTextStyle(
   a: TextStyle | null,
   b: TextStyle | null,
 ): boolean {
-  return a?.font === b?.font && a?.letterSpacing === b?.letterSpacing
+  return (
+    a?.font === b?.font &&
+    a?.letterSpacing === b?.letterSpacing &&
+    a?.wordSpacing === b?.wordSpacing &&
+    a?.textTransform === b?.textTransform
+  )
 }
 
 /**
  * Measures text drawn in `style`: the width in px a line of it takes, as a
- * canvas lays it out, with the room between its letters where the canvas can
- * leave it. In the browser only; null where the page can't make a canvas to
- * measure with, as a test's jsdom can't.
+ * canvas lays it out, in the case the page writes it in, with the room
+ * between its letters and between its words. In the browser only; null where
+ * the page can't make a canvas to measure with, as a test's jsdom can't.
  *
  * @internal
  */
 export function textWidthIn({
   font,
   letterSpacing,
+  wordSpacing,
+  textTransform,
 }: TextStyle): ((text: string) => number) | null {
   // A canvas of its own, which draws nothing and never goes on the page.
   const context = document.createElement('canvas').getContext('2d')
@@ -56,9 +90,43 @@ export function textWidthIn({
 
   context.font = font
 
-  if ('letterSpacing' in context) context.letterSpacing = letterSpacing
+  const letterRoom = roomByHand(context, 'letterSpacing', letterSpacing)
+  const wordRoom = roomByHand(context, 'wordSpacing', wordSpacing)
+  const transform = TRANSFORMS[textTransform] ?? ((text: string) => text)
 
-  return (text) => context.measureText(text).width
+  return (text) => {
+    const drawn = transform(text)
+
+    return (
+      context.measureText(drawn).width +
+      letterRoom * charactersOf(drawn).length +
+      wordRoom * (drawn.match(/[ \u00A0]/g)?.length ?? 0)
+    )
+  }
+}
+
+// The room in px to add by hand for a spacing a canvas can't leave itself,
+// as Safari's can't: after each character, or at each space. None where the
+// canvas can, once it's given it.
+function roomByHand(
+  context: CanvasRenderingContext2D,
+  property: 'letterSpacing' | 'wordSpacing',
+  spacing: string,
+): number {
+  if (!(property in context)) return parseFloat(spacing) || 0
+
+  context[property] = spacing
+
+  return 0
+}
+
+// The characters of a text as a reader sees them: an emoji, a flag or a
+// letter with its accents is one.
+function charactersOf(text: string): string[] {
+  return Array.from(
+    new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text),
+    ({ segment }) => segment,
+  )
 }
 
 /**
@@ -77,10 +145,7 @@ export function cutToWidth(
 ): string {
   if (measure(text) <= room) return text
 
-  const characters = Array.from(
-    new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text),
-    ({ segment }) => segment,
-  )
+  const characters = charactersOf(text)
   // Its first `count` characters, and an ellipsis after them.
   const start = (count: number): string =>
     `${characters.slice(0, count).join('').trimEnd()}…`

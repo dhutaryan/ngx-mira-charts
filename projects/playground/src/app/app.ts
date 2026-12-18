@@ -34,6 +34,7 @@ import { CardTooltip } from './card-tooltip'
 import { ComboCharts } from './combo-charts'
 import { FormatCases } from './format-cases'
 import { HorizontalBars } from './horizontal-bars'
+import { LabelsFit } from './labels-fit'
 import { NumberAxisCases } from './number-axis-cases'
 
 type Visits = {
@@ -354,6 +355,7 @@ function randomValue(): number {
     HorizontalBars,
     AxisRange,
     FormatCases,
+    LabelsFit,
   ],
   templateUrl: './app.html',
   styleUrl: './app.scss',

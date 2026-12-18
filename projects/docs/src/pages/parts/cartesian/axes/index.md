@@ -1,6 +1,6 @@
 > They go in a cartesian chart, one that plots its data along x and y: the line chart, the area chart and the bar chart.
 
-`<mira-x-axis>` runs under the plot. By default it lays out categories: a tick per datum, labelled with the datum's value under `dataKey`, as it is, or as its [`tickFormat`](/parts/cartesian/axes#formats) writes it; without a `dataKey`, the ticks show indexes. With `type="number"`, it lays out [numbers](/parts/cartesian/axes#numbers-along-x) instead. Its line runs at zero, and its ticks and labels stay at the bottom, clear of values below zero.
+`<mira-x-axis>` runs under the plot. By default it lays out categories: a tick per datum, labelled with the datum's value under `dataKey`, as it is, or as its [`tickFormat`](/parts/cartesian/axes#formats) writes it; without a `dataKey`, the ticks show indexes. Where the labels would run into each other, it [leaves some out](/parts/cartesian/axes#labels-that-fit). With `type="number"`, it lays out [numbers](/parts/cartesian/axes#numbers-along-x) instead. Its line runs at zero, and its ticks and labels stay at the bottom, clear of values below zero.
 
 `<mira-y-axis>` runs left of the plot, or right of it with `position="right"`, for [a second y axis](/parts/cartesian/axes#a-second-y-axis). It fits the values of the series measured on its side that aren't [hidden](/parts/general/legend#hiding-a-series), and zero, rounded out to round ticks, or takes [a range of your own](/parts/cartesian/axes#a-range-of-your-own), and prints its ticks as numbers in the app's locale (`LOCALE_ID`), or as its [`tickFormat`](/parts/cartesian/axes#formats) writes them. Without values to show, as while its series are all hidden, it shows only its line, and with values that are all zero, zero alone, unless its range says how far it runs.
 
@@ -20,7 +20,7 @@ With `type="number"`, the x axis places each datum at its value under `dataKey`,
 
 {{ NgDocActions.demo("AxesNumberDemo") }}
 
-- The ticks go at about `tickCount` round values, 5 by default, or at the values you give in `ticks`. Those past the axis' ends, the data's or [your own](/parts/cartesian/axes#along-x), are left out. As on the y axis, `tickCount` is a hint: the ticks stay 1, 2 or 5 times a power of ten apart.
+- The ticks go at about `tickCount` round values, 5 by default, or at the values you give in `ticks`. Those past the axis' ends, the data's or [your own](/parts/cartesian/axes#along-x), are left out, and where their labels would run into each other, [some more](/parts/cartesian/axes#labels-that-fit). As on the y axis, `tickCount` is a hint: the ticks stay 1, 2 or 5 times a power of ten apart.
 - A datum without a number or a date there has no place, and the line breaks at it, unless it runs on over the gaps with [`connectGaps`](/charts/line-chart/missing-values#running-on-over-the-gaps). Without a `dataKey`, the data's indexes are the values.
 - A line runs through the data in the order you give them, so sort them by their value along x.
 - A stretch with no rows is no gap: the line runs straight on over it, as a meter's total should. To break the line there, put in a row without a value, such as `{ day: 40 }`.
@@ -73,6 +73,19 @@ protected readonly monthAndYear = new Intl.DateTimeFormat('en', {
 - Without a `labelFormat`, a `tickFormat` that shortens "January" to "Jan" shortens it in the tooltip's title too.
 - Where an axis' format suits its ticks alone, as one that writes 4K for 3,980 or that knows a name for each tick only, or where the chart has no y axis, a series writes its values itself, with its [`valueFormat`](/parts/general/tooltip#values).
 - In a [horizontal bar chart](/charts/bar-chart/horizontal-bars), the y axis' `tickFormat` writes the data's labels and the tooltip's title, and the x axis' writes the values.
+
+## Labels that fit
+
+An axis leaves room between its labels. Where they'd run into each other, it shows fewer, as many as have room beside one another, and their ticks and the grid's lines go with them. There's nothing to set: drag the box's corner, and the charts label more of their data as they widen, and fewer as they narrow.
+
+{{ NgDocActions.demo("AxesFitDemo") }}
+
+- On categories, the x axis keeps every second, third… label from the first, so the days read 1, 3, 5… on a wide chart, and 1, 4, 7… on a narrow one. Every datum keeps its place: the pointer finds it, and the tooltip shows its label.
+- On a [number axis](/parts/cartesian/axes#numbers-along-x), it asks for fewer round values, one at a time, so the step stays round: 0, 1,000, 2,000 rather than 0, 1,500, 3,000, and 2 at the fewest. Of the `ticks` you give, it keeps every second, third… from the lowest.
+- In a [horizontal bar chart](/charts/bar-chart/horizontal-bars), the y axis keeps every second, third… label from the top, by the height of a line of text, and the x axis asks for fewer round values, so the end of the axis follows the step: up to 4,000 by 1,000, where 3,500 by 500 would run into each other.
+- A label a [format](/parts/cartesian/axes#formats) writes empty shows nothing, and takes no room. Where the labels that show would run into each other, the axis keeps every second, third… of them, and the data with an empty label lose their ticks: label only the odd hours, and on a narrow chart, the axis shows 01:00, 05:00, 09:00…
+- The labels are measured as the page draws them, in their font, in its case and with its room between letters and words, as a format writes them. On the server, where nothing can measure them, the axis guesses their width from their characters, so the browser may show a few more or a few fewer once it draws the chart.
+- A y axis leaves none of its values out: in a chart too low for 5 of them, ask it for fewer with `tickCount`.
 
 ## A range of your own
 

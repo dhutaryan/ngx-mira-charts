@@ -22,6 +22,7 @@ Composable SVG charts for Angular, built on signals. A chart is put together in 
 - 🥞 Stacks: bars, areas or lines that share a `stackId` stand on each other, above zero and below
 - ↕️ Values below zero, and gaps where a value is missing, or lines that run on over them
 - 🧭 Axes, a grid and a cursor at the datum under the pointer
+- ↔️ Axis labels with room between them: on a narrow chart, every second or third one, or fewer round values
 - 🕒 Numbers and dates along x: each datum at its value, with ticks of your own
 - 🔤 Formats of your own: units, currencies and dates on the axes, and in the tooltip along with them
 - 📏 A second y axis, on the right, for a measure of another size, with zero at the same height on both

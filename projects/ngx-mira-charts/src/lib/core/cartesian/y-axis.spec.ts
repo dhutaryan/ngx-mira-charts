@@ -8,6 +8,7 @@ import { TestBed } from '@angular/core/testing'
 
 import {
   type RenderedChart,
+  chartElementOf,
   nextFrame,
   numbersOf,
   renderChart,
@@ -552,6 +553,7 @@ describe('MiraYAxis', () => {
           className,
           kwh: (value: number) => `${value} kWh`,
           short: (appliance: string) => appliance.slice(0, 3),
+          blank: () => '',
         },
       )
 
@@ -615,6 +617,160 @@ describe('MiraYAxis', () => {
       expect(start).toBeGreaterThanOrEqual(9.5)
       expect(start).toBeLessThan(11.5)
       expect(Number.isInteger(chart.plot().left)).toBeTrue()
+    })
+
+    describe('with many bars', () => {
+      // What each of a roof's 30 panels made, 'A1' to 'C10': in the chart
+      // `renderAcross` draws, a band 6px tall for each.
+      const panels = ['A', 'B', 'C'].flatMap((row) =>
+        Array.from({ length: 10 }, (_, index) => ({
+          appliance: `${row}${index + 1}`,
+          usage: 40,
+        })),
+      )
+
+      // The labels the y axes draw, from the top, on each side.
+      function labelsDown(svg: SVGSVGElement): string[][] {
+        return Array.from(svg.querySelectorAll('g.mira-y-axis'), (axis) =>
+          Array.from(axis.querySelectorAll('text'), (text) =>
+            text.textContent!.trim(),
+          ),
+        )
+      }
+
+      // The panels of every `step`th from the first.
+      const every = (step: number): string[] =>
+        panels
+          .filter((_, index) => index % step === 0)
+          .map(({ appliance }) => appliance)
+
+      it('keeps every second, third… label from the top, as many as have room one above another, each with its tick', async () => {
+        // 12px labels, and 6px between them: every third band has room, 18px
+        // apart.
+        const { chart, svg } = await renderAcross(undefined, panels)
+        const ticks = Array.from(
+          svg.querySelectorAll('g.mira-y-axis > g'),
+          (tick) => translation(tick).y,
+        )
+
+        expect(labelsDown(svg)).toEqual([every(3)])
+        expect(ticks).toEqual(
+          every(3).map((_, index) => chart.yScale()(index * 3)),
+        )
+      })
+
+      it('labels every bar again as the chart grows taller', async () => {
+        const height = signal(200)
+        const { fixture, svg } = await renderChart(
+          `
+            <mira-bar-chart horizontal [data]="panels" [width]="400" [height]="height()">
+              <mira-y-axis dataKey="appliance" />
+              <mira-bar dataKey="usage" />
+            </mira-bar-chart>
+          `,
+          { panels, height },
+        )
+
+        // A band 26px tall for each.
+        height.set(800)
+        await fixture.whenStable()
+
+        expect(labelsDown(svg)).toEqual([every(1)])
+      })
+
+      it('keeps as many as have room in the size of font the page gives them', async () => {
+        const rule = document.createElement('style')
+
+        rule.textContent = '.mira-spec-large text { font-size: 24px }'
+        document.head.append(rule)
+
+        try {
+          // 24px labels: every fifth band has room, 30px apart.
+          const { svg } = await renderAcross(
+            undefined,
+            panels,
+            '',
+            'mira-spec-large',
+          )
+
+          expect(labelsDown(svg)).toEqual([every(5)])
+        } finally {
+          rule.remove()
+        }
+      })
+
+      it("keeps as many as have room in the axes' own font size on the server", async () => {
+        TestBed.configureTestingModule({
+          providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
+        })
+
+        const { svg } = await renderAcross(undefined, panels)
+
+        expect(labelsDown(svg)).toEqual([every(3)])
+      })
+
+      it('keeps the ticks of bars without a label, which take no room', async () => {
+        // A name for every tenth panel alone: 60px apart, room for each.
+        const { chart, svg } = await renderAcross(
+          undefined,
+          panels.map((panel, index) =>
+            index % 10 === 0 ? panel : { usage: panel.usage },
+          ),
+        )
+
+        expect(chart.yScale().ticks.length).toBe(30)
+        expect(labelsDown(svg)[0].filter((label) => label !== '')).toEqual([
+          'A1',
+          'B1',
+          'C1',
+        ])
+      })
+
+      it('keeps as many as have room by the taller labels of the two axes', async () => {
+        // The left axis writes nothing, the right one the panels' names.
+        const { chart } = await renderAcross(
+          '<mira-y-axis dataKey="appliance" [tickFormat]="blank" /><mira-y-axis position="right" />',
+          panels,
+        )
+
+        expect(chart.yScale().ticks.length).toBe(10)
+      })
+
+      it('keeps as many as have room on the right too', async () => {
+        const { svg } = await renderAcross(
+          '<mira-y-axis position="right" dataKey="appliance" />',
+          panels,
+        )
+
+        expect(labelsDown(svg)).toEqual([every(3)])
+      })
+
+      it('keeps the same labels on both sides, as many as have room on each', async () => {
+        const { svg } = await renderAcross(
+          '<mira-y-axis dataKey="appliance" /><mira-y-axis position="right" />',
+          panels,
+        )
+
+        expect(labelsDown(svg)).toEqual([every(3), every(3)])
+      })
+    })
+
+    it('labels each bar where their labels have room down the axis, however long they are', async () => {
+      // Five bands 30px tall, under an x axis.
+      const names = [
+        'Washing machine and dryer',
+        'Electric car charger',
+        'Fridge and freezer',
+        'Heat pump and boiler',
+        'Dishwasher',
+      ]
+      const { chart, svg } = await renderAcross(
+        '<mira-x-axis /><mira-y-axis dataKey="appliance" />',
+        names.map((appliance) => ({ appliance, usage: 40 })),
+      )
+
+      expect(chart.yScale().ticks.length).toBe(5)
+      expect(svg.querySelectorAll('g.mira-y-axis > g').length).toBe(5)
     })
 
     it('takes the room of its ticks alone without data', async () => {
@@ -808,6 +964,30 @@ describe('MiraYAxis', () => {
       expect(chart.plot().left).toBe(10 + 65 + 9)
     })
 
+    it('measures its labels as it comes, before the page is painted', async () => {
+      const shown = signal(false)
+      const { chart, svg } = await renderChart(
+        `
+          <mira-bar-chart horizontal [data]="appliances" [width]="400" [height]="200">
+            @if (shown()) {
+              <mira-y-axis dataKey="appliance" />
+            }
+            <mira-bar dataKey="usage" />
+          </mira-bar-chart>
+        `,
+        { appliances, shown },
+      )
+
+      shown.set(true)
+      // No frame in between, so no ResizeObserver: a tick right away.
+      TestBed.tick()
+
+      const start = chart.plot().left - 9 - Math.max(...labelWidths(svg))
+
+      expect(start).toBeGreaterThanOrEqual(9.5)
+      expect(start).toBeLessThan(11.5)
+    })
+
     it('stops watching its labels once it goes, as the chart stops watching its size', async () => {
       const { fixture } = await renderAcross()
       const disconnect = spyOn(
@@ -919,7 +1099,7 @@ describe('MiraYAxis', () => {
       }
     })
 
-    it('moves the bars as new labels change its room, along with their values', async () => {
+    it('moves the bars as new labels change its room, along with their values, and plays the move on as it measures them again', async () => {
       const rendered = await renderAcross(
         undefined,
         appliances,
@@ -936,6 +1116,14 @@ describe('MiraYAxis', () => {
 
       expect(rendered.chart.plot().left).toBeGreaterThan(before)
       expect(rendered.chart.animationProgress()).toBe(0)
+
+      // The axis changes size, and measures its labels again, a frame later:
+      // the move plays on.
+      await nextFrame(rendered)
+      await nextFrame(rendered)
+
+      expect(chartElementOf(rendered).getAnimations().length).toBe(1)
+      expect(rendered.chart.animationProgress()).toBeLessThan(1)
     })
 
     it('labels the data as its tickFormat writes their categories', async () => {

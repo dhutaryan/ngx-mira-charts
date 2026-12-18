@@ -1,0 +1,268 @@
+<p>
+  An axis labels each of its ticks. Where the ticks are closer together than
+  their labels are wide, or tall down a y axis, the labels run into each other.
+  Every chart here is as wide as the slider says. Marked
+  <b class="now">now</b>
+  is the library as it is, where it still runs labels into each other;
+  <b class="proposed">#27</b>
+  is what the axis does with #27, by itself, and in the comparison of 1–2, a
+  stand-in made from outside with the axes' inputs;
+  <b class="other">another way</b>
+  is one it wouldn't take.
+</p>
+
+<label class="width">
+  width
+  <input
+    type="range"
+    min="200"
+    max="800"
+    step="10"
+    [value]="width()"
+    (input)="width.set($any($event.target).valueAsNumber)"
+  />
+  {{ width() }}px
+</label>
+
+<div [style.--case-width.px]="width()">
+  <h3>1–2. Categories along x: the issue itself</h3>
+  <p>
+    A label for each datum: a month by day, and a day by hour. Where they'd run
+    into each other, the axis leaves every second, third… label out, from the
+    first, as few as it takes, and their ticks and grid lines with them. This is
+    the library itself, not a stand-in.
+  </p>
+  <div class="cases">
+    <figure>
+      <figcaption>
+        <b class="proposed">#27</b>
+        1. A month by day: 31 data
+      </figcaption>
+      <mira-line-chart [data]="days" [width]="width()" [height]="200">
+        <mira-cartesian-grid strokeDasharray="3 3" />
+        <mira-x-axis dataKey="day" />
+        <mira-y-axis />
+        <mira-line dataKey="usage" stroke="#3b82f6" />
+      </mira-line-chart>
+    </figure>
+
+    <figure>
+      <figcaption>
+        <b class="proposed">#27</b>
+        2. A day by hour: 24 labels of five characters
+      </figcaption>
+      <mira-bar-chart [data]="hours" [width]="width()" [height]="200">
+        <mira-cartesian-grid strokeDasharray="3 3" [vertical]="false" />
+        <mira-x-axis dataKey="hour" />
+        <mira-y-axis />
+        <mira-bar dataKey="usage" fill="#3b82f6" />
+      </mira-bar-chart>
+    </figure>
+  </div>
+
+  <h3>1–2 again: which labels to keep</h3>
+  <p>
+    Where every 4th day fits, and every 3rd hour, each way of picking keeps
+    other labels. The stand-ins are number axes given the ticks to keep, drawn
+    400px wide, where those fit, whatever the slider says.
+  </p>
+  <button type="button" (click)="nextKeeping()">
+    keep: {{ keeping().label }}
+  </button>
+  <p>{{ keeping().note }}</p>
+  <div class="cases" style="--case-width: 400px">
+    <figure>
+      <figcaption>
+        <b [class]="keeping().proposed ? 'proposed' : 'other'">
+          {{ keeping().proposed ? '#27' : 'another way' }}
+        </b>
+        1. a month by day, where every 4th fits
+      </figcaption>
+      <mira-line-chart [data]="dayNumbers" [width]="400" [height]="200">
+        <mira-cartesian-grid strokeDasharray="3 3" />
+        <mira-x-axis type="number" dataKey="number" [ticks]="keeping().days" />
+        <mira-y-axis />
+        <mira-line dataKey="usage" stroke="#3b82f6" />
+      </mira-line-chart>
+    </figure>
+
+    <figure>
+      <figcaption>
+        <b [class]="keeping().proposed ? 'proposed' : 'other'">
+          {{ keeping().proposed ? '#27' : 'another way' }}
+        </b>
+        2. a day by hour, where every 3rd fits
+      </figcaption>
+      <mira-line-chart [data]="hourNumbers" [width]="400" [height]="200">
+        <mira-cartesian-grid strokeDasharray="3 3" />
+        <mira-x-axis
+          type="number"
+          dataKey="number"
+          [ticks]="keeping().hours"
+          [tickFormat]="hourOf"
+        />
+        <mira-y-axis />
+        <mira-line dataKey="usage" stroke="#3b82f6" />
+      </mira-line-chart>
+    </figure>
+  </div>
+
+  <h3>3. Numbers along x: fewer round ticks, rather than every nth</h3>
+  <p>
+    On a number axis, the ticks are at round values: here every 5 °C, from -10
+    to 25. Where their labels don't fit, there are two ways to show fewer. One
+    leaves out every second or third tick, and can leave an odd step between
+    those left: 15 °C. The other asks for fewer round values, so the step stays
+    round: 10 °C. The axis takes the second, by itself.
+  </p>
+  <div class="cases">
+    <figure>
+      <figcaption>
+        <b class="proposed">#27</b>
+        a heat pump's power by the temperature outdoors
+      </figcaption>
+      <mira-line-chart [data]="heatPump" [width]="width()" [height]="200">
+        <mira-cartesian-grid strokeDasharray="3 3" />
+        <mira-x-axis type="number" dataKey="outdoor" [tickFormat]="celsius" />
+        <mira-y-axis />
+        <mira-line dataKey="power" stroke="#3b82f6" />
+      </mira-line-chart>
+    </figure>
+
+    <figure>
+      <figcaption>
+        <b class="other">another way</b>
+        every third tick:
+        <code>[ticks]="[-10, 5, 20]"</code>
+      </figcaption>
+      <mira-line-chart [data]="heatPump" [width]="width()" [height]="200">
+        <mira-cartesian-grid strokeDasharray="3 3" />
+        <mira-x-axis
+          type="number"
+          dataKey="outdoor"
+          [ticks]="[-10, 5, 20]"
+          [tickFormat]="celsius"
+        />
+        <mira-y-axis />
+        <mira-line dataKey="power" stroke="#3b82f6" />
+      </mira-line-chart>
+    </figure>
+  </div>
+
+  <h3>4. Dates along x, with ticks of your own: every nth of those</h3>
+  <p>
+    The app gives the ticks, the first of each month. They aren't round values
+    the axis can ask fewer of, so it leaves out every second, third… of them,
+    from the first, as on categories, by itself.
+  </p>
+  <div class="cases">
+    <figure>
+      <figcaption>
+        <b class="proposed">#27</b>
+        a year by day, a tick on the first of each month
+      </figcaption>
+      <mira-line-chart [data]="year" [width]="width()" [height]="200">
+        <mira-cartesian-grid strokeDasharray="3 3" />
+        <mira-x-axis
+          type="number"
+          dataKey="time"
+          [ticks]="monthStarts"
+          [tickFormat]="month"
+        />
+        <mira-y-axis />
+        <mira-line dataKey="usage" stroke="#3b82f6" [dot]="false" />
+      </mira-line-chart>
+    </figure>
+  </div>
+
+  <h3>5. The values of a horizontal bar chart, along x</h3>
+  <p>
+    There, the x axis marks the values, with round ticks, as a y axis does
+    elsewhere: fewer of them, as in 3, by itself. Its end follows the step: up
+    to 3,500 by 500, or up to 4,000 by 1,000.
+  </p>
+  <div class="cases">
+    <figure>
+      <figcaption>
+        <b class="proposed">#27</b>
+        a year's use of each appliance, in kWh
+      </figcaption>
+      <mira-bar-chart
+        horizontal
+        [data]="appliances"
+        [width]="width()"
+        [height]="220"
+      >
+        <mira-cartesian-grid strokeDasharray="3 3" />
+        <mira-x-axis />
+        <mira-y-axis dataKey="appliance" />
+        <mira-bar dataKey="usage" fill="#3b82f6" />
+      </mira-bar-chart>
+    </figure>
+  </div>
+
+  <h3>6. Categories down y, in a horizontal bar chart</h3>
+  <p>
+    The issue speaks of x, but a horizontal bar chart lays its data out down the
+    y axis, a label beside each bar. With many bars in a low chart, the labels
+    stand closer than a line of text is tall, and run into each other from above
+    and below. The same rule as along x leaves every second, third… label, from
+    the top, as few as it takes, with their ticks and grid lines: the library
+    itself, not a stand-in. A taller chart labels more of them.
+  </p>
+  <div class="cases">
+    <figure>
+      <figcaption>
+        <b class="proposed">#27</b>
+        what each of a roof's 30 panels made in a year
+      </figcaption>
+      <mira-bar-chart
+        horizontal
+        [data]="panels"
+        [width]="width()"
+        [height]="220"
+      >
+        <mira-cartesian-grid strokeDasharray="3 3" />
+        <mira-x-axis />
+        <mira-y-axis dataKey="panel" />
+        <mira-bar dataKey="output" fill="#d97706" />
+      </mira-bar-chart>
+    </figure>
+  </div>
+
+  <h3>7. Values down y, in a very low chart</h3>
+  <p>
+    The y axis asks for about 5 round values. In a chart 100px tall, they're
+    closer than a line of text is tall. Fewer of them would fit, as in 3, but
+    two y axes pick their ticks together, to put zero at one height on both
+    (#62), so this one is apart from #27: #82.
+  </p>
+  <div class="cases">
+    <figure>
+      <figcaption>
+        <b class="now">now</b>
+        a battery's charge over a day, in %
+      </figcaption>
+      <mira-line-chart [data]="battery" [width]="width()" [height]="100">
+        <mira-cartesian-grid strokeDasharray="3 3" />
+        <mira-x-axis dataKey="hour" />
+        <mira-y-axis />
+        <mira-line dataKey="charge" stroke="#16a34a" />
+      </mira-line-chart>
+    </figure>
+
+    <figure>
+      <figcaption>
+        <b class="apart">apart</b>
+        fewer round ticks:
+        <code>[tickCount]="2"</code>
+      </figcaption>
+      <mira-line-chart [data]="battery" [width]="width()" [height]="100">
+        <mira-cartesian-grid strokeDasharray="3 3" />
+        <mira-x-axis dataKey="hour" />
+        <mira-y-axis [tickCount]="2" />
+        <mira-line dataKey="charge" stroke="#16a34a" />
+      </mira-line-chart>
+    </figure>
+  </div>
+</div>

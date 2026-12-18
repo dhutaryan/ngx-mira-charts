@@ -21,14 +21,22 @@ import type { ChartMargin, PlotArea } from '../types'
 import { numberOrTimeAt, valueAt } from '../utils/data'
 import { type Extent, extentOf, isWithin } from '../utils/extent'
 import { labelOf, numberFormat } from '../utils/format'
+import {
+  type PlacedLabel,
+  fittingCount,
+  keptIndexes,
+  labelsFit,
+} from '../utils/label-fit'
 import { paletteSlots } from '../utils/palette'
 import { sameItems } from '../utils/same-items'
 import {
   type AxisScale,
   type CategoryLayout,
+  type Tick,
   categoryScale,
   nearestIndex,
   numberScale,
+  sameScale,
 } from '../utils/scale'
 import { type Span, stackSpans } from '../utils/stack'
 import {
@@ -43,6 +51,7 @@ import { zeroAlignedTicks } from '../utils/zero-aligned-ticks'
 import {
   type ActiveDatum,
   DEFAULT_TICK_COUNT,
+  LABEL_GAP,
   type MiraCartesianContext,
 } from './cartesian-context'
 import { MiraXAxis } from './x-axis'
@@ -118,38 +127,67 @@ export abstract class MiraCartesianChart
     }
   })
 
-  readonly yScale = computed<AxisScale>(() =>
-    this.horizontal() ? this.#categoryScale() : this.#yScaleOn('left'),
+  // A scale worked out again with nothing changed is the one there is: the
+  // axes measure their labels again as they change size, and a new scale
+  // would start the series' move anew.
+  readonly yScale = computed<AxisScale>(
+    () => (this.horizontal() ? this.#categoryScale() : this.#yScaleOn('left')),
+    { equal: sameScale },
   )
 
-  readonly rightYScale = computed<AxisScale>(() =>
-    this.horizontal() ? this.yScale() : this.#yScaleOn('right'),
+  readonly rightYScale = computed<AxisScale>(
+    () => (this.horizontal() ? this.yScale() : this.#yScaleOn('right')),
+    { equal: sameScale },
   )
 
-  readonly xScale = computed<AxisScale>(() => {
-    const { left, width } = this.plot()
-    const range: Extent = [left, left + width]
+  readonly xScale = computed<AxisScale>(
+    () => {
+      const { left, width } = this.plot()
+      const range: Extent = [left, left + width]
 
-    if (this.horizontal()) {
-      const { domain, ticks } = this.#xNice()
+      if (this.horizontal()) {
+        const values = this.#xValueAxis()
+        const { domain, ticks } = this.#fittingRoundTicks(
+          values.count,
+          (count) => valueTicks({ ...values, count }),
+          range,
+        )
+
+        return numberScale(domain, range, ticks)
+      }
+
+      const axis = this.#numberAxis()
+
+      if (axis === null) return this.#categoryScale()
+
+      if (this.categoryLayout === 'bands') {
+        throw new Error(
+          'A chart with a band per datum, such as <mira-bar-chart>, lays its data out by category: give its <mira-x-axis> no type="number".',
+        )
+      }
+
+      const given = axis.ticks()
+
+      if (given !== undefined) {
+        const domain = this.#xDomain()
+
+        return numberScale(
+          domain,
+          range,
+          this.#fittingGivenTicks(given, domain, range),
+        )
+      }
+
+      const { domain, ticks } = this.#fittingRoundTicks(
+        axis.tickCount(),
+        (count) => this.#xExactAt(count),
+        range,
+      )
 
       return numberScale(domain, range, ticks)
-    }
-
-    const axis = this.#numberAxis()
-
-    if (axis === null) return this.#categoryScale()
-
-    if (this.categoryLayout === 'bands') {
-      throw new Error(
-        'A chart with a band per datum, such as <mira-bar-chart>, lays its data out by category: give its <mira-x-axis> no type="number".',
-      )
-    }
-
-    const { domain, ticks } = this.#xExact()
-
-    return numberScale(domain, range, axis.ticks() ?? ticks)
-  })
+    },
+    { equal: sameScale },
+  )
 
   // The same places in a new list are the same: new ticks, or a new list of
   // the same ticks, leave the series where they are, and a move runs on.
@@ -444,14 +482,10 @@ export abstract class MiraCartesianChart
     ),
   )
 
-  // The ends of a number axis, the data's own or those it's given, and its
-  // round ticks between them.
-  readonly #xExact = computed<LinearTicks>(() =>
-    exactTicks(
-      this.#xExtent(),
-      this.xAxis()?.tickCount() ?? DEFAULT_TICK_COUNT,
-      givenEnds(this.xAxis()?.min(), this.xAxis()?.max()),
-    ),
+  // The ends of a number axis, the data's own or those it's given, exactly:
+  // the same whatever round ticks go between them, so any count gives them.
+  readonly #xDomain = computed<Extent>(
+    () => this.#xExactAt(DEFAULT_TICK_COUNT).domain,
   )
 
   // Whether each datum is on the x axis: on a number axis, with a value
@@ -461,7 +495,7 @@ export abstract class MiraCartesianChart
   readonly #onXAxis = computed<readonly boolean[]>(() => {
     if (this.#numberAxis() === null) return this.data().map(() => true)
 
-    const { domain } = this.#xExact()
+    const domain = this.#xDomain()
 
     return this.#xValues().map(
       (value) => value !== null && isWithin(domain, value),
@@ -469,23 +503,52 @@ export abstract class MiraCartesianChart
   })
 
   // The data's places by category: their points or their bands across the
-  // plot, or in a horizontal chart, down it from its top.
+  // plot, or in a horizontal chart, down it from its top. A tick at each
+  // datum, or where the labels of the axis that lays them out would run into
+  // each other, at every second, third… from the first, as many as have room
+  // beside one another, or one above another down a horizontal chart.
   readonly #categoryScale = computed<AxisScale>(() => {
     const { left, top, width, height } = this.plot()
     const range: Extent = this.horizontal()
       ? [top, top + height]
       : [left, left + width]
+    const count = this.data().length
+    const sizes = this.#categoryLabelSizes()
+    const labels = categoryScale(count, range, this.categoryLayout).ticks.map(
+      ({ value, offset }) => ({ offset, size: sizes[value] ?? 0 }),
+    )
 
-    return categoryScale(this.data().length, range, this.categoryLayout)
+    return categoryScale(
+      count,
+      range,
+      this.categoryLayout,
+      keptIndexes(labels, LABEL_GAP),
+    )
   })
 
-  // In a horizontal chart, the values' round ticks along x, by the x axis'
-  // tickCount, and the values rounded out to them, or the ends the axis is
-  // given, by the rules of a y axis with nothing on the other side. Every
-  // series lies across, measured on that one scale: one that can't, as a line,
-  // or one measured on the right throws, hidden too, or it would throw only
-  // once it's shown.
-  readonly #xNice = computed<LinearTicks>(() => {
+  // How far each datum's label reaches along the axes that lay the data out
+  // by category, the x axis, or down a horizontal chart, the y axes: the
+  // furthest any of them takes it, as the axis measures it. None without such
+  // an axis.
+  readonly #categoryLabelSizes = computed<readonly number[]>(() => {
+    const axes: ReadonlyArray<MiraXAxis | MiraYAxis | undefined> =
+      this.horizontal() ? [this.leftYAxis(), this.rightYAxis()] : [this.xAxis()]
+    const sizes = axes.flatMap((axis) =>
+      axis === undefined ? [] : [axis.categoryLabelSizes()],
+    )
+
+    return this.data().map((_, index) =>
+      Math.max(0, ...sizes.map((each) => each[index])),
+    )
+  })
+
+  // In a horizontal chart, what the values' scale along x is laid out by: the
+  // values, about as many round ticks as the x axis' tickCount asks for, and
+  // the ends it's given, by the rules of a y axis with nothing on the other
+  // side. Every series lies across, measured on that one scale: one that
+  // can't, as a line, or one measured on the right throws, hidden too, or it
+  // would throw only once it's shown.
+  readonly #xValueAxis = computed<ValueAxis>(() => {
     if (this.series().some((series) => !series.liesAcross)) {
       throw new Error(
         'A horizontal <mira-bar-chart> takes series that lie across, such as <mira-bar>: a line or an area lays its data out along x.',
@@ -498,12 +561,12 @@ export abstract class MiraCartesianChart
       )
     }
 
-    return valueTicks({
+    return {
       ...givenEnds(this.xAxis()?.min(), this.xAxis()?.max()),
       extent: this.#valueExtentOn('left'),
       count: this.xAxis()?.tickCount() ?? DEFAULT_TICK_COUNT,
       includeZero: true,
-    })
+    }
   })
 
   // Where the pointer finds each datum, along x or down y: at its position,
@@ -560,6 +623,66 @@ export abstract class MiraCartesianChart
     // browser only, as every hook after a render: on the server, the series
     // take the slots in the order they're written, as on a first render.
     afterRenderEffect(() => this.#drawnSlots.set(this.#paletteSlots()))
+  }
+
+  // The ends of a number axis, the data's own or those it's given, and about
+  // `count` round ticks between them.
+  #xExactAt(count: number): LinearTicks {
+    return exactTicks(
+      this.#xExtent(),
+      count,
+      givenEnds(this.xAxis()?.min(), this.xAxis()?.max()),
+    )
+  }
+
+  // Round ticks along x, as `ticksAt` gives them for a count: the most, up to
+  // `count`, whose labels on the x axis have room beside one another, placed
+  // across `range` with the domain they come with.
+  #fittingRoundTicks(
+    count: number,
+    ticksAt: (count: number) => LinearTicks,
+    range: Extent,
+  ): LinearTicks {
+    const fits = (asked: number): boolean => {
+      const { domain, ticks } = ticksAt(asked)
+
+      return labelsFit(
+        this.#placedXLabels(numberScale(domain, range, ticks).ticks),
+        LABEL_GAP,
+      )
+    }
+
+    return ticksAt(fittingCount(count, fits))
+  }
+
+  // The ticks the x axis is given within the domain, in order along it, every
+  // second, third… from the lowest where their labels would run into each
+  // other. A tick that's no number, as an invalid date, is no tick.
+  #fittingGivenTicks(
+    given: readonly number[],
+    domain: Extent,
+    range: Extent,
+  ): number[] {
+    const { ticks } = numberScale(
+      domain,
+      range,
+      given.filter(Number.isFinite).sort((a, b) => a - b),
+    )
+
+    return keptIndexes(this.#placedXLabels(ticks), LABEL_GAP).map(
+      (index) => ticks[index].value,
+    )
+  }
+
+  // The x axis' labels of number ticks, placed at the ticks, as wide as it
+  // writes them; of no size without the axis.
+  #placedXLabels(ticks: readonly Tick[]): PlacedLabel[] {
+    const widths = this.xAxis()?.numberLabelWidths(ticks) ?? []
+
+    return ticks.map(({ offset }, index) => ({
+      offset,
+      size: widths[index] ?? 0,
+    }))
   }
 
   // The room a y axis takes beside the plot: as it marks values, or in a

@@ -1,9 +1,13 @@
-import { LOCALE_ID, signal } from '@angular/core'
+import { LOCALE_ID, PLATFORM_ID, signal } from '@angular/core'
 import { TestBed } from '@angular/core/testing'
 
 import {
   type RenderedChart,
+  chartElementOf,
+  measureTenEach,
+  nextFrame,
   numbersOf,
+  pointAt,
   renderChart,
   styleOf,
   translation,
@@ -26,6 +30,10 @@ function axisOf(svg: SVGSVGElement): {
 }
 
 describe('MiraXAxis', () => {
+  // The label of each tick the axis draws, in their order.
+  const labelsOf = (svg: SVGSVGElement): Array<string | undefined> =>
+    axisOf(svg).ticks.map(({ label }) => label)
+
   const day = [
     { hour: '06', solar: 3 },
     { hour: '12', solar: 87 },
@@ -315,6 +323,289 @@ describe('MiraXAxis', () => {
     expect(warn).not.toHaveBeenCalled()
   })
 
+  describe('where its labels would run into each other', () => {
+    // December, a datum a day, '1' to '31': in the line chart `render` draws,
+    // a plot 370px across, a day every 12.33px.
+    const december = Array.from({ length: 31 }, (_, index) => ({
+      day: String(index + 1),
+      solar: 12,
+    }))
+
+    it('keeps every second, third… label from the first, as many as have room, each with its tick', async () => {
+      measureTenEach()
+
+      // Labels 10 or 20px wide, and 6px between them: every third datum has
+      // room, 37px apart, as from 11 on, every second would need 26.
+      const { chart, svg } = await render(
+        '<mira-x-axis dataKey="day" />',
+        december,
+      )
+      const positions = chart.positions()
+
+      expect(axisOf(svg).ticks.map(({ x, label }) => ({ x, label }))).toEqual(
+        Array.from({ length: 11 }, (_, index) => ({
+          x: positions[index * 3]!,
+          label: String(index * 3 + 1),
+        })),
+      )
+    })
+
+    it('keeps as many labels of bands as have room', async () => {
+      measureTenEach()
+
+      // Bands 15.42px wide, labels 50px wide and 6px between them: every
+      // fourth has room, 61.67px apart, as every third would be 46.25.
+      const { svg } = await renderChart(
+        `
+          <mira-bar-chart [data]="hours" [width]="400" [height]="200">
+            <mira-x-axis dataKey="hour" />
+            <mira-bar dataKey="usage" />
+          </mira-bar-chart>
+        `,
+        {
+          hours: Array.from({ length: 24 }, (_, hour) => ({
+            hour: `${String(hour).padStart(2, '0')}:00`,
+            usage: 1,
+          })),
+        },
+      )
+
+      expect(labelsOf(svg)).toEqual([
+        '00:00',
+        '04:00',
+        '08:00',
+        '12:00',
+        '16:00',
+        '20:00',
+      ])
+    })
+
+    it('keeps every second, third… of the labels its tickFormat writes, and the ticks of those alone', async () => {
+      measureTenEach()
+
+      // A label on the odd hours alone, 50px wide, two bands of 15.42px
+      // apart: every second of them has room, 61.67px apart.
+      const { chart, svg } = await renderChart(
+        `
+          <mira-bar-chart [data]="hours" [width]="400" [height]="200">
+            <mira-x-axis dataKey="hour" [tickFormat]="oddHours" />
+            <mira-bar dataKey="usage" />
+          </mira-bar-chart>
+        `,
+        {
+          hours: Array.from({ length: 24 }, (_, hour) => ({ hour, usage: 1 })),
+          oddHours: (hour: number) =>
+            hour % 2 === 1 ? `${String(hour).padStart(2, '0')}:00` : '',
+        },
+      )
+
+      expect(labelsOf(svg)).toEqual([
+        '01:00',
+        '05:00',
+        '09:00',
+        '13:00',
+        '17:00',
+        '21:00',
+      ])
+      expect(chart.xScale().ticks.map(({ value }) => value)).toEqual([
+        1, 5, 9, 13, 17, 21,
+      ])
+    })
+
+    it('measures its labels as its tickFormat writes them', async () => {
+      measureTenEach()
+
+      // 'Dec 1' to 'Dec 31', 50 and 60px wide: every sixth has room, 74px
+      // apart, as from 'Dec 11' on, every fifth would need 66.
+      const { svg } = await renderChart(
+        `
+          <mira-line-chart [data]="december" [width]="400" [height]="200">
+            <mira-x-axis dataKey="day" [tickFormat]="decemberOf" />
+            <mira-line dataKey="solar" />
+          </mira-line-chart>
+        `,
+        { december, decemberOf: (day: string) => `Dec ${day}` },
+      )
+
+      expect(labelsOf(svg)).toEqual([
+        'Dec 1',
+        'Dec 7',
+        'Dec 13',
+        'Dec 19',
+        'Dec 25',
+        'Dec 31',
+      ])
+    })
+
+    it('labels every datum again as the chart widens, keeping the ticks it had', async () => {
+      measureTenEach()
+
+      const width = signal(400)
+      const rendered = await renderChart(
+        `
+          <mira-line-chart [data]="december" [width]="width()" [height]="200">
+            <mira-x-axis dataKey="day" />
+            <mira-line dataKey="solar" />
+          </mira-line-chart>
+        `,
+        { december, width },
+      )
+      const ticks = (): Element[] =>
+        Array.from(rendered.svg.querySelectorAll('g.mira-x-axis > g'))
+      const fourth = ticks()[1]
+
+      // A day every 32.33px: room for each.
+      width.set(1000)
+      await rendered.fixture.whenStable()
+
+      expect(labelsOf(rendered.svg)).toEqual(december.map(({ day }) => day))
+      expect(ticks()[3]).withContext('the tick of the 4th').toBe(fourth)
+    })
+
+    it('leaves every datum its place, its label and the pointer, with its tick or without', async () => {
+      measureTenEach()
+
+      const rendered = await render('<mira-x-axis dataKey="day" />', december)
+      const { chart } = rendered
+
+      await pointAt(rendered, chart.positions()[1]!, 100)
+
+      expect(chart.xScale().ticks.length).toBe(11)
+      expect(chart.positions().length).toBe(31)
+      expect(chart.labels()).toEqual(december.map(({ day }) => day))
+      expect(chart.activeIndex()).toBe(1)
+    })
+
+    it('keeps as many labels as have room by their characters on the server', async () => {
+      TestBed.configureTestingModule({
+        providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
+      })
+
+      // 7.2px a character at 12px: every second has room, 24.67px apart,
+      // where 20.4 at most is needed.
+      const { svg } = await render('<mira-x-axis dataKey="day" />', december)
+
+      expect(labelsOf(svg)).toEqual(
+        december.filter((_, index) => index % 2 === 0).map(({ day }) => day),
+      )
+    })
+
+    // The room between each label the axis draws and the next, in px.
+    function gapsOf(svg: SVGSVGElement): number[] {
+      const boxes = Array.from(
+        svg.querySelectorAll('g.mira-x-axis text'),
+        (text) => text.getBoundingClientRect(),
+      )
+
+      return boxes.slice(1).map((box, index) => box.left - boxes[index].right)
+    }
+
+    // A canvas and the svg lay a text out within a px of each other.
+    const LEAST_GAP = 5
+
+    it("leaves room between the labels it keeps, measured in the page's font", async () => {
+      const { svg } = await render('<mira-x-axis dataKey="day" />', december)
+      const gaps = gapsOf(svg)
+
+      expect(gaps.length).toBeLessThan(30)
+      expect(Math.min(...gaps)).toBeGreaterThan(LEAST_GAP)
+    })
+
+    it('measures its labels as a rule of the page for text draws them', async () => {
+      const rule = document.createElement('style')
+
+      rule.textContent = '.mira-spec-spaced text { letter-spacing: 4px }'
+      document.head.append(rule)
+
+      try {
+        const { svg } = await renderChart(
+          `
+            <div class="mira-spec-spaced">
+              <mira-line-chart [data]="december" [width]="400" [height]="200">
+                <mira-x-axis dataKey="day" />
+                <mira-line dataKey="solar" />
+              </mira-line-chart>
+            </div>
+          `,
+          { december },
+        )
+        const text = svg.querySelector('g.mira-x-axis text')!
+
+        expect(getComputedStyle(text).letterSpacing)
+          .withContext('the rule draws the labels')
+          .toBe('4px')
+
+        expect(Math.min(...gapsOf(svg))).toBeGreaterThan(LEAST_GAP)
+      } finally {
+        rule.remove()
+      }
+    })
+
+    it('measures its labels in capitals where a rule of the page writes them so', async () => {
+      const rule = document.createElement('style')
+
+      rule.textContent =
+        '.mira-spec-capitals text { text-transform: uppercase }'
+      document.head.append(rule)
+
+      try {
+        const months = [
+          'january',
+          'february',
+          'march',
+          'april',
+          'may',
+          'june',
+          'july',
+          'august',
+          'september',
+          'october',
+          'november',
+          'december',
+        ].map((month) => ({ month, solar: 12 }))
+        const { svg } = await renderChart(
+          `
+            <div class="mira-spec-capitals">
+              <mira-line-chart [data]="months" [width]="400" [height]="200">
+                <mira-x-axis dataKey="month" />
+                <mira-line dataKey="solar" />
+              </mira-line-chart>
+            </div>
+          `,
+          { months },
+        )
+
+        expect(svg.querySelector('g.mira-x-axis text')!.textContent!.trim())
+          .withContext('the rule leaves the text as it is')
+          .toBe('january')
+        expect(Math.min(...gapsOf(svg))).toBeGreaterThan(LEAST_GAP)
+      } finally {
+        rule.remove()
+      }
+    })
+
+    it('measures its labels again as the page restyles them', async () => {
+      const spacing = signal('normal')
+      const rendered = await renderChart(
+        `
+          <div [style.letter-spacing]="spacing()">
+            <mira-line-chart [data]="december" [width]="400" [height]="200">
+              <mira-x-axis dataKey="day" />
+              <mira-line dataKey="solar" />
+            </mira-line-chart>
+          </div>
+        `,
+        { december, spacing },
+      )
+
+      spacing.set('4px')
+      await nextFrame(rendered)
+      await nextFrame(rendered)
+
+      expect(Math.min(...gapsOf(rendered.svg))).toBeGreaterThan(LEAST_GAP)
+    })
+  })
+
   describe('with numbers', () => {
     // A plot from 10 to 380 across, from 3 to 47 along x.
     const readings = [
@@ -322,6 +613,166 @@ describe('MiraXAxis', () => {
       { day: 20, solar: 4 },
       { day: 47, solar: 3 },
     ]
+
+    describe('where its labels would run into each other', () => {
+      it('asks for fewer round values, one at a time, until their labels have room', async () => {
+        measureTenEach()
+
+        // From 0 to 3,500 by 500, 52.86px apart: '1,000' and '1,500' need 56.
+        // 4 asked for take steps of 1,000.
+        const { chart, svg } = await render(
+          '<mira-x-axis type="number" dataKey="day" />',
+          [{ day: 0 }, { day: 3500 }],
+        )
+
+        expect(labelsOf(svg)).toEqual(['0', '1,000', '2,000', '3,000'])
+        expect(chart.xScale().domain).toEqual([0, 3500])
+      })
+
+      it('keeps 2 round values asked for at the fewest, even where they run into each other', async () => {
+        measureTenEach()
+
+        // A plot 50px across.
+        const { svg } = await renderChart(
+          `
+            <mira-line-chart [data]="data" [width]="80" [height]="200">
+              <mira-x-axis type="number" dataKey="day" />
+            </mira-line-chart>
+          `,
+          { data: [{ day: 0 }, { day: 3500 }] },
+        )
+
+        expect(labelsOf(svg)).toEqual(['0', '2,000'])
+      })
+
+      it('measures the labels of its values as its tickFormat writes them', async () => {
+        measureTenEach()
+
+        // From 0 to 35 by 5: as numbers they have room, but '30 kWh' and
+        // '35 kWh' need 66. 4 asked for take steps of 10.
+        const { svg } = await renderChart(
+          `
+            <mira-line-chart [data]="data" [width]="400" [height]="200">
+              <mira-x-axis type="number" dataKey="day" [tickFormat]="kwh" />
+            </mira-line-chart>
+          `,
+          {
+            data: [{ day: 0 }, { day: 35 }],
+            kwh: (value: number) => `${value} kWh`,
+          },
+        )
+
+        expect(labelsOf(svg)).toEqual(['0 kWh', '10 kWh', '20 kWh', '30 kWh'])
+      })
+
+      // 2026, from its first day to its last, with a tick on the first of
+      // each month, 'Jan' to 'Dec', 30px wide: 31 days are 31.5px.
+      const year = [
+        { time: Date.UTC(2026, 0, 1) },
+        { time: Date.UTC(2026, 11, 31) },
+      ]
+      const months = Array.from({ length: 12 }, (_, month) =>
+        Date.UTC(2026, month, 1),
+      )
+      const monthOf = new Intl.DateTimeFormat('en', {
+        month: 'short',
+        timeZone: 'UTC',
+      }).format
+
+      it('leaves out every second, third… of the ticks it is given, from the lowest, as many as it takes', async () => {
+        measureTenEach()
+
+        const { svg } = await renderChart(
+          `
+            <mira-line-chart [data]="year" [width]="400" [height]="200">
+              <mira-x-axis type="number" dataKey="time" [ticks]="months" [tickFormat]="monthOf" />
+            </mira-line-chart>
+          `,
+          { year, months, monthOf },
+        )
+
+        expect(labelsOf(svg)).toEqual([
+          'Jan',
+          'Mar',
+          'May',
+          'Jul',
+          'Sep',
+          'Nov',
+        ])
+      })
+
+      it('leaves room between the labels of the ticks it is given', async () => {
+        measureTenEach()
+
+        // From 100 to 210 by 10, 33.64px apart: 30px labels side by side, but
+        // with no room between them.
+        const { svg } = await renderChart(
+          `
+            <mira-line-chart [data]="data" [width]="400" [height]="200">
+              <mira-x-axis type="number" dataKey="day" [ticks]="ticks" />
+            </mira-line-chart>
+          `,
+          {
+            data: [{ day: 100 }, { day: 210 }],
+            ticks: Array.from({ length: 12 }, (_, index) => 100 + index * 10),
+          },
+        )
+
+        expect(labelsOf(svg)).toEqual([
+          '100',
+          '120',
+          '140',
+          '160',
+          '180',
+          '200',
+        ])
+      })
+
+      it('takes the ticks it is given in order along the axis with an invalid date among them, which is no tick', async () => {
+        measureTenEach()
+
+        const [first, ...rest] = [...months].reverse()
+        const { svg } = await renderChart(
+          `
+            <mira-line-chart [data]="year" [width]="400" [height]="200">
+              <mira-x-axis type="number" dataKey="time" [ticks]="ticks" [tickFormat]="monthOf" />
+            </mira-line-chart>
+          `,
+          { year, ticks: [first, new Date('soon'), ...rest], monthOf },
+        )
+
+        expect(labelsOf(svg)).toEqual([
+          'Jan',
+          'Mar',
+          'May',
+          'Jul',
+          'Sep',
+          'Nov',
+        ])
+      })
+
+      it('takes the ticks it is given in order along the axis, whichever way round they come', async () => {
+        measureTenEach()
+
+        const { svg } = await renderChart(
+          `
+            <mira-line-chart [data]="year" [width]="400" [height]="200">
+              <mira-x-axis type="number" dataKey="time" [ticks]="months" [tickFormat]="monthOf" />
+            </mira-line-chart>
+          `,
+          { year, months: [...months].reverse(), monthOf },
+        )
+
+        expect(labelsOf(svg)).toEqual([
+          'Jan',
+          'Mar',
+          'May',
+          'Jul',
+          'Sep',
+          'Nov',
+        ])
+      })
+    })
 
     it('marks round values within the data with a tick, read as numbers', async () => {
       const { chart, svg } = await render(
@@ -679,6 +1130,62 @@ describe('MiraXAxis', () => {
         { data, kwh: (value: number) => `${value} kWh` },
       )
     }
+
+    it('asks for fewer round values where their labels would run into each other, and ends the axis at the last of them', async () => {
+      measureTenEach()
+
+      // Up to 3,400, rounded out to 3,500 by 500, 52.86px apart: '1,000' and
+      // '1,500' need 56. 4 asked for take steps of 1,000, up to 4,000.
+      const { chart, svg } = await renderAcross(undefined, [
+        { appliance: 'Heat pump', usage: 3400 },
+        { appliance: 'Car', usage: 2600 },
+      ])
+
+      expect(axisOf(svg).ticks.map(({ label }) => label)).toEqual([
+        '0',
+        '1,000',
+        '2,000',
+        '3,000',
+        '4,000',
+      ])
+      expect(chart.xScale().domain).toEqual([0, 4000])
+    })
+
+    it('plays a move on as new values make its labels wider', async () => {
+      const rows = signal([
+        { appliance: 'Heat pump', usage: 3400 },
+        { appliance: 'Car', usage: 2600 },
+      ])
+      const rendered = await renderChart(
+        `
+          <mira-bar-chart
+            horizontal
+            [data]="rows()"
+            [width]="400"
+            [height]="200"
+            style="--mira-animation-duration: 1000ms"
+          >
+            <mira-x-axis />
+            <mira-y-axis dataKey="appliance" />
+            <mira-bar dataKey="usage" />
+          </mira-bar-chart>
+        `,
+        { rows },
+      )
+
+      // Up to 35,000: the labels widen, and the axis measures them again
+      // once the page has drawn them, a frame later.
+      rows.set([
+        { appliance: 'Heat pump', usage: 34000 },
+        { appliance: 'Car', usage: 26000 },
+      ])
+      await rendered.fixture.whenStable()
+      await nextFrame(rendered)
+      await nextFrame(rendered)
+
+      expect(chartElementOf(rendered).getAnimations().length).toBe(1)
+      expect(rendered.chart.animationProgress()).toBeLessThan(1)
+    })
 
     it('marks the values with round ticks from zero, read as numbers, under the plot', async () => {
       const { chart, svg } = await renderAcross()

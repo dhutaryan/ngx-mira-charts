@@ -1,19 +1,22 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  type ElementRef,
   LOCALE_ID,
   computed,
   forwardRef,
   inject,
   input,
   numberAttribute,
+  viewChild,
+  viewChildren,
 } from '@angular/core'
 
 import { MiraChartLayer, MiraLayerContent } from '../chart-layer'
 import { holdsZero } from '../utils/extent'
 import { labelOf, labelTicks } from '../utils/format'
 import { type NumberOrDate, optionalNumberOrTime } from '../utils/input'
-import { type AxisScale, placeWithin } from '../utils/scale'
+import { type AxisScale, type Tick, placeWithin } from '../utils/scale'
 import {
   AXIS_FONT_SIZE,
   DEFAULT_TICK_COUNT,
@@ -21,15 +24,19 @@ import {
   MiraCartesianContext,
   TICK_SIZE,
 } from './cartesian-context'
+import { injectLabelSize } from './inject-label-size'
 
 /**
  * The axis under the plot. On categories, as by default, a tick per datum,
  * labelled with the datum's value under `dataKey`, as it is, or as
- * `tickFormat` writes it. With `type="number"`, each datum at its value under
- * `dataKey` along a straight scale, from the lowest to the highest, or from
- * `min` to `max`, with ticks at round values or at the `ticks` given, read as
- * numbers in the app's locale (`LOCALE_ID`), or as `tickFormat` writes them. A
- * chart takes one x axis: a second one throws.
+ * `tickFormat` writes it; where their labels would run into each other, every
+ * second, third… of those that show, from the first, keeps its tick and its
+ * label, as many as have room beside one another, and a datum with an empty
+ * label keeps no tick. With `type="number"`, each datum at its
+ * value under `dataKey` along a straight scale, from the lowest to the
+ * highest, or from `min` to `max`, with ticks at round values or at the
+ * `ticks` given, read as numbers in the app's locale (`LOCALE_ID`), or as
+ * `tickFormat` writes them. A chart takes one x axis: a second one throws.
  *
  * Its line runs at zero, where values rise and fall from: the left side's, or
  * the right side's where zero is on that side alone, and where it's on neither,
@@ -57,7 +64,7 @@ import {
   ],
   template: `
     <ng-template miraLayerContent>
-      <svg:g class="mira-x-axis">
+      <svg:g #axis class="mira-x-axis">
         <svg:line
           [attr.x1]="chart.plot().left"
           [attr.x2]="chart.plot().left + chart.plot().width"
@@ -69,7 +76,12 @@ import {
             [attr.transform]="'translate(' + tick.offset + ',' + bottom() + ')'"
           >
             <svg:line [attr.y2]="tickEnd" />
-            <svg:text dy="0.71em" text-anchor="middle" [attr.y]="labelStart">
+            <svg:text
+              #label
+              dy="0.71em"
+              text-anchor="middle"
+              [attr.y]="labelStart"
+            >
               {{ tick.label }}
             </svg:text>
           </svg:g>
@@ -139,8 +151,10 @@ export class MiraXAxis extends MiraChartLayer {
   /**
    * On a number axis, the values to put ticks at, numbers or dates: those past
    * the axis' ends, the data's lowest and highest value or its own `min` and
-   * `max`, are left out. Unset, about `tickCount` round values. In a horizontal
-   * bar chart, they count for nothing: the axis takes round values there.
+   * `max`, are left out, and where their labels would run into each other,
+   * every second, third… from the lowest, as many as have room. Unset, about
+   * `tickCount` round values. In a horizontal bar chart, they count for
+   * nothing: the axis takes round values there.
    */
   readonly ticks = input<
     readonly number[] | undefined,
@@ -152,7 +166,9 @@ export class MiraXAxis extends MiraChartLayer {
    * default: round values, 1, 2 or 5 times a power of ten apart, within the
    * axis' ends, so it may show a few more or a few fewer. In a horizontal bar
    * chart, about how many to show along the values, from zero, rounded out to
-   * round ticks as a y axis' are.
+   * round ticks as a y axis' are. Where their labels would run into each
+   * other, the axis asks for fewer, one at a time, as long as more than 2,
+   * so their steps stay round.
    */
   readonly tickCount = input(DEFAULT_TICK_COUNT, {
     transform: numberAttribute,
@@ -192,7 +208,24 @@ export class MiraXAxis extends MiraChartLayer {
   /** The room the axis takes under the plot, in px: 30 by default. */
   readonly height = input(30, { transform: numberAttribute })
 
+  /**
+   * How far each datum's label reaches along the axis on categories, in px:
+   * its width, as the axis draws it. The chart keeps the ticks of those that
+   * have room.
+   *
+   * @internal
+   */
+  readonly categoryLabelSizes = computed(() =>
+    this.#categoryLabels().map(this.#labelSize().width),
+  )
+
   protected readonly chart = inject(MiraCartesianContext)
+
+  // The axis as drawn, and its labels, in the order of its ticks: the page
+  // styles them as it draws them.
+  protected readonly axis = viewChild<ElementRef<SVGGElement>>('axis')
+  protected readonly labelElements =
+    viewChildren<ElementRef<SVGTextElement>>('label')
 
   // How far down from the bottom of the plot, where they hang, a tick ends,
   // and its label starts.
@@ -231,17 +264,43 @@ export class MiraXAxis extends MiraChartLayer {
   // out.
   protected readonly labelledTicks = computed(() => {
     const { type, ticks } = this.chart.xScale()
-    const format = this.tickFormat()
 
-    if (type === 'number') return labelTicks(ticks, format, this.#locale)
+    if (type === 'number') {
+      return labelTicks(ticks, this.tickFormat(), this.#locale)
+    }
 
-    const categories = this.chart.categories()
+    const labels = this.#categoryLabels()
 
-    return ticks.map((tick) => ({
-      ...tick,
-      label: labelOf(categories[tick.value], format),
-    }))
+    return ticks.map((tick) => ({ ...tick, label: labels[tick.value] }))
   })
 
   readonly #locale = inject(LOCALE_ID)
+
+  // The room the axis' labels take, as it draws them.
+  readonly #labelSize = injectLabelSize(this.axis, this.labelElements)
+
+  // Each datum's label on categories: the axis draws those whose ticks the
+  // chart keeps, and measures them all.
+  readonly #categoryLabels = computed(() => {
+    const format = this.tickFormat()
+
+    return this.chart.categories().map((category) => labelOf(category, format))
+  })
+
+  /**
+   * How wide the labels of `ticks` of numbers are, in px, as the axis writes
+   * them, on a number axis and in a horizontal bar chart, and draws them: the
+   * chart asks of each set of ticks it could take, and keeps the one whose
+   * labels have room. Read in a `computed`, it follows the axis' format and
+   * its labels' style.
+   *
+   * @internal
+   */
+  numberLabelWidths(ticks: readonly Tick[]): number[] {
+    const { width } = this.#labelSize()
+
+    return labelTicks(ticks, this.tickFormat(), this.#locale).map(({ label }) =>
+      width(label),
+    )
+  }
 }
