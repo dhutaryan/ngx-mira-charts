@@ -18,6 +18,8 @@ The y axis takes as much room as its widest label, measured in its font, up to a
 
 On the server, where nothing can measure the labels, the axis guesses their width from their characters, and measures them once the browser draws the chart.
 
+With many bars in a low chart, the labels would stand closer than a line of text is tall: the y axis then keeps every second, third… label from the top, as many as have room one above another, as the [x axis does](/parts/cartesian/axes#labels-that-fit). A taller chart labels more of them.
+
 {{ NgDocActions.demo("BarHorizontalLongDemo") }}
 
 ## Several series

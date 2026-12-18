@@ -1,5 +1,6 @@
 import { clamp } from './clamp'
 import { type Extent, isWithin } from './extent'
+import { sameItems } from './same-items'
 
 /**
  * A tick on an axis: its value, and its place in px within the chart's svg,
@@ -37,7 +38,10 @@ export type AxisScale = {
   readonly invert: (offset: number) => number
   /**
    * The axis' ticks, each with its value and its place: on categories, a
-   * tick at each datum, its value the datum's index.
+   * tick at each datum, its value the datum's index, or where the labels of
+   * the axis that lays the data out would run into each other, at every
+   * second, third… datum whose label shows, from the first, as many as have
+   * room.
    */
   readonly ticks: readonly Tick[]
 }
@@ -97,10 +101,11 @@ export function placeWithin(scale: AxisScale, value: number): number {
 }
 
 /**
- * A scale of categories by the data's indexes, with a tick at each datum:
- * `count` points from the start of the range to its end, a single one in the
- * middle; or the middles of `count` bands of one width, edge to edge across
- * the range. What d3-scale's scalePoint and scaleBand give with no padding.
+ * A scale of categories by the data's indexes: `count` points from the start
+ * of the range to its end, a single one in the middle; or the middles of
+ * `count` bands of one width, edge to edge across the range. What d3-scale's
+ * scalePoint and scaleBand give with no padding. It has a tick at each datum,
+ * or at those of `tickIndexes` alone.
  *
  * @internal
  */
@@ -108,15 +113,37 @@ export function categoryScale(
   count: number,
   range: Extent,
   layout: CategoryLayout,
+  tickIndexes: readonly number[] = Array.from(
+    { length: count },
+    (_, index) => index,
+  ),
 ): AxisScale {
   const domain: Extent =
     layout === 'bands' ? [-0.5, count - 0.5] : [0, Math.max(0, count - 1)]
 
-  return axisScale(
-    'category',
-    domain,
-    range,
-    Array.from({ length: count }, (_, index) => index),
+  return axisScale('category', domain, range, tickIndexes)
+}
+
+/**
+ * Whether two scales place values alike: of the same type, over the same
+ * domain onto the same places, with the same ticks at the same places. As a
+ * signal's `equal`, it keeps the scale there is when one is worked out again
+ * with nothing changed, as when an axis measures its labels again, so what
+ * reads it, a move of the series among it, runs on.
+ *
+ * @internal
+ */
+export function sameScale(a: AxisScale, b: AxisScale): boolean {
+  const [low, high] = a.domain
+  const placedTicks = ({ ticks }: AxisScale): number[] =>
+    ticks.flatMap(({ value, offset }) => [value, offset])
+
+  return (
+    a.type === b.type &&
+    sameItems(a.domain, b.domain) &&
+    a(low) === b(low) &&
+    a(high) === b(high) &&
+    sameItems(placedTicks(a), placedTicks(b))
   )
 }
 

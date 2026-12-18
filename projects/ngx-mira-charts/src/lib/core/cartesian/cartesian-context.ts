@@ -61,6 +61,15 @@ export const LABEL_OFFSET = TICK_SIZE + TICK_PADDING
  */
 export const AXIS_FONT_SIZE = 12
 
+/**
+ * The room an axis leaves between two of its labels, side by side or one
+ * above another, in px: half the axes' own font size, whatever size the page
+ * gives their labels. Where they'd be closer, it leaves some out.
+ *
+ * @internal
+ */
+export const LABEL_GAP = AXIS_FONT_SIZE / 2
+
 // A class of its own rather than the chart's: the library's parts can't
 // import the chart, which imports the axes to leave them room. The way
 // Angular Material's tabs inject `MAT_TAB_GROUP`.
@@ -190,7 +199,9 @@ export abstract class MiraCartesianContext {
    * on categories, and its `type` is `'category'`: called with a datum's
    * index, it gives the y of the middle of its band, the bands edge to edge
    * down the plot, the first datum's at the top. Its `ticks` are a tick per
-   * datum, its value the datum's index.
+   * datum, its value the datum's index, or where the y axes' labels would run
+   * into each other, at every second, third… datum whose label shows, from
+   * the top, as many as have room one above another.
    */
   abstract readonly yScale: Signal<AxisScale>
 
@@ -238,28 +249,34 @@ export abstract class MiraCartesianContext {
   /**
    * Places the data along x. On categories, called with a datum's index, it
    * gives its x: a point spread from edge to edge of the plot in a line or an
-   * area chart, or in its middle for a single datum, and the middle of its
-   * band in a chart with bands. Find a datum's index by its label, with
+   * area chart, or in its middle for a single datum, and the middle of its band
+   * in a chart with bands. Find a datum's index by its label, with
    * `labels().indexOf()`. Its `ticks` are a tick per datum, its value the
-   * datum's index. On a number axis, `<mira-x-axis type="number">`, called
-   * with a value, it gives its x: from the data's lowest value at the left
-   * edge of the plot to their highest at its right edge, exactly, or a single
-   * value in the middle, and 0 to 1 with none. An end the axis is given, its
-   * `min` or its `max`, is at the edge instead, and a value past it maps past
-   * the plot. Its `ticks` are about `tickCount` round values between the two,
-   * none without a value where an end isn't given, or the axis' `ticks`
-   * between them. The x axis puts its labels at the ticks, and the grid its
-   * lines down. Its `invert` gives the value at an x, on categories an index
-   * with a fraction; the datum under the pointer is `activeIndex`.
+   * datum's index, or where the x axis' labels would run into each other, at
+   * every second, third… datum whose label shows, from the first, as many as
+   * have room beside one another: `positions` has every datum's x either way.
+   * On a number axis, `<mira-x-axis type="number">`, called with a value, it
+   * gives its x: from the data's lowest value at the left edge of the plot to
+   * their highest at its right edge, exactly, or a single value in the middle,
+   * and 0 to 1 with none. An end the axis is given, its `min` or its `max`, is
+   * at the edge instead, and a value past it maps past the plot. Its `ticks`
+   * are about `tickCount` round values between the two, none without a value
+   * where an end isn't given, or the axis' `ticks` between them; where the x
+   * axis' labels would run into each other, fewer round values, or every
+   * second, third… of the axis' own. The x axis puts its labels at the ticks,
+   * and the grid its lines down. Its `invert` gives the value at an x, on
+   * categories an index with a fraction; the datum under the pointer is
+   * `activeIndex`.
    *
    * In a horizontal bar chart, it places the values of the series instead,
    * from the left edge of the plot to its right edge, as `yScale` does in
    * other charts: it spans the `spans` of the visible series, and zero,
    * rounded out to about 5 round ticks, or about as many as the x axis'
-   * `tickCount` asks for, or runs between the ends the x axis is given. It
-   * has a tick at zero alone where the values are all zero, and none without
-   * values, unless the ends it's given say how far it runs; with no values
-   * other than zero, and no such ends, it runs from 0 to 1.
+   * `tickCount` asks for, or fewer where its labels would run into each
+   * other, or runs between the ends the x axis is given. It has a tick at
+   * zero alone where the values are all zero, and none without values,
+   * unless the ends it's given say how far it runs; with no values other than
+   * zero, and no such ends, it runs from 0 to 1.
    */
   abstract readonly xScale: Signal<AxisScale>
 

@@ -14,9 +14,9 @@
   <figure>
     <figcaption>
       1. A year's use of each appliance, in kWh. The names are long, so the bars
-      lie across; the x axis asks for 3 ticks, as 5 run into each other in a
-      chart this narrow (#27). The dashed line, a layer of the playground's own,
-      marks the average along the values
+      lie across; in a chart this narrow, the x axis takes fewer round values,
+      as 5 would run into each other (#27). The dashed line, a layer of the
+      playground's own, marks the average along the values
     </figcaption>
     <mira-bar-chart
       [horizontal]="horizontal()"
@@ -25,7 +25,7 @@
     >
       <mira-cartesian-grid strokeDasharray="3 3" />
       <mira-cursor />
-      <mira-x-axis dataKey="appliance" [tickCount]="3" />
+      <mira-x-axis dataKey="appliance" />
       <mira-y-axis dataKey="appliance" />
       <mira-bar dataKey="usage" fill="#3b82f6" />
       <app-average-line dataKey="usage" />
@@ -41,7 +41,7 @@
     <mira-bar-chart [horizontal]="horizontal()" [data]="pool" [height]="260">
       <mira-cartesian-grid strokeDasharray="3 3" />
       <mira-cursor />
-      <mira-x-axis dataKey="appliance" [tickCount]="3" />
+      <mira-x-axis dataKey="appliance" />
       <mira-y-axis dataKey="appliance" />
       <mira-bar dataKey="usage" fill="#3b82f6" />
       <mira-tooltip />

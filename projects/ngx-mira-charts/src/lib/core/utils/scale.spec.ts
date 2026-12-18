@@ -4,6 +4,7 @@ import {
   nearestIndex,
   numberScale,
   placeWithin,
+  sameScale,
 } from './scale'
 
 describe('linearScale', () => {
@@ -166,6 +167,87 @@ describe('categoryScale', () => {
       expect(Math.round(scale.invert(111))).toBe(1)
       expect(Math.round(scale.invert(209))).toBe(1)
     })
+  })
+})
+
+describe('categoryScale with ticks at some data', () => {
+  it('has a tick at each of the data it is given alone', () => {
+    const scale = categoryScale(7, [0, 70], 'bands', [0, 3, 6])
+
+    expect(scale.ticks.map(({ value }) => value)).toEqual([0, 3, 6])
+    expect(scale.ticks.map(({ offset }) => offset)).toEqual([5, 35, 65])
+  })
+
+  it('places every datum all the same', () => {
+    expect(categoryScale(7, [0, 70], 'bands', [0, 3, 6])(1)).toBe(15)
+  })
+})
+
+describe('sameScale', () => {
+  it('finds two scales worked out alike the same', () => {
+    expect(
+      sameScale(
+        numberScale([0, 10], [0, 100], [0, 5, 10]),
+        numberScale([0, 10], [0, 100], [0, 5, 10]),
+      ),
+    ).toBeTrue()
+    expect(
+      sameScale(
+        categoryScale(7, [0, 70], 'bands', [0, 3, 6]),
+        categoryScale(7, [0, 70], 'bands', [0, 3, 6]),
+      ),
+    ).toBeTrue()
+  })
+
+  it('tells scales of another type, domain or range apart', () => {
+    const scale = numberScale([0, 6], [0, 60], [0, 3, 6])
+
+    expect(
+      sameScale(scale, categoryScale(7, [0, 60], 'points', [0, 3, 6])),
+    ).toBeFalse()
+    expect(
+      sameScale(scale, numberScale([0, 7], [0, 60], [0, 3, 6])),
+    ).toBeFalse()
+    expect(
+      sameScale(scale, numberScale([0, 6], [0, 70], [0, 3, 6])),
+    ).toBeFalse()
+    expect(
+      sameScale(scale, numberScale([0, 6], [10, 60], [0, 3, 6])),
+    ).toBeFalse()
+  })
+
+  it('tells scales without ticks over other ranges apart', () => {
+    expect(
+      sameScale(
+        numberScale([0, 1], [0, 60], []),
+        numberScale([0, 1], [0, 70], []),
+      ),
+    ).toBeFalse()
+  })
+
+  it('tells scales that place values alike over other domains apart', () => {
+    // Each puts 0 at 0 and 10 at 100.
+    expect(
+      sameScale(
+        numberScale([0, 10], [0, 100], [0, 10]),
+        numberScale([0, 20], [0, 200], [0, 10]),
+      ),
+    ).toBeFalse()
+  })
+
+  it('tells scales with other ticks apart', () => {
+    const scale = numberScale([0, 6], [0, 60], [0, 3, 6])
+
+    expect(
+      sameScale(scale, numberScale([0, 6], [0, 60], [0, 2, 4, 6])),
+    ).toBeFalse()
+    expect(sameScale(scale, numberScale([0, 6], [0, 60], [0, 6]))).toBeFalse()
+    expect(
+      sameScale(
+        categoryScale(7, [0, 70], 'bands', [0, 3, 6]),
+        categoryScale(7, [0, 70], 'bands', [0, 2, 4, 6]),
+      ),
+    ).toBeFalse()
   })
 })
 

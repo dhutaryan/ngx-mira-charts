@@ -453,6 +453,17 @@ export function numbersOf(element: Element | null, names: string[]): number[] {
   return names.map((name) => Number(element?.getAttribute(name)))
 }
 
+/**
+ * Has the axes measure each character of a label as 10px wide, as they
+ * measure text in the browser, so a spec's labels take the same room on any
+ * machine, whatever fonts it has.
+ */
+export function measureTenEach(): void {
+  spyOn(CanvasRenderingContext2D.prototype, 'measureText').and.callFake(
+    (text: string) => ({ width: text.length * 10 }) as TextMetrics,
+  )
+}
+
 /** The values of a scale's ticks. */
 export function tickValues(ticks: ReadonlyArray<{ value: number }>): number[] {
   return ticks.map((tick) => tick.value)

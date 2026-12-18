@@ -1,5 +1,6 @@
 import {
   type RenderedChart,
+  measureTenEach,
   renderChart,
   styleOf,
 } from '../../../spec-helpers/chart'
@@ -215,6 +216,93 @@ describe('MiraCartesianGrid', () => {
         y2: top + height,
       })),
     )
+  })
+
+  describe('with many data', () => {
+    // December, a datum a day, '1' to '31'.
+    const december = Array.from({ length: 31 }, (_, index) => ({
+      day: String(index + 1),
+      solar: 12,
+    }))
+
+    // Lines down at `positions`, as the chart places them.
+    function downAt(
+      { chart }: RenderedChart,
+      positions: ReadonlyArray<number | null>,
+    ): Line[] {
+      const { top, height } = chart.plot()
+
+      return positions.map((x) => ({
+        x1: x!,
+        x2: x!,
+        y1: top,
+        y2: top + height,
+      }))
+    }
+
+    it('draws lines down only at the data whose labels the x axis keeps', async () => {
+      // Each character 10px wide: every third day's label has room.
+      measureTenEach()
+
+      const rendered = await renderChart(
+        `
+          <mira-line-chart [data]="december" [width]="400" [height]="200">
+            <mira-cartesian-grid />
+            <mira-x-axis dataKey="day" />
+          </mira-line-chart>
+        `,
+        { december },
+      )
+      const positions = rendered.chart.positions()
+
+      expect(gridOf(rendered.svg).down).toEqual(
+        downAt(
+          rendered,
+          positions.filter((_, index) => index % 3 === 0),
+        ),
+      )
+    })
+
+    it('draws lines across only at the bars whose labels the y axis keeps, in a horizontal bar chart', async () => {
+      // 12px labels, 6px between them, and a band 6px tall for each: every
+      // third has room.
+      const rendered = await renderChart(
+        `
+          <mira-bar-chart horizontal [data]="december" [width]="400" [height]="200">
+            <mira-cartesian-grid />
+            <mira-y-axis dataKey="day" />
+            <mira-bar dataKey="solar" />
+          </mira-bar-chart>
+        `,
+        { december: december.slice(0, 30) },
+      )
+
+      expect(gridOf(rendered.svg).across).toEqual(
+        acrossAt(
+          rendered,
+          rendered.chart
+            .positions()
+            .filter((_, index) => index % 3 === 0)
+            .map((offset) => ({ offset: offset! })),
+        ),
+      )
+    })
+
+    it('draws a line down at each of them without an x axis, however close', async () => {
+      // A datum every 3.7px.
+      const rendered = await renderChart(
+        `
+          <mira-line-chart [data]="data" [width]="400" [height]="200">
+            <mira-cartesian-grid />
+          </mira-line-chart>
+        `,
+        { data: Array.from({ length: 101 }, () => ({ solar: 12 })) },
+      )
+
+      expect(gridOf(rendered.svg).down).toEqual(
+        downAt(rendered, rendered.chart.positions()),
+      )
+    })
   })
 
   it('draws a line down the plot at each tick of a number axis', async () => {

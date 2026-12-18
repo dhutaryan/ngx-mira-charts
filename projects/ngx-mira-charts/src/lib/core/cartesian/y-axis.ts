@@ -1,20 +1,14 @@
-import { isPlatformBrowser } from '@angular/common'
 import {
   ChangeDetectionStrategy,
   Component,
-  DestroyRef,
   type ElementRef,
   LOCALE_ID,
-  PLATFORM_ID,
-  afterNextRender,
-  afterRenderEffect,
   booleanAttribute,
   computed,
   forwardRef,
   inject,
   input,
   numberAttribute,
-  signal,
   viewChild,
   viewChildren,
 } from '@angular/core'
@@ -23,13 +17,7 @@ import { MiraChartLayer, MiraLayerContent } from '../chart-layer'
 import { labelOf, labelTicks } from '../utils/format'
 import { optionalNumber } from '../utils/input'
 import { placeWithin } from '../utils/scale'
-import {
-  type TextStyle,
-  cutToWidth,
-  sameTextStyle,
-  textStyleOf,
-  textWidthIn,
-} from '../utils/text'
+import { cutToWidth } from '../utils/text'
 import {
   AXIS_FONT_SIZE,
   DEFAULT_TICK_COUNT,
@@ -37,6 +25,7 @@ import {
   MiraCartesianContext,
   TICK_SIZE,
 } from './cartesian-context'
+import { injectLabelSize } from './inject-label-size'
 
 /** The side of the plot a y axis runs along. */
 export type YAxisPosition = 'left' | 'right'
@@ -44,11 +33,6 @@ export type YAxisPosition = 'left' | 'right'
 // The room an axis of values takes beside the plot, in px, unless it's given
 // a width.
 const VALUE_ROOM = 60
-
-// About how wide a character of a label is, as a share of the font's size,
-// where nothing can measure it, as on the server: an average letter of a sans
-// serif.
-const CHARACTER_WIDTH = 0.6
 
 /**
  * An axis beside the plot: left of it, by default, or right of it with
@@ -77,13 +61,16 @@ const CHARACTER_WIDTH = 0.6
  * In a horizontal bar chart, it labels the data instead, as the x axis does on
  * categories: a tick at the middle of each datum's band, labelled with its
  * value under the `dataKey` of the left y axis, or else the right one's, as it
- * is, or as `tickFormat` writes it. On the left, its line runs at zero, where
- * the bars grow from, and its ticks and labels stay beside the plot, clear of
- * values below zero; on the right, its line runs along the plot's right edge,
- * by its ticks. It takes as much room as its widest label, up to a third of the
- * chart's width, or its `width`: a label that doesn't fit is cut short with an
- * ellipsis, and shows whole as the pointer rests on it. Its `min`, `max`,
- * `includeZero` and `tickCount` count for nothing there.
+ * is, or as `tickFormat` writes it; where their labels would run into each
+ * other, every second, third… of those that show, from the top, keeps its
+ * tick and its label, as many as have room one above another, and a datum
+ * with an empty label keeps no tick. On the left, its line runs
+ * at zero, where the bars grow from, and its ticks and labels stay beside the
+ * plot, clear of values below zero; on the right, its line runs along the
+ * plot's right edge, by its ticks. It takes as much room as its widest label,
+ * up to a third of the chart's width, or its `width`: a label that doesn't fit
+ * is cut short with an ellipsis, and shows whole as the pointer rests on it.
+ * Its `min`, `max`, `includeZero` and `tickCount` count for nothing there.
  *
  * @example
  * ```html
@@ -266,6 +253,20 @@ export class MiraYAxis extends MiraChartLayer {
     )
   })
 
+  /**
+   * How far each datum's label reaches along the axis in a horizontal bar
+   * chart, where the axis labels the data, in px: its height, as the axis
+   * draws it, and 0 for one with nothing to show. The chart keeps the ticks of
+   * those that have room.
+   *
+   * @internal
+   */
+  readonly categoryLabelSizes = computed(() => {
+    const { height } = this.#labelSize()
+
+    return this.#categoryLabels().map((label) => (label === '' ? 0 : height))
+  })
+
   protected readonly chart = inject(MiraCartesianContext)
 
   // The axis as drawn, and its labels, in the order of its ticks: the page
@@ -317,9 +318,9 @@ export class MiraYAxis extends MiraChartLayer {
       }))
     }
 
-    const labels = this.#dataLabels()
+    const labels = this.#categoryLabels()
     const room = this.labelRoom() - LABEL_OFFSET
-    const measure = this.#textWidth()
+    const measure = this.#labelSize().width
 
     return ticks.map((tick) => {
       const whole = labels[tick.value]
@@ -331,44 +332,22 @@ export class MiraYAxis extends MiraChartLayer {
 
   readonly #locale = inject(LOCALE_ID)
 
-  // How the axis draws its labels, as the browser last styled them; null
-  // before it has, as on the server.
-  readonly #labelStyle = signal<TextStyle | null>(null, {
-    equal: sameTextStyle,
-  })
+  // The room the axis' labels take, as it draws them.
+  readonly #labelSize = injectLabelSize(this.axis, this.labelElements)
 
-  // How many times the labels have changed size on the page since the axis
-  // came: in another style, or in the same one with a web font that arrived,
-  // which makes the same text wider or narrower.
-  readonly #restyles = signal(0)
-
-  // Measures a label in px as the axis draws it, once the browser has styled
-  // it, and again as the page restyles it. Until then, as on the server, and
-  // where the page can't measure text, as a test's jsdom can't, by the number
-  // of its characters.
-  readonly #textWidth = computed<(text: string) => number>(() => {
-    const style = this.#labelStyle()
-
-    this.#restyles()
-
-    return (
-      (style === null ? null : textWidthIn(style)) ??
-      ((text) => text.length * AXIS_FONT_SIZE * CHARACTER_WIDTH)
-    )
-  })
-
-  // The labels of the data in a horizontal chart: the axis takes its room by
-  // them, and draws them.
-  readonly #dataLabels = computed(() => {
+  // Each datum's label in a horizontal chart: the axis takes its room by them,
+  // and draws those whose ticks the chart keeps.
+  readonly #categoryLabels = computed(() => {
     const format = this.tickFormat()
 
     return this.chart.categories().map((category) => labelOf(category, format))
   })
 
-  // How wide the widest of them is: measured again only as the labels or the
-  // font change, not as the chart resizes.
+  // How wide the widest of them is: measured again as the labels change, and
+  // as the axis changes size on the page, in case a font or a style made
+  // them wider or narrower.
   readonly #widestLabel = computed(() =>
-    Math.max(0, ...this.#dataLabels().map(this.#textWidth())),
+    Math.max(0, ...this.#categoryLabels().map(this.#labelSize().width)),
   )
 
   // The y scale of its side.
@@ -377,46 +356,4 @@ export class MiraYAxis extends MiraChartLayer {
       ? this.chart.rightYScale()
       : this.chart.yScale(),
   )
-
-  /** @internal */
-  constructor() {
-    super()
-
-    // On the server, nothing styles the axis: its labels are estimated.
-    if (!isPlatformBrowser(inject(PLATFORM_ID))) return
-
-    const destroyRef = inject(DestroyRef)
-
-    // The axis takes its labels' style once the browser has drawn them, and
-    // as other labels come, before the page is painted.
-    afterRenderEffect({
-      earlyRead: () => this.#styleOnPage(),
-      write: (style) => this.#labelStyle.set(style()),
-    })
-
-    // And again whenever the labels change size on their own, as when a font
-    // loads or the page's style changes: then the plot follows a frame later.
-    afterNextRender(() => {
-      const axis = this.axis()?.nativeElement
-
-      if (!axis) return
-
-      const observer = new ResizeObserver(() => {
-        this.#labelStyle.set(this.#styleOnPage())
-        this.#restyles.update((count) => count + 1)
-      })
-
-      observer.observe(axis)
-      destroyRef.onDestroy(() => observer.disconnect())
-    })
-  }
-
-  // How the page draws the axis' labels: as it draws the first one, which
-  // takes the rules the page gives text too, or the axis itself without one.
-  #styleOnPage(): TextStyle | null {
-    const element =
-      this.labelElements().at(0)?.nativeElement ?? this.axis()?.nativeElement
-
-    return element ? textStyleOf(element) : null
-  }
 }

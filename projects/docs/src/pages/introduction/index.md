@@ -27,6 +27,7 @@ It's deliberately focused: a few kinds of chart, drawn in SVG. If you need many 
 - 🥞 Stacks: [bars](/charts/bar-chart/stacked-bars), [areas](/charts/area-chart/stacked-areas) or [lines](/charts/line-chart/overview#stacked-lines) that share a `stackId` stand on each other, above zero and below
 - ↕️ Values below zero, and gaps where a value is missing, or [lines that run on over them](/charts/line-chart/missing-values#running-on-over-the-gaps)
 - 🧭 [Axes](/parts/cartesian/axes), a [grid](/parts/cartesian/grid) and a [cursor](/parts/cartesian/cursor) at the datum under the pointer
+- ↔️ [Axis labels with room between them](/parts/cartesian/axes#labels-that-fit): on a narrow chart, every second or third one, or fewer round values
 - 🕒 [Numbers and dates along x](/parts/cartesian/axes#numbers-along-x): each datum at its value, with ticks of your own
 - 🔤 [Formats of your own](/parts/cartesian/axes#formats): units, currencies and dates on the axes, and in the [tooltip](/parts/general/tooltip#values) along with them
 - 📏 [A second y axis](/parts/cartesian/axes#a-second-y-axis), on the right, for a measure of another size, with zero at the same height on both
