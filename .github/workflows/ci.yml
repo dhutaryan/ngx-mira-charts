@@ -3,6 +3,9 @@ name: CI
 on:
   pull_request:
     branches: [main, dev]
+    # `edited` too, for a pull request moved from main to dev: a re-run would
+    # still see the old base.
+    types: [opened, synchronize, reopened, edited]
 
 permissions:
   contents: read
@@ -50,6 +53,14 @@ jobs:
     name: Lint, test & build
     runs-on: ubuntu-latest
     steps:
+      # main only takes releases, pushed from dev without a pull request. A step
+      # of this job, not a job before it: a required job that's skipped passes.
+      - name: Refuse a pull request into main
+        if: github.base_ref == 'main'
+        run: |
+          echo "::error title=Wrong base branch::Open it into dev: use Edit beside the title to change the base."
+          exit 1
+
       - name: Checkout
         uses: actions/checkout@v7
 
