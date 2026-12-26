@@ -958,6 +958,50 @@ describe('MiraTooltip', () => {
       expect(place.left + place.width).toBeGreaterThan(150)
     })
 
+    it('goes where it does with HTML of your own written before it', async () => {
+      const rendered = await renderChart(
+        `
+          <mira-line-chart [data]="day" [width]="400" [height]="200">
+            <mira-line dataKey="solar" />
+            <p style="height: 40px; margin: 0">A sunny day</p>
+            <mira-tooltip />
+          </mira-line-chart>
+        `,
+        { day: [{ solar: 1 }, { solar: 2 }] },
+      )
+
+      await pointAt(rendered, 20, 50)
+
+      const frame = shownTooltip(rendered)
+      const { left, top } = frame.getBoundingClientRect()
+      const svg = rendered.svg.getBoundingClientRect()
+
+      expect(left - svg.left).toBe(placeOf(frame).left)
+      expect(top - svg.top).toBe(placeOf(frame).top)
+    })
+
+    // A finger's sideways drag would scroll it otherwise, not move the mark.
+    it('widens nothing the chart is in as it runs past it', async () => {
+      const rendered = await renderChart(
+        `
+          <div class="card" style="width: 120px; overflow: auto">
+            <mira-line-chart [data]="day" [height]="200">
+              <mira-line dataKey="solar" name="What the panels made" />
+              <mira-tooltip />
+            </mira-line-chart>
+          </div>
+        `,
+        { day: [{ solar: 1 }, { solar: 2 }] },
+      )
+      const card: HTMLElement =
+        rendered.fixture.nativeElement.querySelector('.card')
+
+      await pointAt(rendered, 50, 50)
+
+      expect(shownTooltip(rendered).offsetWidth).toBeGreaterThan(120)
+      expect(card.scrollWidth).toBe(card.clientWidth)
+    })
+
     it('is placed where it fits as it changes for another datum, before the page is painted', async () => {
       const rendered = await render(
         `

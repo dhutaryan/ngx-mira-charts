@@ -1,3 +1,19 @@
+// #12: on a phone, a section with something wider than the screen scrolls by
+// itself. The page doesn't then: scrolling sideways, it would take that drag
+// from every chart.
+@media (max-width: 600px) {
+  app-labels-fit,
+  app-format-cases,
+  .stacks {
+    overflow-x: auto;
+  }
+
+  app-labels-fit,
+  app-format-cases {
+    display: block;
+  }
+}
+
 // The app's own item for the bar chart's legend: a pill outlined in the
 // series' color, gray with the rest of the item while the series is hidden.
 .chip {

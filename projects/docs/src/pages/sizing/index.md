@@ -8,6 +8,8 @@ A chart takes the size of the element it's in: its width, and its height when it
 
 {{ NgDocActions.demo("SizingFixedDemo") }}
 
+A chart wider than the screen goes in a box that scrolls: see [Wider than the screen](/touch#wider-than-the-screen).
+
 CSS `width` and `height` on the chart's own element don't size it: use these inputs, or size its container. Put the space around a chart on its container as well: the chart fills its container's width, so a CSS margin at its left or right pushes it past the container. So does padding, unless the chart's `box-sizing` is `border-box`.
 
 ## Margin
@@ -30,4 +32,4 @@ A container that takes its width from what's in it gets no width from a chart in
 
 ## Before it's measured
 
-On the server, in the browser's first frame and while it's hidden, a chart can't measure its container, so it draws at 600 × 300, or at its `width` and `height`. It takes its container's size as soon as it can measure it.
+On the server, in the browser's first frame and while it's hidden, a chart can't measure its container, so it draws at 600 × 300, scaled down where its container is narrower, or at its `width` and `height`. It takes its container's size as soon as it can measure it. On the server, a chart in a container with no width to give it shows nothing until then.

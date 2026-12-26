@@ -349,10 +349,12 @@ export abstract class MiraCartesianContext {
 
   /**
    * Where the pointer last moved over the svg, in its px, over the margins and
-   * the axes too; null before it comes and once it's left. It's placed again
-   * when the chart resizes under a pointer that stays put, but not when the
-   * chart moves under it, as when the page scrolls: then it waits for the
-   * pointer to move.
+   * the axes too; null before it comes and once it's left. Where a finger
+   * lifts, or a pen, it stays, until a tap outside the chart, or until the
+   * chart resizes; a scroll or a pinch that starts on the chart puts it back
+   * where it was. It's placed again when the chart resizes under a pointer
+   * that stays put, but not when the chart moves under it, as when the page
+   * scrolls: then it waits for the pointer to move.
    */
   abstract readonly pointer: Signal<Point | null>
 

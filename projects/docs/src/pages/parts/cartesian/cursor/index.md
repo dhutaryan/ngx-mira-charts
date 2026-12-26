@@ -4,6 +4,6 @@
 
 It takes its color from `--mira-cursor-color`, and a band takes it at 25% opacity.
 
-Point at the charts to see it. Both plot the same sunny day at a home with solar panels, in kW: amber is what the panels make, blue what the home uses.
+Point at the charts to see it, or tap them on a [touch screen](/touch). Both plot the same sunny day at a home with solar panels, in kW: amber is what the panels make, blue what the home uses.
 
 {{ NgDocActions.demo("CursorDemo") }}

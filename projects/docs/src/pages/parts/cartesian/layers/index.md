@@ -78,7 +78,7 @@ Each value of `MiraCartesianContext` is a signal, and its places are in px withi
 - `spans()`: where each visible series' values sit, along y, or along x in a horizontal bar chart, a map from each series of `visibleSeries()` to a `Span` per datum: its `value`, the `start` it rests on, zero or the end of the values before it in its stack, on its side, and its `end`, for its side's scale to place. A span is null where a series alone has no value, and throughout for a series in a stack with no value at all; where a series in a stack has no value, its span has a null `value` and no height. A hidden series has no entry;
 - `palette()`: the color the [palette](/theming#series-colors) gives each series without a color of its own, a map from the series to a `var()`. Hidden series keep theirs; a series with a color of its own has no entry;
 - `active()`: the datum under the pointer, with its `index`, its row as `datum`, its x as `position`, its y in a horizontal bar chart, and its `label`, or null; `activeIndex()` is its index alone;
-- `pointer()`: where the pointer last moved over the svg, or null once it's left.
+- `pointer()`: where the pointer last moved over the svg, or null once it's left; where a finger lifted, until [a tap outside the chart](/touch). In your layer's own handler of a `pointerdown`, a `pointermove` or a `pointerup`, it's where that event is.
 
 The API reference of `MiraCartesianContext` has each of them in full.
 
