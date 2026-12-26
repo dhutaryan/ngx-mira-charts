@@ -36,6 +36,7 @@ import { FormatCases } from './format-cases'
 import { HorizontalBars } from './horizontal-bars'
 import { LabelsFit } from './labels-fit'
 import { NumberAxisCases } from './number-axis-cases'
+import { TouchCases } from './touch-cases'
 
 type Visits = {
   name: string
@@ -356,6 +357,7 @@ function randomValue(): number {
     AxisRange,
     FormatCases,
     LabelsFit,
+    TouchCases,
   ],
   templateUrl: './app.html',
   styleUrl: './app.scss',

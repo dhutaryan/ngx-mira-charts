@@ -144,7 +144,8 @@ export class MiraTooltipContent {
  * stays put as the pointer moves about the slice. Where it fits on neither
  * side, it's pressed onto the room the margin leaves, on the slice's side.
  *
- * A box bigger than the plot starts at its edge and runs past it.
+ * A box bigger than the plot starts at its edge and runs past it, and past the
+ * chart, without widening the page.
  *
  * The box's text takes the chart's `color`. The rest are CSS custom
  * properties, to set anywhere above the tooltip:
@@ -207,12 +208,20 @@ export class MiraTooltipContent {
     }
   `,
   styles: `
+    /* Over the legend, wherever either is written: a box bigger than the plot
+       runs past it, onto the legend. Past the chart too: contained, it doesn't
+       widen the page then, which would scroll sideways while the box shows. */
+    :host {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      contain: layout;
+    }
+
     /* Where the box goes, as big as the box, which is measured there to keep
-       it on the plot. Over the legend, wherever either is written: a box
-       bigger than the plot runs past it, onto the legend. */
+       it on the plot. */
     .mira-tooltip-frame {
       position: absolute;
-      z-index: 1;
       width: max-content;
     }
 

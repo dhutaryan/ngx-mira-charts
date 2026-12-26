@@ -1,0 +1,88 @@
+<p>
+  Open it on a phone, or in the browser's device mode. A tap marks a datum, and
+  the mark stays until a tap outside the chart. A drag up or down scrolls the
+  page and two fingers zoom it, from a chart too, and the mark stays as it was.
+</p>
+
+<figure>
+  <figcaption>
+    1. A chart that fits, with nothing in it to scroll: a sideways drag moves
+    the mark. The last click found {{ clicked() }}.
+  </figcaption>
+  <mira-line-chart
+    #chart
+    [data]="day"
+    [height]="240"
+    ariaLabel="Solar output and home usage, kW"
+    (click)="clicked.set(chart.active()?.label ?? 'nothing')"
+  >
+    <mira-cartesian-grid strokeDasharray="3 3" />
+    <mira-cursor />
+    <mira-x-axis dataKey="hour" />
+    <mira-y-axis />
+    <mira-area dataKey="solar" name="Solar" stroke="#d97706" />
+    <mira-line dataKey="usage" name="Usage" stroke="#3b82f6" />
+    <mira-tooltip />
+    <mira-legend toggleable />
+  </mira-line-chart>
+</figure>
+
+<figure>
+  <figcaption>
+    2. A chart wider than its box: a swipe scrolls it, and a tap marks a datum
+  </figcaption>
+  <div class="scroller">
+    <mira-bar-chart
+      [data]="month"
+      [width]="1200"
+      [height]="220"
+      ariaLabel="Solar output and home usage by day, kWh"
+    >
+      <mira-cartesian-grid strokeDasharray="3 3" [vertical]="false" />
+      <mira-cursor />
+      <mira-x-axis dataKey="day" />
+      <mira-y-axis />
+      <mira-bar dataKey="solar" name="Solar" fill="#d97706" />
+      <mira-bar dataKey="usage" name="Usage" fill="#3b82f6" />
+      <mira-tooltip />
+    </mira-bar-chart>
+  </div>
+</figure>
+
+<figure>
+  <figcaption>3. Cards to swipe, with a chart in each</figcaption>
+  <div class="scroller strip">
+    @for (key of cards; track key) {
+      <div class="card">
+        <mira-line-chart
+          [data]="day"
+          [height]="180"
+          [ariaLabel]="key + ' by hour, kW'"
+        >
+          <mira-cursor />
+          <mira-x-axis dataKey="hour" />
+          <mira-line [dataKey]="key" [name]="key" />
+          <mira-tooltip />
+        </mira-line-chart>
+      </div>
+    }
+  </div>
+</figure>
+
+<figure>
+  <figcaption>
+    4. Only the pink handle moves in this one, up and down (#72): the goal is
+    {{ goal().toFixed(1) }} kW
+  </figcaption>
+  <mira-line-chart
+    [data]="day"
+    [height]="220"
+    ariaLabel="Home usage and a goal for it, kW"
+  >
+    <mira-cartesian-grid strokeDasharray="3 3" />
+    <mira-x-axis dataKey="hour" />
+    <mira-y-axis />
+    <mira-line dataKey="usage" name="Usage" stroke="#3b82f6" />
+    <app-goal-line [(value)]="goal" />
+  </mira-line-chart>
+</figure>

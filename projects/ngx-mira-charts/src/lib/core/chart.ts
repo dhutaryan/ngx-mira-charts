@@ -18,6 +18,7 @@ import {
 } from '@angular/core'
 
 import { MiraChartLayer } from './chart-layer'
+import { injectPointer } from './inject-pointer'
 import {
   ChartLegend,
   type LegendEntry,
@@ -27,7 +28,7 @@ import { CHART_THEME } from './theme'
 import type { ChartDatum, ChartMargin, ChartSize } from './types'
 import { millisecondsOf } from './utils/css-time'
 import { optionalNumber } from './utils/input'
-import type { Point } from './utils/path'
+import { inSidewaysScroller } from './utils/sideways-scroller'
 import { sameSize } from './utils/size'
 
 /**
@@ -52,6 +53,7 @@ export const CHART_TEMPLATE = `
       [attr.width]="size().width"
       [attr.height]="size().height"
       [attr.viewBox]="viewBox()"
+      [style.max-width]="fitsContainer() ? '100%' : null"
       [attr.aria-label]="ariaLabel() ?? null"
     >
       @for (layer of drawnLayers(); track layer) {
@@ -92,6 +94,15 @@ export const CHART_STYLES = [
 
     svg {
       display: block;
+    }
+
+    /* A finger held on the chart, then moved along it, would select the axes'
+       labels instead. A mouse still can. */
+    @media (pointer: coarse) {
+      svg {
+        -webkit-user-select: none;
+        user-select: none;
+      }
     }
 
     /* Positioned, so its HTML can be placed in the svg's px, and clear for
@@ -138,7 +149,7 @@ const FALLBACK_SIZE: ChartSize = { width: 600, height: 300 }
   host: {
     '[style.display]': '"block"',
     // Fills its container's width, even where the container would center it,
-    // as a flex column with `align-items: center` does.
+    // as a flex column that centers its items does.
     '[style.width]': 'width() === undefined ? "100%" : null',
     // Fills a container that has a height. In one without, the chart is as
     // tall as it draws itself.
@@ -149,6 +160,10 @@ const FALLBACK_SIZE: ChartSize = { width: 600, height: 300 }
     // narrower. With a width, it counts, so a flex row of charts with a width
     // lays out by them.
     '[style.contain]': 'width() === undefined ? "inline-size" : null',
+    // A finger dragged sideways moves along the chart, or scrolls what's
+    // around it where that scrolls sideways. Up and down it scrolls the page,
+    // and two fingers zoom it, as they do anywhere.
+    '[style.touch-action]': 'takesDrags() ? "pan-y pinch-zoom" : null',
     // With `animated` off, what its parts animate in CSS, such as a line
     // drawing in, takes no time either.
     '[style.--_mira-animation-duration]': 'animated() ? null : "0s"',
@@ -225,10 +240,12 @@ export abstract class MiraChart implements LegendSource {
 
   /**
    * Where the pointer last moved over the svg, in its px, over its margins
-   * too; null before it comes and once it's left. It's placed again when the
-   * chart resizes under a pointer that stays put, but not when the chart
-   * moves under it, as when the page scrolls: then it waits for the pointer
-   * to move.
+   * too; null before it comes and once it's left. Where a finger lifts, or a
+   * pen, it stays, until a tap outside the chart, or until the chart resizes;
+   * a scroll or a pinch that starts on the chart puts it back where it was.
+   * It's placed again when the chart resizes under a pointer that stays put,
+   * but not when the chart moves under it, as when the page scrolls: then it
+   * waits for the pointer to move.
    */
   readonly pointer = computed(() => this.#pointer())
 
@@ -276,8 +293,30 @@ export abstract class MiraChart implements LegendSource {
   /** The chart's legend, if it has one: the chart leaves room for it. */
   protected readonly legend = contentChild(ChartLegend, { descendants: false })
 
+  /**
+   * Whether a finger dragged sideways is the chart's: where nothing around it
+   * scrolls that way. It isn't until that's known, nor on the server.
+   */
+  protected readonly takesDrags = computed(() => this.#takesDrags())
+
   /** The chart's svg, where the pointer is tracked. */
   protected readonly svg = viewChild.required<ElementRef<SVGSVGElement>>('svg')
+
+  /**
+   * Whether the svg is held to its container's width: in a chart that takes
+   * its width from it. Until the chart has measured its container, and for a
+   * moment as that narrows, it draws wider, and the page would scroll sideways;
+   * Safari then goes on scrolling it, with nothing there. A container with no
+   * width to give, such as an inline-block, doesn't hold the svg, or nothing
+   * would show.
+   */
+  protected readonly fitsContainer = computed(() => {
+    const measured = this.#measured()
+    // A hidden chart measures 0 by 0, and has a width once it shows.
+    const hasNoWidth = measured?.width === 0 && measured.height > 0
+
+    return this.width() === undefined && !hasNoWidth
+  })
 
   protected readonly viewBox = computed(() => {
     const { width, height } = this.size()
@@ -287,8 +326,8 @@ export abstract class MiraChart implements LegendSource {
 
   // The size of the chart's element, as the browser last laid it out.
   readonly #measured = signal<ChartSize | null>(null, { equal: sameSize })
-  // The pointer in the svg's own px, while it's over the svg.
-  readonly #pointer = signal<Point | null>(null)
+  readonly #pointer = injectPointer(this.svg, this.size)
+  readonly #takesDrags = signal(false)
 
   readonly #element = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement
   readonly #browser = isPlatformBrowser(inject(PLATFORM_ID))
@@ -305,14 +344,8 @@ export abstract class MiraChart implements LegendSource {
     const element = this.#element
     const destroyRef = inject(DestroyRef)
 
-    // In the browser only: on the server there's no layout to measure, and no
-    // pointer.
+    // In the browser only: on the server there's no layout to measure.
     afterNextRender(() => {
-      const svg = this.svg().nativeElement
-      // The pointer's last place on the page: the svg can resize under a
-      // pointer that stays put.
-      let client: Point | null = null
-
       const observer = new ResizeObserver(([entry]) => {
         const { width, height } = entry.contentRect
 
@@ -321,33 +354,36 @@ export abstract class MiraChart implements LegendSource {
           width: Math.floor(width),
           height: Math.floor(height),
         })
-
-        if (client) this.#pointer.set(this.#inSvg(client))
       })
-
-      // Listened to outside the template, where every event would check the
-      // chart again: here, a pointer moving about the same datum re-runs no
-      // template, as the active index doesn't change.
       const listening = new AbortController()
       const options = { signal: listening.signal }
-      const track = (event: PointerEvent): void => {
-        client = { x: event.clientX, y: event.clientY }
-        this.#pointer.set(this.#inSvg(client))
-      }
-      const leave = (): void => {
-        client = null
-        this.#pointer.set(null)
-      }
 
       observer.observe(element)
-      svg.addEventListener('pointermove', track, options)
-      svg.addEventListener('pointerdown', track, options)
-      svg.addEventListener('pointerleave', leave, options)
+      // For the next drag: as a finger comes down, the browser has settled
+      // whose this one is. Capturing, so a part of the chart can't stop it.
+      element.addEventListener('pointerdown', () => this.#lookAround(), {
+        ...options,
+        capture: true,
+      })
+      // As two fingers zoom the page, among other things.
+      element.ownerDocument.defaultView?.visualViewport?.addEventListener(
+        'resize',
+        () => this.#lookAround(),
+        options,
+      )
 
       destroyRef.onDestroy(() => {
         observer.disconnect()
         listening.abort()
       })
+    })
+
+    // Once the chart is drawn at a new size, or its container has one: before
+    // that, the svg can still be wider than the container.
+    afterRenderEffect(() => {
+      this.size()
+      this.#measured()
+      this.#lookAround()
     })
 
     // Plays each move that takes time, after the render, where the page can
@@ -423,17 +459,9 @@ export abstract class MiraChart implements LegendSource {
     return this.#browser && previous !== undefined && this.animated()
   }
 
-  // A point on the page, in the svg's own px, whatever scales the svg there.
-  #inSvg(client: Point): Point | null {
-    const matrix = this.svg().nativeElement.getScreenCTM()
-
-    if (!matrix) return null
-
-    const { x, y } = new DOMPoint(client.x, client.y).matrixTransform(
-      matrix.inverse(),
-    )
-
-    return { x, y }
+  // Whose a finger's sideways drag is, by what's around the chart now.
+  #lookAround(): void {
+    this.#takesDrags.set(!inSidewaysScroller(this.#element))
   }
 
   // How long a move takes, in ms: the theme's `--_mira-animation-duration`,

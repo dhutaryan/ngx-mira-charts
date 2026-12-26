@@ -4,9 +4,9 @@
 
 The label is the one the x axis gives the datum: its value under the axis' `dataKey`, or without one, its index, as the axis' [`labelFormat`](/parts/cartesian/axes#formats) writes it, or else its `tickFormat`. Without either, it's the value as it is, and on a [number axis](/parts/cartesian/axes#numbers-along-x), a number in the app's locale. In a [horizontal bar chart](/charts/bar-chart/horizontal-bars), the y axis gives it, by its `dataKey` and its `tickFormat`. In a chart without that axis, it's the datum's index; a box of your own can show something else.
 
-The box goes beside the datum, past the edge of its band in a bar chart, so it doesn't cover what the pointer is on, and it follows the pointer up and down. It goes right of the datum and below the pointer where it fits, on the other side where it doesn't, and where it fits on neither, it's pressed onto the plot, over the datum. In a [horizontal bar chart](/charts/bar-chart/horizontal-bars), the other way round: it goes below the datum's band, or above it, and follows the pointer left and right. A box bigger than the plot starts at its edge and runs past it.
+The box goes beside the datum, past the edge of its band in a bar chart, so it doesn't cover what the pointer is on, and it follows the pointer up and down. It goes right of the datum and below the pointer where it fits, on the other side where it doesn't, and where it fits on neither, it's pressed onto the plot, over the datum. In a [horizontal bar chart](/charts/bar-chart/horizontal-bars), the other way round: it goes below the datum's band, or above it, and follows the pointer left and right. A box bigger than the plot starts at its edge and runs past it, without widening the page.
 
-Point at the charts to see it. Both plot the same sunny day at a home with solar panels, in kW.
+Point at the charts to see it, or tap them on a [touch screen](/touch). Both plot the same sunny day at a home with solar panels, in kW.
 
 {{ NgDocActions.demo("TooltipDemo") }}
 

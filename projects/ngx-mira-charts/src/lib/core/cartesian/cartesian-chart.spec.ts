@@ -9,8 +9,10 @@ import {
   nextFrame,
   pointAt,
   renderChart,
+  tap,
   tickValues,
 } from '../../../spec-helpers/chart'
+import { CHART_STYLES } from '../chart'
 import type { MiraCartesianContext } from './cartesian-context'
 import type { YAxisPosition } from './y-axis'
 
@@ -109,6 +111,78 @@ describe('MiraCartesianChart', () => {
       await nextFrame(rendered)
 
       expect(sizeOf(rendered.svg)).toEqual(['240', '160'])
+    })
+
+    // It draws at 600px until then, and the svg scales down.
+    it("keeps within its container's width before it has measured it", async () => {
+      // No word of the container's size, as in the first frame.
+      spyOn(ResizeObserver.prototype, 'observe')
+
+      const { svg } = await renderChart(`
+        <div style="width: 300px">
+          <mira-line-chart />
+        </div>
+      `)
+
+      expect(sizeOf(svg)).toEqual(['600', '300'])
+      expect(svg.getBoundingClientRect().width).toBe(300)
+    })
+
+    it('keeps within a container that narrows, before it has measured it again', async () => {
+      const width = signal(400)
+      const { svg } = await renderChart(
+        `
+          <div style="height: 100px" [style.width.px]="width()">
+            <mira-line-chart />
+          </div>
+        `,
+        { width },
+      )
+
+      width.set(300)
+      // No frame in between, so no ResizeObserver: a tick right away.
+      TestBed.tick()
+
+      expect(sizeOf(svg)).toEqual(['400', '100'])
+      expect(svg.getBoundingClientRect().width).toBe(300)
+    })
+
+    it('runs past a container narrower than its own width', async () => {
+      const { svg } = await renderChart(`
+        <div style="width: 300px">
+          <mira-line-chart [width]="600" />
+        </div>
+      `)
+
+      expect(svg.getBoundingClientRect().width).toBe(600)
+    })
+
+    it('shows at 600px in a container with no width to give', async () => {
+      const { svg } = await renderChart(`
+        <div style="display: inline-block">
+          <mira-line-chart />
+        </div>
+      `)
+
+      expect(svg.getBoundingClientRect().width).toBe(600)
+    })
+
+    it('keeps within its container in the frame it is shown in', async () => {
+      const shown = signal(false)
+      const { svg } = await renderChart(
+        `
+          <div style="width: 300px" [style.display]="shown() ? 'block' : 'none'">
+            <mira-line-chart />
+          </div>
+        `,
+        { shown },
+      )
+
+      shown.set(true)
+      // No frame in between, so no ResizeObserver: a tick right away.
+      TestBed.tick()
+
+      expect(svg.getBoundingClientRect().width).toBe(300)
     })
 
     it('draws at 600 by 300 while hidden, and at its container once shown', async () => {
@@ -2636,20 +2710,172 @@ describe('MiraCartesianChart', () => {
       expect(rendered.chart.pointer()).toBeNull()
     })
 
-    // Neither its size nor the pointer reaches a chart that's gone: nothing
-    // the page keeps holds on to it.
-    it('stops watching its size and the pointer once it is destroyed', async () => {
+    // Its size doesn't reach a chart that's gone: nothing the page keeps holds
+    // on to it.
+    it('stops watching its size once it is destroyed', async () => {
       const { fixture } = await renderChart('<mira-line-chart />')
       const disconnect = spyOn(
         ResizeObserver.prototype,
         'disconnect',
       ).and.callThrough()
-      const abort = spyOn(AbortController.prototype, 'abort').and.callThrough()
 
       fixture.destroy()
 
       expect(disconnect).toHaveBeenCalledTimes(1)
-      expect(abort).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  describe('a finger dragged sideways', () => {
+    // All but a sideways drag.
+    const chartsOwn = 'pan-y pinch-zoom'
+
+    // What the browser does itself with a finger that starts on the chart: with
+    // an empty string, everything.
+    function touchActionOf(rendered: RenderedChart): string {
+      return chartElementOf(rendered).style.touchAction
+    }
+
+    it('moves along the chart where nothing around it scrolls sideways', async () => {
+      const rendered = await renderChart(`
+        <div style="width: 300px">
+          <mira-line-chart [height]="100" />
+        </div>
+      `)
+
+      expect(touchActionOf(rendered)).toBe(chartsOwn)
+    })
+
+    // Until it's measured, the chart is 600px wide in it.
+    it('moves along a chart that fits in a box that could scroll', async () => {
+      const rendered = await renderChart(`
+        <div style="width: 300px; overflow-x: auto">
+          <mira-line-chart [height]="100" />
+        </div>
+      `)
+
+      expect(touchActionOf(rendered)).toBe(chartsOwn)
+    })
+
+    it('scrolls the box a wide chart is in, until the box is wide enough', async () => {
+      const width = signal(300)
+      const rendered = await renderChart(
+        `
+          <div style="overflow-x: auto" [style.width.px]="width()">
+            <mira-line-chart [width]="600" [height]="100" />
+          </div>
+        `,
+        { width },
+      )
+
+      expect(touchActionOf(rendered)).toBe('')
+
+      width.set(700)
+      await nextFrame(rendered)
+
+      expect(touchActionOf(rendered)).toBe(chartsOwn)
+
+      width.set(300)
+      await nextFrame(rendered)
+
+      expect(touchActionOf(rendered)).toBe('')
+    })
+
+    it('scrolls the box once the chart is made wider than it', async () => {
+      const width = signal(200)
+      const rendered = await renderChart(
+        `
+          <div style="width: 300px; overflow-x: auto">
+            <mira-line-chart [width]="width()" [height]="100" />
+          </div>
+        `,
+        { width },
+      )
+
+      expect(touchActionOf(rendered)).toBe(chartsOwn)
+
+      width.set(600)
+      await nextFrame(rendered)
+
+      expect(touchActionOf(rendered)).toBe('')
+    })
+
+    // Neither the chart nor its box changes size as the card comes.
+    it('scrolls from the next press on what comes beside the chart', async () => {
+      const cards = signal(1)
+      const rendered = await renderChart(
+        `
+          <div style="display: flex; width: 300px; overflow-x: auto">
+            <div style="flex: 0 0 300px">
+              <mira-line-chart [height]="100">
+                <button (pointerdown)="$event.stopPropagation()">Menu</button>
+              </mira-line-chart>
+            </div>
+            @if (cards() > 1) {
+              <div style="flex: 0 0 300px"></div>
+            }
+          </div>
+        `,
+        { cards },
+      )
+
+      cards.set(2)
+      await nextFrame(rendered)
+
+      expect(touchActionOf(rendered)).toBe(chartsOwn)
+
+      // A press on a part that keeps it to itself counts too.
+      await tap(
+        rendered,
+        rendered.fixture.nativeElement.querySelector('button'),
+      )
+
+      expect(touchActionOf(rendered)).toBe('')
+    })
+
+    it('moves the page while it is zoomed in', async () => {
+      const zoom = spyOnProperty(VisualViewport.prototype, 'scale')
+      const rendered = await renderChart('<mira-line-chart />')
+
+      expect(touchActionOf(rendered)).toBe(chartsOwn)
+
+      for (const [scale, touchAction] of [
+        [2, ''],
+        [1, chartsOwn],
+      ] as const) {
+        zoom.and.returnValue(scale)
+        visualViewport?.dispatchEvent(new Event('resize'))
+        await rendered.fixture.whenStable()
+
+        expect(touchActionOf(rendered)).toBe(touchAction)
+      }
+    })
+
+    it('lets the page go once the chart is destroyed', async () => {
+      const zoom = spyOnProperty(VisualViewport.prototype, 'scale')
+      const { fixture } = await renderChart('<mira-line-chart />')
+
+      zoom.calls.reset()
+      visualViewport?.dispatchEvent(new Event('resize'))
+
+      expect(zoom).toHaveBeenCalledTimes(1)
+
+      fixture.destroy()
+      visualViewport?.dispatchEvent(new Event('resize'))
+
+      expect(zoom).toHaveBeenCalledTimes(1)
+    })
+
+    // A spec can't give the browser a finger for its pointer, so this reads
+    // the styles as text.
+    it('selects no text on a touch screen, where it is held first', () => {
+      const [plain, coarse] = CHART_STYLES.join('').split(
+        '@media (pointer: coarse)',
+      )
+
+      expect(plain).not.toContain('user-select')
+      expect(coarse).toMatch(
+        /^\s*{\s*svg {\s*-webkit-user-select: none;\s*user-select: none;/,
+      )
     })
   })
 

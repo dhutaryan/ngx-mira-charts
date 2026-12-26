@@ -4,7 +4,7 @@ import { type NgDocApi } from '@ng-doc/core'
 // API, and leaves out whatever is marked @internal.
 const Api: NgDocApi = {
   title: 'API Reference',
-  order: 8,
+  order: 9,
   scopes: [
     {
       name: 'ngx-mira-charts',

@@ -242,20 +242,24 @@ export function chartElementOf({ svg }: Rendered): HTMLElement {
   return element
 }
 
+/** What points at the page: a mouse, a finger or a pen. */
+export type PointerKind = 'mouse' | 'touch' | 'pen'
+
 /**
  * Puts the pointer at `(x, y)` in the svg's px, as a `pointermove` there, and
  * waits for the chart to follow. The event goes where the browser would send
  * it, to whatever is on top at that point, and bubbles: a chart that lets
  * something cover its svg doesn't see it. A `pointerdown` puts it there as a
- * press does.
+ * press does. The pointer is a mouse, unless `kind` says otherwise.
  */
 export async function pointAt(
   rendered: Rendered,
   x: number,
   y: number,
   type: 'pointermove' | 'pointerdown' = 'pointermove',
+  kind: PointerKind = 'mouse',
 ): Promise<void> {
-  dispatchPointer(rendered, x, y, type)
+  dispatchPointer(rendered, x, y, type, kind)
   await rendered.fixture.whenStable()
 }
 
@@ -269,6 +273,7 @@ export function dispatchPointer(
   x: number,
   y: number,
   type: 'pointermove' | 'pointerdown' = 'pointermove',
+  kind: PointerKind = 'mouse',
 ): void {
   const client = clientOf(svg, x, y)
   const target = document.elementFromPoint(client.x, client.y)
@@ -279,13 +284,110 @@ export function dispatchPointer(
     )
   }
 
-  target.dispatchEvent(
+  sendPointer(target, type, kind, client)
+}
+
+/**
+ * Presses at the first of `path`, points in the svg's px, moves through the
+ * others and lets go at the last, as a mouse, a finger or a pen does, and
+ * waits for the chart to follow. A finger leaves the svg as it lifts; a pen
+ * hovers over it, before it presses and after it lifts, and then leaves; and a
+ * mouse stays over it. A path of one point is a click or a tap.
+ * With `'pointercancel'`, the browser takes the finger over instead, as it
+ * does to scroll the page.
+ */
+export async function drag(
+  { fixture, svg }: Rendered,
+  path: ReadonlyArray<readonly [x: number, y: number]>,
+  kind: PointerKind = 'touch',
+  end: 'pointerup' | 'pointercancel' = 'pointerup',
+): Promise<void> {
+  const [start, ...rest] = path.map(([x, y]) => clientOf(svg, x, y))
+  // What's under the press gets them all, as it does from a finger, wherever
+  // it goes. In a shadow root, the page has only the element it's on there.
+  const root = svg.getRootNode() as Document | ShadowRoot
+  const target = root.elementFromPoint(start.x, start.y)
+
+  if (!target) throw new Error('The drag starts off the page.')
+
+  // Where it lifts; a cancel tells no place.
+  const last = end === 'pointerup' ? (rest[rest.length - 1] ?? start) : NOWHERE
+
+  if (kind === 'pen') sendPointer(target, 'pointermove', kind, start)
+
+  sendPointer(target, 'pointerdown', kind, start)
+  rest.forEach((point) => sendPointer(target, 'pointermove', kind, point))
+  sendPointer(target, end, kind, last)
+
+  if (kind === 'pen' && end === 'pointerup') {
+    sendPointer(target, 'pointermove', kind, last)
+  }
+
+  if (kind !== 'mouse') sendPointer(svg, 'pointerleave', kind, last)
+
+  await fixture.whenStable()
+}
+
+/**
+ * Puts two fingers down at points in the svg's px, or the first of them off
+ * the chart with null, and the browser takes them over to zoom the page.
+ */
+export async function pinch(
+  { fixture, svg }: Rendered,
+  first: readonly [x: number, y: number] | null,
+  second: readonly [x: number, y: number],
+): Promise<void> {
+  if (first) sendPointer(svg, 'pointerdown', 'touch', clientOf(svg, ...first))
+
+  sendPointer(svg, 'pointerdown', 'touch', clientOf(svg, ...second), false)
+
+  for (const isPrimary of first ? [true, false] : [false]) {
+    sendPointer(svg, 'pointercancel', 'touch', NOWHERE, isPrimary)
+    sendPointer(svg, 'pointerleave', 'touch', NOWHERE, isPrimary)
+  }
+
+  await fixture.whenStable()
+}
+
+/**
+ * Taps `element`, a part of the page around the chart or in it, or with
+ * `'pointercancel'`, starts to scroll the page from it.
+ */
+export async function tap(
+  { fixture }: Rendered,
+  element: Element,
+  end: 'pointerup' | 'pointercancel' = 'pointerup',
+): Promise<void> {
+  sendPointer(element, 'pointerdown', 'touch')
+  sendPointer(element, end, 'touch')
+  await fixture.whenStable()
+}
+
+// Where an event that tells no place of its own puts the pointer.
+const NOWHERE = { x: 0, y: 0 }
+
+/**
+ * Sends `element` a pointer event as the browser does: all of them bubble,
+ * but for a `pointerleave`, and they come out of a shadow root around it. The
+ * second finger of two isn't primary.
+ */
+export function sendPointer(
+  element: Element,
+  type: string,
+  kind: PointerKind,
+  { x, y }: { readonly x: number; readonly y: number } = NOWHERE,
+  isPrimary = true,
+): void {
+  const goesUp = type !== 'pointerleave'
+
+  element.dispatchEvent(
     new PointerEvent(type, {
-      clientX: client.x,
-      clientY: client.y,
-      bubbles: true,
-      pointerType: 'mouse',
-      isPrimary: true,
+      clientX: x,
+      clientY: y,
+      bubbles: goesUp,
+      composed: goesUp,
+      pointerType: kind,
+      isPrimary,
     }),
   )
 }
@@ -420,9 +522,9 @@ export function aroundPie(degrees: number, distance: number): [number, number] {
   return [110 + distance * Math.sin(angle), 110 - distance * Math.cos(angle)]
 }
 
-/** Takes the pointer off the svg, and waits for the chart to follow. */
+/** Takes the mouse off the svg, and waits for the chart to follow. */
 export async function leave({ fixture, svg }: Rendered): Promise<void> {
-  svg.dispatchEvent(new PointerEvent('pointerleave'))
+  sendPointer(svg, 'pointerleave', 'mouse')
   await fixture.whenStable()
 }
 
