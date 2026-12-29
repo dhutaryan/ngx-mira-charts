@@ -440,7 +440,13 @@ export abstract class MiraChart implements LegendSource {
    * takes.
    */
   protected marginWithLegend(defaults: ChartMargin): ChartMargin {
-    const margin = { ...defaults, ...this.margin() }
+    const { top, right, bottom, left } = this.margin()
+    const margin = {
+      top: optionalNumber(top) ?? defaults.top,
+      right: optionalNumber(right) ?? defaults.right,
+      bottom: optionalNumber(bottom) ?? defaults.bottom,
+      left: optionalNumber(left) ?? defaults.left,
+    }
     const legend = this.legend()
 
     if (legend) margin[legend.position()] += legend.room()

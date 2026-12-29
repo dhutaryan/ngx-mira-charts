@@ -15,7 +15,11 @@ import {
 import { MiraChartLayer, MiraLayerContent } from '../chart-layer'
 import { holdsZero } from '../utils/extent'
 import { labelOf, labelTicks } from '../utils/format'
-import { type NumberOrDate, optionalNumberOrTime } from '../utils/input'
+import {
+  type NumberOrDate,
+  optionalNumber,
+  optionalNumberOrTime,
+} from '../utils/input'
 import { type AxisScale, type Tick, placeWithin } from '../utils/scale'
 import {
   AXIS_FONT_SIZE,
@@ -25,6 +29,8 @@ import {
   TICK_SIZE,
 } from './cartesian-context'
 import { injectLabelSize } from './inject-label-size'
+
+const DEFAULT_HEIGHT = 30
 
 /**
  * The axis under the plot. On categories, as by default, a tick per datum,
@@ -206,7 +212,9 @@ export class MiraXAxis extends MiraChartLayer {
   readonly labelFormat = input<(value: any) => string>()
 
   /** The room the axis takes under the plot, in px: 30 by default. */
-  readonly height = input(30, { transform: numberAttribute })
+  readonly height = input<number, unknown>(DEFAULT_HEIGHT, {
+    transform: (value) => optionalNumber(value) ?? DEFAULT_HEIGHT,
+  })
 
   /**
    * How far each datum's label reaches along the axis on categories, in px:

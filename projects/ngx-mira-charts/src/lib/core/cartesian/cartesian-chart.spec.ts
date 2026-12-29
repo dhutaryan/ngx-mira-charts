@@ -342,6 +342,51 @@ describe('MiraCartesianChart', () => {
       })
     })
 
+    it('keeps the default on each margin side without a finite number', async () => {
+      const margin = { left: undefined, right: NaN, top: 0, bottom: Infinity }
+      const { chart } = await renderChart(
+        '<mira-line-chart [width]="400" [height]="200" [margin]="margin" />',
+        { margin },
+      )
+
+      expect(chart.plot()).toEqual({
+        left: 10,
+        top: 0,
+        width: 370,
+        height: 190,
+      })
+    })
+
+    it('keeps the whole default margin where none of its sides is a number', async () => {
+      const margin = { left: NaN, right: NaN, top: NaN, bottom: NaN }
+      const { chart } = await renderChart(
+        '<mira-line-chart [width]="400" [height]="200" [margin]="margin" />',
+        { margin },
+      )
+
+      expect(chart.plot()).toEqual({
+        left: 10,
+        top: 10,
+        width: 370,
+        height: 180,
+      })
+    })
+
+    it('takes zero on every margin side', async () => {
+      const margin = { left: 0, right: 0, top: 0, bottom: 0 }
+      const { chart } = await renderChart(
+        '<mira-line-chart [width]="400" [height]="200" [margin]="margin" />',
+        { margin },
+      )
+
+      expect(chart.plot()).toEqual({
+        left: 0,
+        top: 0,
+        width: 400,
+        height: 200,
+      })
+    })
+
     it('leaves room for its axes: 60px for the y axis, 30px for the x axis', async () => {
       const { chart } = await renderChart(`
         <mira-line-chart [width]="400" [height]="200">
@@ -356,6 +401,41 @@ describe('MiraCartesianChart', () => {
         width: 310,
         height: 150,
       })
+    })
+
+    it('takes an axis size that is not a number as none', async () => {
+      const { chart } = await renderChart(`
+        <mira-line-chart [width]="400" [height]="200">
+          <mira-x-axis height="auto" />
+          <mira-y-axis width="auto" />
+        </mira-line-chart>
+      `)
+
+      expect(chart.plot()).toEqual({
+        left: 70,
+        top: 10,
+        width: 310,
+        height: 150,
+      })
+    })
+
+    it('takes zero as an x axis height and infinity as none', async () => {
+      const height = signal(0)
+      const rendered = await renderChart(
+        `
+          <mira-line-chart [width]="400" [height]="200">
+            <mira-x-axis [height]="height()" />
+          </mira-line-chart>
+        `,
+        { height },
+      )
+
+      expect(rendered.chart.plot().height).toBe(180)
+
+      height.set(Infinity)
+      await nextFrame(rendered)
+
+      expect(rendered.chart.plot().height).toBe(150)
     })
 
     it('leaves the room its axes ask for', async () => {
