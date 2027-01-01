@@ -277,6 +277,18 @@ describe('zeroAlignedTicks', () => {
       })
     })
 
+    it('allows a step on each side of zero for a count of one when the other axis is fixed', () => {
+      expect(
+        zeroAlignedTicks(
+          valueAxis([-35, 87], { count: 1 }),
+          valueAxis([5, 50], { min: -100, max: 100 }),
+        ),
+      ).toEqual({
+        left: { domain: [-100, 100], ticks: [-100, 0, 100] },
+        right: { domain: [-100, 100], ticks: [-100, -50, 0, 50, 100] },
+      })
+    })
+
     it('puts the zero of the other side where one end given and its own values put it', () => {
       expect(
         zeroAlignedTicks(valueAxis(balance, { min: -150 }), valueAxis(price)),
