@@ -145,6 +145,29 @@ describe('linearTicks', () => {
     expect(linearTicks([0, 10], Infinity)).toEqual(one)
   })
 
+  it('allows a step on each side of zero even when asked for only one', () => {
+    for (const count of [1, 0, -3, NaN, Infinity]) {
+      expect(linearTicks([-35, 87], count)).toEqual({
+        domain: [-100, 100],
+        ticks: [-100, 0, 100],
+      })
+    }
+  })
+
+  it('keeps a single step for negative values ending at zero', () => {
+    expect(linearTicks([-87, 0], 1)).toEqual({
+      domain: [-100, 0],
+      ticks: [-100, 0],
+    })
+  })
+
+  it('still takes one step when a given end leaves only one side of zero', () => {
+    expect(linearTicks([-35, 87], 1, { min: 0 })).toEqual({
+      domain: [0, 100],
+      ticks: [0, 100],
+    })
+  })
+
   it('gives a domain of [0, 1] and no ticks for a domain that is not finite', () => {
     const none: LinearTicks = { domain: [0, 1], ticks: [] }
 

@@ -313,6 +313,19 @@ describe('MiraYAxis', () => {
     expect(axisOf(svg).ticks.map(({ label }) => label)).toEqual(['0', '0.5'])
   })
 
+  it('keeps the axis close to values on both sides of zero with a count of one', async () => {
+    const { svg } = await render('<mira-y-axis tickCount="1" />', [
+      { solar: -35 },
+      { solar: 87 },
+    ])
+
+    expect(axisOf(svg).ticks.map(({ label }) => label)).toEqual([
+      '-100',
+      '0',
+      '100',
+    ])
+  })
+
   it('takes about 5 ticks by default', async () => {
     expect(await labels([{ solar: 75 }])).toEqual(['0', '20', '40', '60', '80'])
   })

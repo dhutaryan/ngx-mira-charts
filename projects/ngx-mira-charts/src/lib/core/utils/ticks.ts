@@ -200,11 +200,15 @@ export function ticksRoundedOut(
   count: number,
   roundTo: (domain: Extent, increment: number) => Extent,
 ): LinearTicks {
+  // Rounding out across zero needs a step on each side. Asking for just
+  // one keeps widening the domain and the step on every round.
+  const [low, high] = start
+  const asked = low < 0 && high > 0 ? Math.max(2, askedCount(count)) : count
   let domain = start
   let increment = 0
 
   for (let round = 0; round < MAX_NICE_ROUNDS; round++) {
-    const next = tickIncrement(domain, count)
+    const next = tickIncrement(domain, asked)
 
     if (next === increment) break
 
